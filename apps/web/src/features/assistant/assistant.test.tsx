@@ -48,6 +48,7 @@ interface Scene {
   settings?: Partial<AssistantSettings>;
   items?: ProposalItem[];
   assistantChange?: AssistantView['assistantChange'];
+  windows?: AssistantView['windows'];
   client?: Partial<ApiClient>;
 }
 
@@ -71,6 +72,7 @@ function renderFace(scene: Scene = {}) {
       persona: scene.persona ?? null,
       items: scene.items ?? [],
       assistantChange: scene.assistantChange ?? null,
+      windows: scene.windows ?? {},
     },
   });
   const assistantTalk = vi.fn<ApiClient['assistantTalk']>().mockResolvedValue(undefined);
@@ -471,9 +473,9 @@ describe('a request waiting before it goes to a project', () => {
     expect(pending).toHaveTextContent('roda os testes do checkout');
     expect(pending).toHaveTextContent('para a conversa Ajustar o checkout do projeto shop');
     await user.keyboard('{Enter}');
-    expect(assistantPendingRequest).toHaveBeenLastCalledWith('send');
+    expect(assistantPendingRequest).toHaveBeenLastCalledWith('send', null);
     await user.keyboard('{Escape}');
-    expect(assistantPendingRequest).toHaveBeenLastCalledWith('cancel');
+    expect(assistantPendingRequest).toHaveBeenLastCalledWith('cancel', null);
     await user.click(within(pending).getByRole('button', { name: 'Cancelar o pedido' }));
     await waitFor(() => {
       expect(assistantPendingRequest).toHaveBeenCalledTimes(3);
@@ -1361,5 +1363,57 @@ describe('the native window of the helper', () => {
     expect(document.documentElement.dataset.surface).toBe('panel');
     unmount();
     expect(document.documentElement.dataset.surface).toBeUndefined();
+  });
+});
+
+describe('the face in a VS Code window', () => {
+  const SHOP = '/dev/shop';
+  const BLOG = '/dev/blog';
+  const inWindowOf = (folder: string) => {
+    window.history.replaceState(null, '', `/assistant?folder=${encodeURIComponent(folder)}`);
+  };
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('shows the state of its own window, not the state of the window in front', () => {
+    inWindowOf(SHOP);
+    renderFace({
+      status: { state: 'listening' },
+      windows: {
+        [SHOP]: { status: { ...IDLE, state: 'speaking' }, captions: [], projectVoice: null },
+      },
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(`${NAME}: Falando`);
+  });
+
+  it('a window whose face the service has not started yet rests, without the turn of another window', () => {
+    inWindowOf(BLOG);
+    renderFace({ status: { state: 'thinking', microphoneOpen: true } });
+    expect(screen.getByRole('status')).toHaveTextContent(`${NAME}: Pronto`);
+  });
+
+  it('the voice of its own project shows on its face', async () => {
+    inWindowOf(SHOP);
+    renderFace({
+      settings: { voice: 'pm_alex' },
+      client: { assistantVoices: () => Promise.resolve(VOICES) },
+      windows: {
+        [SHOP]: { status: IDLE, captions: [], projectVoice: { folder: SHOP, voice: 'bf_emma' } },
+      },
+    });
+    expect(await screen.findByRole('combobox', { name: 'Voz: Emma' })).toBeInTheDocument();
+  });
+
+  it('its stop names its window folder, so it acts on that window only', async () => {
+    inWindowOf(SHOP);
+    const { assistantStop, user } = renderFace({
+      windows: {
+        [SHOP]: { status: { ...IDLE, state: 'speaking' }, captions: [], projectVoice: null },
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'Calar' }));
+    expect(assistantStop).toHaveBeenCalledWith(SHOP);
   });
 });

@@ -1,6 +1,7 @@
 import {
   assistantChangeNotice,
   assistantViewOf,
+  assistantViewOfWindow,
   effectiveAssistantSettings,
 } from '@crowd-control/core';
 import {
@@ -51,6 +52,7 @@ import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
+import { faceFolderOf } from './faceFolder.ts';
 import {
   PendingAnnouncement,
   PendingRequest,
@@ -227,7 +229,7 @@ function Notices({ status, wakeByVoice }: { status: AssistantStatus; wakeByVoice
   return <>{notices}</>;
 }
 
-function useAssistantActions() {
+function useAssistantActions(folder: string | null) {
   const client = useApiClient();
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [failure, setFailure] = useState<unknown>(null);
@@ -247,10 +249,10 @@ function useAssistantActions() {
       send(() => client.assistantTalk(action));
     },
     stop: () => {
-      send(() => client.assistantStop());
+      send(() => client.assistantStop(folder));
     },
     interrupt: () => {
-      send(() => client.assistantInterrupt());
+      send(() => client.assistantInterrupt(folder));
     },
     openInTheLargerWindow: () => {
       send(() =>
@@ -262,7 +264,7 @@ function useAssistantActions() {
       );
     },
     pendingRequest: (action: PendingRequestAction) => {
-      send(() => client.assistantPendingRequest(action));
+      send(() => client.assistantPendingRequest(action, folder));
     },
     conversationOptions: (patch: ProjectOptionsBody) => {
       send(() => client.assistantProjectOptions(patch));
@@ -1117,13 +1119,19 @@ function AssistantLine({ status, levels, reducedMotion, color }: AssistantLinePr
 }
 
 function useAssistantInputs() {
-  const view = usePanelStore((state) => assistantViewOf(state.workspace));
-  const settings = usePanelStore((state) => effectiveAssistantSettings(state.workspace));
+  const folder = faceFolderOf(window.location.search);
+  const view = usePanelStore((state) => assistantViewOfWindow(state.workspace, folder));
+  const settings = usePanelStore((state) =>
+    effectiveAssistantSettings({
+      settings: state.workspace.settings,
+      assistant: assistantViewOfWindow(state.workspace, folder),
+    }),
+  );
   const surface = useSurface();
   const levels = useAssistantLevels();
   const reducedMotion = useReducedMotion();
   const saver = useSaveSettings();
-  const actions = useAssistantActions();
+  const actions = useAssistantActions(folder);
   const handOver = useOpenInClaudeCode();
   const choice = useModelChoice({
     settings,

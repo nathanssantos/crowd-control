@@ -125,8 +125,8 @@ export interface ApiClient {
   assistant: () => Promise<AssistantSnapshot>;
   assistantTalk: (action: TalkAction) => Promise<void>;
   assistantShowWindow: (body: WindowBody) => Promise<void>;
-  assistantStop: () => Promise<void>;
-  assistantInterrupt: () => Promise<void>;
+  assistantStop: (folder?: string | null) => Promise<void>;
+  assistantInterrupt: (folder?: string | null) => Promise<void>;
   assistantOpenInClaudeCode: () => Promise<OpenInClaudeCodeResult>;
   terminalOpening: (terminalId: string) => Promise<OpenedTerminal>;
   assistantItemShown: (itemId: string) => Promise<void>;
@@ -136,7 +136,7 @@ export interface ApiClient {
   assistantVoices: () => Promise<AssistantVoice[]>;
   assistantInstallVoice: (voiceId: string) => Promise<AssistantVoice>;
   assistantPreviewVoice: (voiceId: string, text: string) => Promise<void>;
-  assistantPendingRequest: (action: PendingRequestAction) => Promise<void>;
+  assistantPendingRequest: (action: PendingRequestAction, folder?: string | null) => Promise<void>;
   assistantProjectOptions: (patch: ProjectOptionsBody) => Promise<void>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }

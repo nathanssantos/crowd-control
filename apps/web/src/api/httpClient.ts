@@ -277,6 +277,10 @@ function machineCalls({
   };
 }
 
+function faceFolderBody(folder: string | null | undefined): { folder: string } | undefined {
+  return folder === null || folder === undefined ? undefined : { folder };
+}
+
 function assistantCalls({
   getJson,
   post,
@@ -302,11 +306,11 @@ function assistantCalls({
     assistantShowWindow: async (body) => {
       await post('/assistant/window', body);
     },
-    assistantStop: async () => {
-      await post('/assistant/stop');
+    assistantStop: async (folder) => {
+      await post('/assistant/stop', faceFolderBody(folder));
     },
-    assistantInterrupt: async () => {
-      await post('/assistant/interrupt');
+    assistantInterrupt: async (folder) => {
+      await post('/assistant/interrupt', faceFolderBody(folder));
     },
     assistantOpenInClaudeCode: async () =>
       openInClaudeCodeResultSchema.parse(await answerTo('/assistant/open-in-claude-code')),
@@ -316,8 +320,8 @@ function assistantCalls({
     assistantAnswerItem: async (itemId, decision) => {
       await post(`/assistant/items/${encodeURIComponent(itemId)}/answer`, { decision });
     },
-    assistantPendingRequest: async (action) => {
-      await post('/assistant/pending-request', { action });
+    assistantPendingRequest: async (action, folder) => {
+      await post('/assistant/pending-request', { action, ...(faceFolderBody(folder) ?? {}) });
     },
     assistantProjectOptions: async (patch) => {
       await post('/assistant/project-conversation/options', patch);
