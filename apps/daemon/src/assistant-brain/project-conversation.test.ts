@@ -14,6 +14,7 @@ import type {
   AssistantCommand,
   DomainEvent,
   EventEnvelope,
+  ProjectConversation,
   ProjectSession,
   TerminalPurpose,
   TerminalSession,
@@ -76,6 +77,7 @@ function bench(
   const purposes: TerminalPurpose[] = [];
   const commands: AssistantCommand[] = [];
   const brainEvents: BrainEvent[] = [];
+  const fronts: (ProjectConversation | null)[] = [];
   const result: CommandResult =
     options.claimed === false
       ? { outcome: 'expired', message: null }
@@ -110,9 +112,10 @@ function bench(
     sessions: () => options.sessions ?? [],
     ...(options.alive === undefined ? {} : { isAlive: options.alive }),
     history: () => options.history ?? [],
-    brainFor: ({ target, seen }) =>
+    brainFor: ({ target, seen, turnIdPrefix }) =>
       createTerminalBrain({
         target,
+        turnIdPrefix,
         commands: channel,
         gate: { startTurn: () => undefined, items: () => [] },
         utteranceFor: () => null,
@@ -122,6 +125,7 @@ function bench(
         every: () => () => undefined,
       }),
     newToken: () => 'token-1',
+    frontChanged: (conversation) => fronts.push(conversation),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(transcripts === undefined
       ? {}
@@ -148,6 +152,7 @@ function bench(
     purposes,
     commands,
     brainEvents,
+    fronts,
     settle,
     command: () => lastCommand,
     watchTranscripts: () => {
@@ -318,7 +323,7 @@ describe('a project conversation already running', () => {
     });
     await settle();
     expect(brainEvents).toEqual([
-      { kind: 'started', turnId: 'terminal-typed-1', text: 'e o deploy?', source: 'typed' },
+      { kind: 'started', turnId: 'project-1-typed-1', text: 'e o deploy?', source: 'typed' },
     ]);
     projects.observed({
       hook_event_name: 'Stop',
@@ -327,12 +332,12 @@ describe('a project conversation already running', () => {
     });
     expect(brainEvents.at(-2)).toEqual({
       kind: 'piece',
-      turnId: 'terminal-typed-1',
+      turnId: 'project-1-typed-1',
       text: 'O deploy está verde.',
     });
     expect(brainEvents.at(-1)).toEqual({
       kind: 'done',
-      turnId: 'terminal-typed-1',
+      turnId: 'project-1-typed-1',
       waitsForYou: false,
     });
     projects.observed({
@@ -389,7 +394,7 @@ describe('a project conversation already running', () => {
     }
     await settle();
     expect(brainEvents).toEqual([
-      { kind: 'started', turnId: 'terminal-typed-1', text: 'e o deploy?', source: 'typed' },
+      { kind: 'started', turnId: 'project-1-typed-1', text: 'e o deploy?', source: 'typed' },
     ]);
   });
 
@@ -922,5 +927,147 @@ describe('the session last used in a folder', () => {
     const { projects } = bench({ sessions, dataDirectory });
     projects.follow(FOLDER);
     expect(projects.current(FOLDER)?.conversation.sessionId).toBe('side-session');
+  });
+});
+
+describe('several VS Code windows, one in front', () => {
+  const SHOP = '/dev/shop';
+  const BLOG = '/dev/blog';
+  const twoWindows = () =>
+    bench({
+      sessions: [
+        session({ id: 'shop-session', directory: SHOP }),
+        session({ id: 'blog-session', directory: BLOG, title: 'Novo post' }),
+      ],
+    });
+  const typedInto = (
+    projects: ReturnType<typeof bench>['projects'],
+    { sessionId, prompt }: { sessionId: string; prompt: string },
+  ) => {
+    projects.observed({ hook_event_name: 'UserPromptSubmit', session_id: sessionId, prompt });
+  };
+  const stopped = (
+    projects: ReturnType<typeof bench>['projects'],
+    { sessionId, answer }: { sessionId: string; answer: string },
+  ) => {
+    projects.observed({
+      hook_event_name: 'Stop',
+      session_id: sessionId,
+      last_assistant_message: answer,
+    });
+  };
+
+  it('a prompt typed into the conversation of a window that is not in front never reaches the face', async () => {
+    const { projects, brainEvents, settle } = twoWindows();
+    projects.follow(SHOP);
+    projects.follow(BLOG);
+    typedInto(projects, { sessionId: 'shop-session', prompt: 'claude' });
+    await settle();
+    stopped(projects, { sessionId: 'shop-session', answer: 'Oi.' });
+    await settle();
+    expect(brainEvents).toEqual([]);
+    expect(projects.current(SHOP)?.brain.busy()).toBe(false);
+  });
+
+  it('a turn the face already shows runs to its end after another window comes to the front', async () => {
+    const { projects, brainEvents, settle } = twoWindows();
+    projects.follow(SHOP);
+    typedInto(projects, { sessionId: 'shop-session', prompt: 'e o deploy?' });
+    await settle();
+    projects.follow(BLOG);
+    stopped(projects, { sessionId: 'shop-session', answer: 'Está no ar.' });
+    expect(brainEvents).toEqual([
+      { kind: 'started', turnId: 'project-1-typed-1', text: 'e o deploy?', source: 'typed' },
+      { kind: 'piece', turnId: 'project-1-typed-1', text: 'Está no ar.' },
+      { kind: 'done', turnId: 'project-1-typed-1', waitsForYou: false },
+    ]);
+  });
+
+  it('the answer to a spoken request still reaches the face when the person moves to another window before it lands', async () => {
+    const { projects, brainEvents, settle } = twoWindows();
+    projects.follow(SHOP);
+    projects.current(SHOP)?.brain.send({ ...TURN, turnId: 'voice-1', text: 'roda os testes' });
+    await settle();
+    typedInto(projects, { sessionId: 'shop-session', prompt: 'roda os testes' });
+    await settle();
+    projects.follow(BLOG);
+    stopped(projects, { sessionId: 'shop-session', answer: 'Passaram.' });
+    expect(brainEvents).toEqual([
+      { kind: 'piece', turnId: 'voice-1', text: 'Passaram.' },
+      { kind: 'done', turnId: 'voice-1', waitsForYou: false },
+    ]);
+  });
+
+  it('coming back to a window whose conversation is in the middle of a turn shows that turn, then its answer', async () => {
+    const { projects, brainEvents, settle } = twoWindows();
+    projects.follow(SHOP);
+    projects.follow(BLOG);
+    typedInto(projects, { sessionId: 'shop-session', prompt: 'e o deploy?' });
+    await settle();
+    expect(brainEvents).toEqual([]);
+    projects.follow(SHOP);
+    projects.follow(SHOP);
+    stopped(projects, { sessionId: 'shop-session', answer: 'Está no ar.' });
+    expect(brainEvents).toEqual([
+      { kind: 'started', turnId: 'project-1-typed-1', text: 'e o deploy?', source: 'typed' },
+      { kind: 'piece', turnId: 'project-1-typed-1', text: 'Está no ar.' },
+      { kind: 'done', turnId: 'project-1-typed-1', waitsForYou: false },
+    ]);
+  });
+
+  it('coming back does not show the turn of that window while the face still follows a turn of another one', async () => {
+    const { projects, brainEvents, settle } = twoWindows();
+    projects.follow(SHOP);
+    projects.follow(BLOG);
+    typedInto(projects, { sessionId: 'shop-session', prompt: 'e o deploy?' });
+    typedInto(projects, { sessionId: 'blog-session', prompt: 'publica o post' });
+    await settle();
+    projects.follow(SHOP);
+    expect(brainEvents).toEqual([
+      { kind: 'started', turnId: 'project-2-typed-1', text: 'publica o post', source: 'typed' },
+    ]);
+  });
+
+  it('the turns of two windows never share an id', async () => {
+    const { projects, brainEvents, settle } = twoWindows();
+    projects.follow(SHOP);
+    projects.follow(BLOG);
+    typedInto(projects, { sessionId: 'blog-session', prompt: 'publica o post' });
+    await settle();
+    projects.follow(SHOP);
+    typedInto(projects, { sessionId: 'shop-session', prompt: 'e o deploy?' });
+    await settle();
+    expect(brainEvents.map((event) => event.turnId)).toEqual([
+      'project-2-typed-1',
+      'project-1-typed-1',
+    ]);
+  });
+
+  it('stopping a turn reaches the conversation that runs it, even with another window in front', async () => {
+    const { projects, commands, settle } = twoWindows();
+    projects.follow(SHOP);
+    projects.current(SHOP)?.brain.send({ ...TURN, turnId: 'voice-1', text: 'roda os testes' });
+    await settle();
+    typedInto(projects, { sessionId: 'shop-session', prompt: 'roda os testes' });
+    await settle();
+    projects.follow(BLOG);
+    projects.interrupt('voice-1');
+    await settle();
+    expect(commands.at(-1)).toEqual({ kind: 'interrupt_session', sessionId: 'shop-session' });
+  });
+
+  it('bringing a window to the front tells which conversation it follows, once per change', () => {
+    const { projects, fronts } = bench({
+      sessions: [session({ id: 'shop-session', directory: SHOP })],
+    });
+    projects.follow(SHOP);
+    projects.follow(SHOP);
+    projects.follow(BLOG);
+    projects.follow(SHOP);
+    expect(fronts.map((conversation) => conversation?.sessionId ?? null)).toEqual([
+      'shop-session',
+      null,
+      'shop-session',
+    ]);
   });
 });

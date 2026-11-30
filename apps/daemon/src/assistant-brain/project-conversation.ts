@@ -47,6 +47,7 @@ const OWNER_ONLY_FILE = 0o600;
 const TOKEN_BYTES = 16;
 const CLAUDE = 'claude';
 const NO_OPENING = 'No project conversation is waiting to open in this folder.';
+const TURN_ID_PREFIX = 'project';
 
 type End = (typeof PROJECT_CONVERSATION_ENDS)[number];
 
@@ -65,8 +66,10 @@ export interface ProjectConversationsOptions {
   brainFor: (parts: {
     target: () => TypingTarget | null;
     seen: (seen: TerminalSeen) => void;
+    turnIdPrefix: string;
   }) => TerminalBrain;
   seen?: (folder: string, seen: TerminalSeen) => void;
+  frontChanged?: (conversation: ProjectConversation | null) => void;
   transcriptOf?: (session: { folder: string; sessionId: string }) => string;
   every?: (delayMs: number, task: () => void) => () => void;
   newToken?: () => string;
@@ -101,11 +104,13 @@ export interface ProjectConversationsService {
   observed: (raw: unknown) => void;
   watch: (event: EventEnvelope) => void;
   listen: (listener: (event: BrainEvent) => void) => () => void;
+  interrupt: (turnId: string) => void;
 }
 
 interface Held extends AttachedProject {
   token: string | null;
   files: string[];
+  turnsShown: Set<string>;
   stopWatching: () => void;
 }
 
@@ -143,6 +148,8 @@ interface Conversations {
   chosenAt: Map<string, number>;
   endedAt: Map<string, number>;
   lastUsed: LastUsedSessions;
+  front: string | null;
+  brainsMade: number;
   now: () => number;
   keyOf: (folder: string) => string;
   list: (folder: string) => ProjectConversations;
@@ -213,6 +220,8 @@ function createConversations(options: ProjectConversationsOptions): Conversation
     chosenAt: new Map(),
     endedAt: new Map(),
     lastUsed: createLastUsedSessions({ dataDirectory: options.dataDirectory, sameFolder }),
+    front: null,
+    brainsMade: 0,
     now: () => (options.now ?? (() => new Date()))().getTime(),
     keyOf,
     list,
@@ -250,15 +259,62 @@ function rememberUse(
 
 function rememberedWhenSpokenTo(
   core: Conversations,
-  { brain, conversation }: { brain: TerminalBrain; conversation: () => ProjectConversation },
+  {
+    brain,
+    conversation,
+    turnsShown,
+  }: { brain: TerminalBrain; conversation: () => ProjectConversation; turnsShown: Set<string> },
 ): TerminalBrain {
   return {
     ...brain,
     send: (turn) => {
       rememberUse(core, conversation());
+      turnsShown.add(turn.turnId);
       brain.send(turn);
     },
   };
+}
+
+function inFront(core: Conversations, folder: string): boolean {
+  return core.front === null || sameFolder(core.front, folder);
+}
+
+function showTurnEvent(core: Conversations, event: BrainEvent): void {
+  for (const listener of core.listeners) listener(event);
+}
+
+function passOnFromItsFolder(
+  core: Conversations,
+  { event, folder, turnsShown }: { event: BrainEvent; folder: string; turnsShown: Set<string> },
+): void {
+  if (!turnsShown.has(event.turnId) && !inFront(core, folder)) return;
+  if (event.kind === 'done' || event.kind === 'failed') turnsShown.delete(event.turnId);
+  else turnsShown.add(event.turnId);
+  showTurnEvent(core, event);
+}
+
+function anotherFolderShowsATurn(core: Conversations, folder: string): boolean {
+  return [...core.held].some(
+    ([key, entry]) => !sameFolder(key, folder) && entry.turnsShown.size > 0,
+  );
+}
+
+function showTheFrontTurn(core: Conversations, folder: string): void {
+  const entry = core.held.get(core.keyOf(folder));
+  const open = entry?.brain.openTurn() ?? null;
+  if (entry === undefined || open === null || open.source === 'voice') return;
+  if (entry.turnsShown.has(open.id) || anotherFolderShowsATurn(core, folder)) return;
+  entry.turnsShown.add(open.id);
+  showTurnEvent(core, { kind: 'started', turnId: open.id, text: open.text, source: open.source });
+}
+
+function bringToFront(core: Conversations, folder: string): void {
+  const moved = core.front === null || !sameFolder(core.front, folder);
+  core.front = folder;
+  followTheFolder(core, folder);
+  if (!moved) return;
+  core.options.frontChanged?.(core.held.get(core.keyOf(folder))?.conversation ?? null);
+  showTheFrontTurn(core, folder);
 }
 
 function watchTheTranscript(
@@ -291,14 +347,21 @@ function hold(core: Conversations, holding: Holding): Held {
     current = { ...current, model, effort };
     core.record(current);
   };
+  core.brainsMade += 1;
   const followed = options.brainFor({
     target: () => typingTargetOf(current),
     seen: optionsSeen,
+    turnIdPrefix: `${TURN_ID_PREFIX}-${String(core.brainsMade)}`,
   });
+  const turnsShown = new Set<string>();
   followed.listen((event) => {
-    for (const listener of core.listeners) listener(event);
+    passOnFromItsFolder(core, { event, folder: current.folder, turnsShown });
   });
-  const brain = rememberedWhenSpokenTo(core, { brain: followed, conversation: () => current });
+  const brain = rememberedWhenSpokenTo(core, {
+    brain: followed,
+    conversation: () => current,
+    turnsShown,
+  });
   const entry: Held = {
     get conversation() {
       return current;
@@ -310,6 +373,7 @@ function hold(core: Conversations, holding: Holding): Held {
     optionsSeen,
     token: holding.token,
     files: holding.files,
+    turnsShown,
     stopWatching: () => undefined,
   };
   core.held.set(holding.folder, entry);
@@ -668,7 +732,7 @@ export function createProjectConversations(
       return core.detach(folder, reason);
     },
     follow: (folder) => {
-      followTheFolder(core, folder);
+      bringToFront(core, folder);
     },
     commandFor: (purpose) => conversationCommand(core, purpose),
     current: (folder) => core.held.get(core.keyOf(folder)) ?? null,
@@ -684,6 +748,9 @@ export function createProjectConversations(
       return () => {
         core.listeners.delete(listener);
       };
+    },
+    interrupt: (turnId) => {
+      for (const [, entry] of core.held) entry.brain.interrupt(turnId);
     },
   };
 }

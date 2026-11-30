@@ -22,6 +22,7 @@ const SENTENCES_PER_BLOCK = 2;
 const POLL_MS = 100;
 const ENGINE_MESSAGE = '<';
 const PERSON_SOURCE = 'user';
+const DEFAULT_TURN_ID_PREFIX = 'terminal';
 const READ_CHUNK_BYTES = 64 * 1024; // 64 KB
 
 export interface TerminalReport {
@@ -80,6 +81,13 @@ export interface TerminalBrainOptions {
   warn?: (message: string) => void;
   speech?: 'opening_of_each_block' | 'final_answer';
   summarize?: SummarizeAnswer;
+  turnIdPrefix?: string;
+}
+
+export interface OpenTurnView {
+  id: string;
+  text: string;
+  source: Origin;
 }
 
 export interface TerminalBrain extends Brain {
@@ -88,6 +96,7 @@ export interface TerminalBrain extends Brain {
   closed: () => void;
   serviceTurn: (notice: string) => boolean;
   busy: () => boolean;
+  openTurn: () => OpenTurnView | null;
 }
 
 type Origin = 'voice' | 'typed' | 'service';
@@ -95,6 +104,7 @@ type Origin = 'voice' | 'typed' | 'service';
 interface OpenTurn {
   id: string;
   origin: Origin;
+  text: string;
   follower: TranscriptFollower | null;
   spokenLength: number;
   heldBefore: ReadonlySet<string>;
@@ -480,7 +490,10 @@ interface PromptOrigin {
   typedWhileBusy?: boolean;
 }
 
-function originOf(state: TerminalState, prompt: string): PromptOrigin {
+function originOf(
+  { state, turnIdPrefix }: { state: TerminalState; turnIdPrefix: string },
+  prompt: string,
+): PromptOrigin {
   const voice = state.typedVoice.findIndex((each) => sameWords(each.text, prompt));
   if (voice >= 0) {
     const [found] = state.typedVoice.splice(voice, 1);
@@ -494,9 +507,9 @@ function originOf(state: TerminalState, prompt: string): PromptOrigin {
   state.typedTurns += 1;
   if (notice >= 0) {
     state.typedNotices.splice(notice, 1);
-    return { id: `terminal-service-${String(state.typedTurns)}`, origin: 'service' };
+    return { id: `${turnIdPrefix}-service-${String(state.typedTurns)}`, origin: 'service' };
   }
-  return { id: `terminal-typed-${String(state.typedTurns)}`, origin: 'typed' };
+  return { id: `${turnIdPrefix}-typed-${String(state.typedTurns)}`, origin: 'typed' };
 }
 
 async function extraContext(
@@ -521,13 +534,15 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
     if (!typedByThePerson({ prompt, source })) return null;
     if (state.turn !== null) speech.finish();
     state.summarizing.clear();
-    const { id, origin, typedWhileBusy = false } = originOf(state, prompt);
+    const turnIdPrefix = options.turnIdPrefix ?? DEFAULT_TURN_ID_PREFIX;
+    const { id, origin, typedWhileBusy = false } = originOf({ state, turnIdPrefix }, prompt);
     const utterance = origin === 'voice' ? options.utteranceFor(prompt) : null;
     if (origin === 'typed') options.gate.startTurn(null, prompt);
     if (origin === 'service') options.gate.startTurn(null);
     state.turn = {
       id,
       origin,
+      text: mask(prompt),
       follower: transcriptPath === null ? null : new TranscriptFollower(transcriptPath),
       spokenLength: 0,
       heldBefore: heldIds(options.gate.items()),
@@ -535,7 +550,7 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
       finalText: null,
     };
     if (origin !== 'voice' || typedWhileBusy) {
-      emit({ kind: 'started', turnId: id, text: mask(prompt), source: origin });
+      emit({ kind: 'started', turnId: id, text: state.turn.text, source: origin });
     }
     state.stopPolling();
     state.stopPolling = every(POLL_MS, speech.readNew);
@@ -561,6 +576,10 @@ function createStopped(
     }
     speech.finishWhenTheTextLands(open);
   };
+}
+
+function openTurnOf({ turn }: TerminalState): OpenTurnView | null {
+  return turn === null ? null : { id: turn.id, text: turn.text, source: turn.origin };
 }
 
 function interruptTarget(target: TypingTarget | null): AssistantCommand | null {
@@ -613,6 +632,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       void typeIn(text, null);
       return true;
     },
+    openTurn: () => openTurnOf(state),
     busy: () =>
       state.turn !== null ||
       state.summarizing.size > 0 ||

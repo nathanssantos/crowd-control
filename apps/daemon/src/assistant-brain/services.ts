@@ -946,6 +946,7 @@ function projectTerminalBrain(
     waitsForYou: () => false,
     mask: context.mask.mask,
     seen: links.seen,
+    turnIdPrefix: links.turnIdPrefix,
     language: context.answerLanguage,
     speech: 'final_answer',
     summarize: answerSummarizer(context),
@@ -1056,6 +1057,9 @@ function createProjectSide(parts: WiringParts) {
     brainFor: (links) => projectTerminalBrain(parts, links),
     seen: (folder, seen) => {
       if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
+    },
+    frontChanged: (conversation) => {
+      context.options.host().setProjectConversation?.(conversation);
     },
     now: options.now,
   });
