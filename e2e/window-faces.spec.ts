@@ -7,6 +7,7 @@ import { postToService, signIn } from './support.ts';
 const NAME = 'Case';
 const SHOP = join(E2E_PROJECTS, E2E_PROJECT_NAME);
 const GARAGE = join(E2E_PROJECTS, 'garagem');
+const EARLIER_TESTS = join(E2E_PROJECTS, 'testes-anteriores');
 const CALL_OPEN = 'Em conversa, pode falar';
 const A_STORY_IS_TOLD_MS = 1000 * 20; // 20 s
 
@@ -15,6 +16,24 @@ async function snapshotOf(page: Page): Promise<AssistantSnapshot> {
     headers: { origin: E2E_ORIGIN },
   });
   return (await response.json()) as AssistantSnapshot;
+}
+
+async function heard(page: Page, text: string): Promise<boolean> {
+  const response = await page.request.post(`${E2E_ORIGIN}/api/assistant/simulate`, {
+    headers: { origin: E2E_ORIGIN },
+    data: { kind: 'say', text, durationMs: 300 },
+  });
+  return ((await response.json()) as { heard: boolean }).heard;
+}
+
+async function leaveWhatEarlierTestsLeft(page: Page): Promise<void> {
+  await postToService(page, '/assistant/window-assistant', {
+    folders: [EARLIER_TESTS],
+    windowId: 'w0',
+  });
+  await postToService(page, '/assistant/simulate', { kind: 'hand_over', terminalId: null });
+  await postToService(page, '/assistant/mute', { muted: true });
+  await expect.poll(async () => (await snapshotOf(page)).view.status.conversation).toBe('asleep');
 }
 
 async function openFaceOf(page: Page, folder: string): Promise<void> {
@@ -33,13 +52,10 @@ test('each VS Code window shows the assistant of its own folder, and its stop ac
   await postToService(page, '/settings', {
     assistant: { name: NAME, wakeByVoice: false, voiceOn: true, speechVolume: 0.8 },
   });
+  await leaveWhatEarlierTestsLeft(page);
   await postToService(page, '/assistant/window-assistant', { folders: [SHOP], windowId: 'w1' });
   await postToService(page, '/assistant/talk', { action: 'tap' });
-  await postToService(page, '/assistant/simulate', {
-    kind: 'say',
-    text: 'conta uma história',
-    durationMs: 300,
-  });
+  expect(await heard(page, 'conta uma história')).toBe(true);
   await expect.poll(async () => (await snapshotOf(page)).view.status.state).toBe('speaking');
   await postToService(page, '/assistant/window-assistant', { folders: [GARAGE], windowId: 'w2' });
 
