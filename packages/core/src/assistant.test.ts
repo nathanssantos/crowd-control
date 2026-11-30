@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyToAssistant,
   assistantViewOf,
+  assistantViewOfWindow,
   effectiveAssistantSettings,
   emptyAssistantView,
 } from './assistant.ts';
@@ -56,6 +57,8 @@ describe('the view of the assistant', () => {
       items: [],
       assistantChange: null,
       projectVoice: null,
+      front: null,
+      windows: {},
     });
   });
 
@@ -308,5 +311,99 @@ describe('the change of the assistant of the window', () => {
       }),
     );
     expect(view.assistantChange).toEqual({ from, to, windowId: 'w1', at: AT });
+  });
+});
+
+const SHOP = '/dev/shop';
+const DOCS = '/dev/docs';
+
+function statusIn(state: 'idle' | 'thinking' | 'listening' | 'speaking') {
+  return { ...STARTING_ASSISTANT_STATUS, state, reason: null };
+}
+
+function applyAll(events: Pick<EventEnvelope, 'type' | 'payload'>[]): AssistantView {
+  return events.reduce(
+    (view, event, index) => applyToAssistant(view, envelope(index + 1, event)),
+    emptyAssistantView(),
+  );
+}
+
+describe('the face of each window', () => {
+  it('keeps the status and captions of each window folder apart', () => {
+    const view = applyAll([
+      { type: 'assistant.status_changed', payload: { status: statusIn('thinking'), folder: SHOP } },
+      { type: 'assistant.caption', payload: { caption: caption('s1', 'pergunta'), folder: SHOP } },
+      { type: 'assistant.status_changed', payload: { status: statusIn('idle'), folder: DOCS } },
+    ]);
+    expect(assistantViewOfWindow({ assistant: view }, SHOP).status.state).toBe('thinking');
+    expect(
+      assistantViewOfWindow({ assistant: view }, SHOP).captions.map((each) => each.id),
+    ).toEqual(['s1']);
+    expect(assistantViewOfWindow({ assistant: view }, DOCS).status.state).toBe('idle');
+    expect(assistantViewOfWindow({ assistant: view }, DOCS).captions).toEqual([]);
+  });
+
+  it('the view without a folder shows the window in front, and follows it when it moves', () => {
+    const view = applyAll([
+      { type: 'assistant.status_changed', payload: { status: statusIn('thinking'), folder: SHOP } },
+      {
+        type: 'assistant.status_changed',
+        payload: { status: statusIn('listening'), folder: DOCS },
+      },
+      { type: 'assistant.front_window_changed', payload: { folder: SHOP } },
+    ]);
+    expect(view.status.state).toBe('thinking');
+    const moved = applyToAssistant(
+      view,
+      envelope(9, { type: 'assistant.front_window_changed', payload: { folder: DOCS } }),
+    );
+    expect(moved.status.state).toBe('listening');
+    const answered = applyToAssistant(
+      moved,
+      envelope(10, {
+        type: 'assistant.caption',
+        payload: { caption: caption('s2', 'resposta'), folder: SHOP },
+      }),
+    );
+    expect(answered.captions).toEqual([]);
+    expect(assistantViewOfWindow({ assistant: answered }, SHOP).captions[0]?.id).toBe('s2');
+  });
+
+  it('a window folder never seen rests, without the captions or the turn of another window', () => {
+    const view = applyAll([
+      { type: 'assistant.status_changed', payload: { status: statusIn('thinking'), folder: SHOP } },
+      { type: 'assistant.caption', payload: { caption: caption('s1', 'pergunta'), folder: SHOP } },
+      { type: 'assistant.front_window_changed', payload: { folder: SHOP } },
+    ]);
+    const resting = assistantViewOfWindow({ assistant: view }, DOCS);
+    expect(resting.status.state).toBe('idle');
+    expect(resting.status.microphoneOpen).toBe(false);
+    expect(resting.captions).toEqual([]);
+  });
+
+  it('a service that starts again forgets the faces of the windows', () => {
+    const view = applyAll([
+      { type: 'assistant.status_changed', payload: { status: statusIn('thinking'), folder: SHOP } },
+      { type: 'assistant.front_window_changed', payload: { folder: SHOP } },
+      { type: 'assistant.front_window_changed', payload: { folder: null } },
+    ]);
+    expect(view.windows).toEqual({});
+    expect(view.front).toBeNull();
+  });
+
+  it('the voice of each project stays on the face of its window', () => {
+    const view = applyAll([
+      {
+        type: 'assistant.project_voice_changed',
+        payload: { projectVoice: { folder: SHOP, voice: 'pf_dora' }, folder: SHOP },
+      },
+    ]);
+    expect(assistantViewOfWindow({ assistant: view }, SHOP).projectVoice?.voice).toBe('pf_dora');
+    expect(view.projectVoice).toBeNull();
+  });
+
+  it('the face of a window is the same object while nothing changes, so a screen can select it', () => {
+    const state = { assistant: emptyAssistantView() };
+    expect(assistantViewOfWindow(state, SHOP)).toBe(assistantViewOfWindow(state, SHOP));
   });
 });

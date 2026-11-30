@@ -8,10 +8,12 @@ import {
   settingsWithProjectVoice,
   type ProjectVoice,
   type WorkspaceSettings,
+  type AssistantStatus,
   type AssistantView,
   type EventEnvelope,
   type ProposalItem,
   STARTING_ASSISTANT_STATUS,
+  type WindowFace,
 } from '@crowd-control/protocol';
 
 export function emptyAssistantView(): AssistantView {
@@ -22,11 +24,15 @@ export function emptyAssistantView(): AssistantView {
     items: [],
     assistantChange: null,
     projectVoice: null,
+    front: null,
+    windows: {},
   };
 }
 
 function isWhole(view: Partial<AssistantView> | undefined): view is AssistantView {
-  return view?.items !== undefined && view.status?.window !== undefined;
+  return (
+    view?.items !== undefined && view.windows !== undefined && view.status?.window !== undefined
+  );
 }
 
 export function assistantViewOf(state: { assistant?: Partial<AssistantView> }): AssistantView {
@@ -81,18 +87,116 @@ function marked(
   return items.map((item) => (itemIds.includes(item.id) ? { ...item, ...change } : item));
 }
 
+function shownFace(view: AssistantView, face: WindowFace): AssistantView {
+  return {
+    ...view,
+    status: face.status,
+    captions: face.captions,
+    projectVoice: face.projectVoice,
+  };
+}
+
+function windowFaceOf(view: AssistantView, folder: string): WindowFace {
+  return (
+    view.windows[folder] ?? { status: STARTING_ASSISTANT_STATUS, captions: [], projectVoice: null }
+  );
+}
+
+function withWindowFace(
+  view: AssistantView,
+  { folder, change }: { folder: string; change: (face: WindowFace) => Partial<WindowFace> },
+): AssistantView {
+  const before = windowFaceOf(view, folder);
+  const face = { ...before, ...change(before) };
+  const withFace = { ...view, windows: { ...view.windows, [folder]: face } };
+  return view.front === folder ? shownFace(withFace, face) : withFace;
+}
+
+function frontWindowChanged(view: AssistantView, folder: string | null): AssistantView {
+  if (folder === null) return { ...view, front: null, windows: {} };
+  const face = view.windows[folder];
+  const moved = { ...view, front: folder };
+  return face === undefined ? moved : shownFace(moved, face);
+}
+
+function statusChanged(
+  view: AssistantView,
+  { status, folder }: { status: AssistantStatus; folder?: string | undefined },
+): AssistantView {
+  if (folder === undefined) return { ...view, status };
+  return withWindowFace(view, { folder, change: () => ({ status }) });
+}
+
+function captionShown(
+  view: AssistantView,
+  { caption, folder }: { caption: AssistantCaption; folder?: string | undefined },
+): AssistantView {
+  if (folder === undefined) return { ...view, captions: withCaption(view.captions, caption) };
+  return withWindowFace(view, {
+    folder,
+    change: (face) => ({ captions: withCaption(face.captions, caption) }),
+  });
+}
+
+function projectVoiceChanged(
+  view: AssistantView,
+  { projectVoice, folder }: { projectVoice: ProjectVoice | null; folder?: string | undefined },
+): AssistantView {
+  if (folder === undefined) return { ...view, projectVoice };
+  return withWindowFace(view, { folder, change: () => ({ projectVoice }) });
+}
+
+const viewsOfWindows = new WeakMap<AssistantView, Map<string, AssistantView>>();
+
+function restingFace(view: AssistantView): WindowFace {
+  return {
+    status: {
+      ...view.status,
+      state: view.status.reason === null ? 'idle' : 'unavailable',
+      conversation: 'asleep',
+      conversationTitle: null,
+      microphoneOpen: false,
+      hearingWhileThinking: false,
+      rootTurnRunning: false,
+      talk: 'none',
+      dictatingFor: null,
+      projectConversation: null,
+      pendingRequest: null,
+    },
+    captions: [],
+    projectVoice: null,
+  };
+}
+
+export function assistantViewOfWindow(
+  state: { assistant?: Partial<AssistantView> },
+  folder: string | null,
+): AssistantView {
+  const view = assistantViewOf(state);
+  if (folder === null) return view;
+  const known = viewsOfWindows.get(view)?.get(folder);
+  if (known !== undefined) return known;
+  const shown = shownFace(view, view.windows[folder] ?? restingFace(view));
+  const views = viewsOfWindows.get(view) ?? new Map<string, AssistantView>();
+  views.set(folder, shown);
+  viewsOfWindows.set(view, views);
+  return shown;
+}
+
 export function applyToAssistant(view: AssistantView, event: EventEnvelope): AssistantView {
   switch (event.type) {
     case 'assistant.status_changed':
-      return { ...view, status: event.payload.status };
+      return statusChanged(view, event.payload);
     case 'assistant.caption':
-      return { ...view, captions: withCaption(view.captions, event.payload.caption) };
+      return captionShown(view, event.payload);
+    case 'assistant.front_window_changed':
+      return frontWindowChanged(view, event.payload.folder);
     case 'assistant.persona_loaded':
       return { ...view, persona: event.payload.persona };
     case 'assistant.window_assistant_changed':
       return { ...view, assistantChange: { ...event.payload, at: event.at } };
     case 'assistant.project_voice_changed':
-      return { ...view, projectVoice: event.payload.projectVoice };
+      return projectVoiceChanged(view, event.payload);
     case 'assistant.gate.proposed':
       return {
         ...view,

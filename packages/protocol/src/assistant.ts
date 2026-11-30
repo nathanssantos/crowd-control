@@ -28,7 +28,12 @@ export const ASSISTANT_CONVERSATION_ROUTE = '/api/assistant/conversation';
 export const ASSISTANT_PENDING_REQUEST_ROUTE = '/api/assistant/pending-request';
 export const PENDING_REQUEST_ACTIONS = ['send', 'cancel'] as const;
 export type PendingRequestAction = (typeof PENDING_REQUEST_ACTIONS)[number];
-export const pendingRequestBodySchema = z.object({ action: z.enum(PENDING_REQUEST_ACTIONS) });
+export const pendingRequestBodySchema = z.object({
+  action: z.enum(PENDING_REQUEST_ACTIONS),
+  folder: z.string().min(1).optional(),
+});
+export const faceFolderBodySchema = z.object({ folder: z.string().min(1).optional() }).default({});
+export const FACE_FOLDER_PARAMETER = 'folder';
 export const ASSISTANTS_ROUTE = '/api/assistants';
 export const ASSISTANT_IDENTITY_ROUTE = '/api/assistant/identity';
 export const ASSISTANT_OF_WINDOW_ROUTE = '/api/assistant/window-assistant';
@@ -422,9 +427,12 @@ export const folderAssistantSchema = z.object({
 });
 export type FolderAssistant = z.infer<typeof folderAssistantSchema>;
 
+const faceFolder = z.string().min(1).optional();
+
 export const assistantEventPayloadSchemas = {
-  'assistant.status_changed': z.object({ status: assistantStatusSchema }),
-  'assistant.caption': z.object({ caption: assistantCaptionSchema }),
+  'assistant.status_changed': z.object({ status: assistantStatusSchema, folder: faceFolder }),
+  'assistant.caption': z.object({ caption: assistantCaptionSchema, folder: faceFolder }),
+  'assistant.front_window_changed': z.object({ folder: z.string().min(1).nullable() }),
   'assistant.persona_loaded': z.object({ persona: personaViewSchema }),
   'assistant.dictation_heard': z.object({
     sessionId: z.string(),
@@ -440,11 +448,21 @@ export const assistantEventPayloadSchemas = {
     folder: z.string().min(1),
     sessionId: z.string().min(1).nullable(),
   }),
-  'assistant.project_voice_changed': z.object({ projectVoice: projectVoiceSchema.nullable() }),
+  'assistant.project_voice_changed': z.object({
+    projectVoice: projectVoiceSchema.nullable(),
+    folder: faceFolder,
+  }),
 } as const;
 
 export const ASSISTANT_MODES = ['scripted', 'native'] as const;
 export type AssistantMode = (typeof ASSISTANT_MODES)[number];
+
+export const windowFaceSchema = z.object({
+  status: assistantStatusSchema,
+  captions: z.array(assistantCaptionSchema),
+  projectVoice: projectVoiceSchema.nullable().default(null),
+});
+export type WindowFace = z.infer<typeof windowFaceSchema>;
 
 export const assistantViewSchema = z.object({
   status: assistantStatusSchema,
@@ -461,6 +479,8 @@ export const assistantViewSchema = z.object({
     .nullable()
     .default(null),
   projectVoice: projectVoiceSchema.nullable().default(null),
+  front: z.string().nullable().default(null),
+  windows: z.record(z.string(), windowFaceSchema).default({}),
 });
 export type AssistantView = z.infer<typeof assistantViewSchema>;
 

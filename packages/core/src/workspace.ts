@@ -234,6 +234,7 @@ const WORKSPACE_HANDLERS: WorkspaceHandlers = {
   'accounts.ordered': accountsOrdered,
   'assistant.status_changed': toAssistant,
   'assistant.caption': toAssistant,
+  'assistant.front_window_changed': toAssistant,
   'assistant.persona_loaded': toAssistant,
   'assistant.window_assistant_changed': toAssistant,
   'assistant.project_voice_changed': toAssistant,
