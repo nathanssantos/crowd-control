@@ -168,10 +168,13 @@ final class WAVCaptureFeeder {
         }
     }
 
-    func start() {
+    var deliveredSeconds: Double { Double(deliveredFrames) / Double(audio.sampleRate) }
+
+    func start(fromSeconds offset: Double) {
         guard !started else { return }
         started = true
-        startedAtUptimeNanoseconds = uptimeNanoseconds()
+        deliveredFrames = min(audio.frameCount, Int((offset * Double(audio.sampleRate)).rounded()))
+        startedAtUptimeNanoseconds = uptimeNanoseconds() - UInt64(offset * 1e9)
         timer.resume()
     }
 

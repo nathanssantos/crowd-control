@@ -47,6 +47,8 @@ public enum CommandName {
     public static let playStatus = "play.status"
     public static let playSetVolume = "play.setVolume"
     public static let playTone = "play.tone"
+    public static let audioDevices = "audio.devices"
+    public static let testSetAudioDevices = "test.setAudioDevices"
     public static let urlOpen = "url.open"
     public static let micUsers = "mic.users"
     public static let hotkeySet = "hotkey.set"
@@ -87,6 +89,7 @@ public enum EventName {
     public static let captureClock = "capture.clock"
     public static let levels = "levels"
     public static let micUsersChanged = "mic.usersChanged"
+    public static let audioDevicesChanged = "audio.devicesChanged"
     public static let hotkeyPressed = "hotkey.pressed"
     public static let hotkeyReleased = "hotkey.released"
     public static let windowChanged = "window.changed"
@@ -95,7 +98,8 @@ public enum EventName {
 
     public static let all = [
         captureStarted, captureStopped, captureClock, playStarted, playFinished, playStopped, playRefused, levels,
-        micUsersChanged, hotkeyPressed, hotkeyReleased, windowChanged, windowMenuSelected, windowLoaded,
+        micUsersChanged, audioDevicesChanged, hotkeyPressed, hotkeyReleased, windowChanged, windowMenuSelected,
+        windowLoaded,
     ]
 }
 
@@ -113,6 +117,8 @@ public enum CommandCatalog {
         CommandDescriptor(CommandName.playStatus),
         CommandDescriptor(CommandName.playSetVolume),
         CommandDescriptor(CommandName.playTone),
+        CommandDescriptor(CommandName.audioDevices),
+        CommandDescriptor(CommandName.testSetAudioDevices, testModeOnly: true),
         CommandDescriptor(CommandName.urlOpen),
         CommandDescriptor(CommandName.micUsers),
         CommandDescriptor(CommandName.hotkeySet),

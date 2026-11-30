@@ -12,7 +12,8 @@ final class LiveAudioBackend: AudioBackend {
     let captureSource = "microphone"
     let speech = SpeechSource()
     var onSpeechMarks: (([SpeechMark]) -> Void)?
-    private let queue: DispatchQueue
+    var onEngineInterrupted: (() -> Void)?
+    let queue: DispatchQueue
     private let setupQueue = DispatchQueue(label: "crowd-control.helper.audio-setup")
     let meter: LevelMeter
     private var output: RunningEngine?
@@ -25,6 +26,7 @@ final class LiveAudioBackend: AudioBackend {
     private var idleCheck: DispatchWorkItem?
     private var markTimer: DispatchSourceTimer?
     var lastVoiceStopUptime: UInt64 = 0
+    private var reconcilesInFlight = 0
 
     init(queue: DispatchQueue, meter: LevelMeter) {
         self.queue = queue
@@ -34,6 +36,25 @@ final class LiveAudioBackend: AudioBackend {
     var isCapturing: Bool { captureSettings != nil }
 
     private var speaking: RunningEngine? { voice ?? output }
+
+    var engineUse: EngineUse {
+        EngineUse(
+            input: EngineSideUse(
+                wanted: captureSettings != nil, running: (voice ?? input)?.engine.isRunning == true),
+            output: EngineSideUse(
+                wanted: speech.isActive || captureSettings?.enabled == true,
+                running: speaking?.engine.isRunning == true),
+            settling: reconcilesInFlight > 0)
+    }
+
+    func rebuildEngines(completion: @escaping (ControlFailure?) -> Void) {
+        let retiring = [voice, input, output].compactMap { $0 }
+        voice = nil
+        input = nil
+        output = nil
+        setupQueue.async { retiring.forEach { self.stopOnSetupQueue($0) } }
+        reconcile(completion)
+    }
 
     var inputLatencyNanoseconds: UInt64 {
         guard let capturing = voice ?? input else { return 0 }
@@ -136,6 +157,7 @@ final class LiveAudioBackend: AudioBackend {
         let start = ReconcileRun(
             target: wanted(), sink: captureSink, current: Engines(output: output, input: input, voice: voice),
             volume: volume)
+        reconcilesInFlight += 1
         setupQueue.async { [weak self] in
             guard let self else { return }
             let built = self.buildSpeaking(start)
@@ -144,6 +166,7 @@ final class LiveAudioBackend: AudioBackend {
                 self.setupQueue.async {
                     let started = self.restartInput(adopted)
                     self.queue.async {
+                        self.reconcilesInFlight -= 1
                         self.finish(started)
                         completion(started.failure)
                     }

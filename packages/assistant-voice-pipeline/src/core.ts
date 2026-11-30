@@ -102,6 +102,8 @@ function diagnostics({ state, pending }: PipelineContext): VoicePipelineControll
     pushToTalk: state.pushToTalk,
     pendingSpeeches: [...pending],
     playbackSampleRate: state.playbackSampleRate,
+    inputDevice: state.audioDevices?.input?.name ?? null,
+    outputDevice: state.audioDevices?.output?.name ?? null,
   });
 }
 

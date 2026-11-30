@@ -194,8 +194,8 @@ import Testing
     @Test func onlyTheTestHooksAreTestModeOnly() {
         #expect(
             CommandCatalog.all.filter(\.testModeOnly).map(\.name) == [
-                CommandName.testInjectHotkey, CommandName.testSetCaptureFile, CommandName.testMenuSelect,
-                CommandName.testWindowScript, CommandName.testWindowPointer,
+                CommandName.testSetAudioDevices, CommandName.testInjectHotkey, CommandName.testSetCaptureFile,
+                CommandName.testMenuSelect, CommandName.testWindowScript, CommandName.testWindowPointer,
             ])
     }
 

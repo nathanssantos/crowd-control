@@ -97,6 +97,35 @@ const audioInputProcess = z.strictObject({
   executable: z.string().nullable(),
 });
 
+const audioTransport = z.enum([
+  'builtIn',
+  'bluetooth',
+  'usb',
+  'virtual',
+  'aggregate',
+  'hdmi',
+  'displayPort',
+  'airPlay',
+  'other',
+]);
+
+const audioDevice = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  transport: audioTransport,
+});
+
+const audioRoute = z.strictObject({
+  input: audioDevice.nullable(),
+  output: audioDevice.nullable(),
+});
+
+const simulatedDevice = z.strictObject({
+  id: z.string(),
+  name: z.string().optional(),
+  transport: audioTransport.optional(),
+});
+
 const hotkey = z.strictObject({ key: z.string(), modifiers: z.array(modifier) });
 
 export const GLASS_MATERIALS = [
@@ -450,6 +479,16 @@ export const commandSchemas = {
     params: z.strictObject({ path: z.string(), atNextStart: z.boolean().optional() }),
     result: z.strictObject({ captureFile: z.string() }),
   },
+  'audio.devices': { params: empty, result: audioRoute },
+  'test.setAudioDevices': {
+    params: z.strictObject({
+      input: simulatedDevice.nullable().optional(),
+      output: simulatedDevice.nullable().optional(),
+      inputSampleRate: z.number().optional(),
+      inputChannels: z.number().optional(),
+    }),
+    result: audioRoute,
+  },
 } as const;
 
 export const eventSchemas = {
@@ -485,6 +524,7 @@ export const eventSchemas = {
     outputBands: z.array(z.number()).optional(),
   }),
   'mic.usersChanged': z.strictObject({ processes: z.array(audioInputProcess) }),
+  'audio.devicesChanged': audioRoute,
   'hotkey.pressed': z.strictObject({ hotkey: hotkey.nullable() }),
   'hotkey.released': z.strictObject({ hotkey: hotkey.nullable() }),
   'window.changed': windowState,
