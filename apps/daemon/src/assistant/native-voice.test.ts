@@ -688,6 +688,7 @@ describe('one face per VS Code window', () => {
     mkdirSync(garage, { recursive: true });
     const voices = createProjectVoices({ dataDirectory: join(bench.projectPath, 'data') });
     voices.keep(shop, 'pf_dora');
+    voices.keep(garage, 'pm_santa');
     const { manager, host: running } = startWith(
       () => Promise.resolve({ available: true, voice }),
       {
@@ -706,7 +707,12 @@ describe('one face per VS Code window', () => {
       voice.hear(heardFromThePerson('qual o status'));
       return brain.sent.at(-1)?.turnId ?? '';
     };
-    return { voice, brain, shop, garage, running, view, speeches, askInShop };
+    const askInGarage = () => {
+      running.windowAssistant([garage], 'w2');
+      voice.hear(heardFromThePerson('e a garagem'));
+      return brain.sent.at(-1)?.turnId ?? '';
+    };
+    return { voice, brain, shop, garage, running, view, speeches, askInShop, askInGarage };
   }
 
   it('a turn asked in one window runs to its end on the face of that window, in its voice, after another window comes to the front', async () => {
@@ -728,6 +734,21 @@ describe('one face per VS Code window', () => {
     ]);
     expect(view().captions).toEqual([]);
     expect(view().windows[garage]?.status.state).toBe('idle');
+  });
+
+  it('each answer is spoken in the voice of the project that asked it, never in the voice of the window in front', async () => {
+    const { voice, brain, speeches, askInShop, askInGarage } = await twoWindows();
+    const askedInShop = askInShop();
+    const askedInGarage = askInGarage();
+    brain.emit({ kind: 'piece', turnId: askedInShop, text: 'A loja está verde.' });
+    brain.emit({ kind: 'done', turnId: askedInShop, waitsForYou: false });
+    voice.hear({ kind: 'spoken', speechId: speeches().at(-1)?.speechId ?? '', completed: true });
+    brain.emit({ kind: 'piece', turnId: askedInGarage, text: 'A garagem também.' });
+    brain.emit({ kind: 'done', turnId: askedInGarage, waitsForYou: false });
+    expect(speeches().map((speech) => [speech.text, speech.voice])).toEqual([
+      ['A loja está verde.', 'pf_dora'],
+      ['A garagem também.', 'pm_santa'],
+    ]);
   });
 
   it('only the face of the window in front listens; the face behind never shows listening', async () => {
@@ -782,7 +803,7 @@ describe('one face per VS Code window', () => {
     const first = speeches()[0]?.speechId ?? '';
     voice.hear({ kind: 'spoken', speechId: first, completed: true });
     expect(speeches().map((speech) => [speech.text, speech.voice])).toEqual([
-      ['Um aviso longo da janela da frente.', DEFAULT_ASSISTANT_SETTINGS.voice],
+      ['Um aviso longo da janela da frente.', 'pm_santa'],
       ['Tudo verde.', 'pf_dora'],
     ]);
   });
