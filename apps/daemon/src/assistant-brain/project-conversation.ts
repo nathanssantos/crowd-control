@@ -687,6 +687,7 @@ function observeHook(core: Conversations, raw: unknown): void {
       void entry.brain.prompted(observedPrompt(hook));
       return;
     case 'Stop':
+    case 'StopFailure':
       entry.brain.stopped(observedStop(hook));
       return;
     case 'SessionEnd':

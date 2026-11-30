@@ -123,6 +123,7 @@ describe('open in Claude Code', () => {
       'PermissionRequest',
       'PostToolBatch',
       'Stop',
+      'StopFailure',
       'SessionEnd',
     ]);
     expect(settings.hooks.UserPromptSubmit).toEqual([

@@ -1043,6 +1043,31 @@ describe('several VS Code windows, one in front', () => {
     ]);
   });
 
+  it('a turn of a followed session that ends in an API failure closes, though no stop hook comes', async () => {
+    const { projects, brainEvents, settle } = twoWindows();
+    const transcript = join(mkdtempSync(join(tmpdir(), 'project-failure-')), 'shop.jsonl');
+    writeFileSync(transcript, '');
+    projects.follow(SHOP);
+    projects.observed({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'shop-session',
+      prompt: 'e o deploy?',
+      transcript_path: transcript,
+    });
+    await settle();
+    appendFileSync(
+      transcript,
+      `${JSON.stringify({ type: 'assistant', isSidechain: false, message: { model: '<synthetic>', stop_reason: 'stop_sequence', content: [] } })}\n`,
+    );
+    projects.observed({
+      hook_event_name: 'StopFailure',
+      session_id: 'shop-session',
+      transcript_path: transcript,
+    });
+    expect(brainEvents.at(-1)).toMatchObject({ kind: 'failed', turnId: 'project-1-typed-1' });
+    expect(projects.current(SHOP)?.brain.busy()).toBe(false);
+  });
+
   it('stopping a turn reaches the conversation that runs it, even with another window in front', async () => {
     const { projects, commands, settle } = twoWindows();
     projects.follow(SHOP);
