@@ -35,6 +35,7 @@ import type {
 } from './terminal-brain.ts';
 import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
 import { modelAlias } from './terminal-settings.ts';
+import { watchTranscriptOptions } from './transcript-options.ts';
 
 export const NOT_IN_VSCODE =
   'Essa conversa está num terminal fora do VS Code. Para falar com ela, reabra a conversa aqui.';
@@ -66,6 +67,8 @@ export interface ProjectConversationsOptions {
     seen: (seen: TerminalSeen) => void;
   }) => TerminalBrain;
   seen?: (folder: string, seen: TerminalSeen) => void;
+  transcriptOf?: (session: { folder: string; sessionId: string }) => string;
+  every?: (delayMs: number, task: () => void) => () => void;
   newToken?: () => string;
   now?: () => Date;
 }
@@ -73,6 +76,7 @@ export interface ProjectConversationsOptions {
 export interface AttachedProject {
   conversation: ProjectConversation;
   brain: TerminalBrain;
+  optionsSeen: (seen: TerminalSeen) => void;
 }
 
 export type AttachOutcome =
@@ -102,6 +106,7 @@ export interface ProjectConversationsService {
 interface Held extends AttachedProject {
   token: string | null;
   files: string[];
+  stopWatching: () => void;
 }
 
 interface Observed {
@@ -181,6 +186,7 @@ function removeHeld(core: Conversations, { key, reason }: { key: string; reason:
     core.endedAt.set(found.conversation.sessionId, core.now());
   }
   for (const file of found.files) rmSync(file, { force: true });
+  found.stopWatching();
   found.brain.closed();
   core.options.record({
     type: 'assistant.project_conversation_detached',
@@ -255,19 +261,39 @@ function rememberedWhenSpokenTo(
   };
 }
 
+function watchTheTranscript(
+  options: ProjectConversationsOptions,
+  {
+    conversation,
+    seen,
+  }: { conversation: () => ProjectConversation; seen: (seen: TerminalSeen) => void },
+): () => void {
+  const { transcriptOf } = options;
+  if (transcriptOf === undefined) return () => undefined;
+  return watchTranscriptOptions({
+    path: () => {
+      const { folder, sessionId } = conversation();
+      return sessionId === null ? null : transcriptOf({ folder, sessionId });
+    },
+    seen,
+    ...(options.every === undefined ? {} : { every: options.every }),
+  });
+}
+
 function hold(core: Conversations, holding: Holding): Held {
   const { options } = core;
   let current = holding.conversation;
+  const optionsSeen = (seen: TerminalSeen) => {
+    options.seen?.(current.folder, seen);
+    const model = seen.model === undefined ? (current.model ?? null) : modelAlias(seen.model);
+    const effort = seen.effort ?? current.effort ?? null;
+    if (model === (current.model ?? null) && effort === (current.effort ?? null)) return;
+    current = { ...current, model, effort };
+    core.record(current);
+  };
   const followed = options.brainFor({
     target: () => typingTargetOf(current),
-    seen: (seen) => {
-      options.seen?.(current.folder, seen);
-      const model = seen.model === undefined ? (current.model ?? null) : modelAlias(seen.model);
-      const effort = seen.effort ?? current.effort ?? null;
-      if (model === (current.model ?? null) && effort === (current.effort ?? null)) return;
-      current = { ...current, model, effort };
-      core.record(current);
-    },
+    seen: optionsSeen,
   });
   followed.listen((event) => {
     for (const listener of core.listeners) listener(event);
@@ -281,11 +307,17 @@ function hold(core: Conversations, holding: Holding): Held {
       current = next;
     },
     brain,
+    optionsSeen,
     token: holding.token,
     files: holding.files,
+    stopWatching: () => undefined,
   };
   core.held.set(holding.folder, entry);
   core.record(current);
+  entry.stopWatching = watchTheTranscript(options, {
+    conversation: () => current,
+    seen: optionsSeen,
+  });
   return entry;
 }
 

@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrainEvent } from '@crowd-control/assistant-runtime';
@@ -59,6 +67,7 @@ function bench(
     alive?: (pid: number) => boolean;
     now?: () => Date;
     dataDirectory?: string;
+    transcripts?: string;
   } = {},
 ) {
   const dataDirectory =
@@ -78,6 +87,8 @@ function bench(
     },
   };
   let lastCommand = '';
+  const watches: (() => void)[] = [];
+  const { transcripts } = options;
   const projects = createProjectConversations({
     dataDirectory,
     hookUrl: 'http://127.0.0.1:4317/hooks/project-conversation',
@@ -112,6 +123,18 @@ function bench(
       }),
     newToken: () => 'token-1',
     ...(options.now === undefined ? {} : { now: options.now }),
+    ...(transcripts === undefined
+      ? {}
+      : {
+          transcriptOf: ({ sessionId }: { sessionId: string }) =>
+            join(transcripts, `${sessionId}.jsonl`),
+          every: (_delayMs: number, task: () => void) => {
+            watches.push(task);
+            return () => {
+              watches.splice(watches.indexOf(task), 1);
+            };
+          },
+        }),
   });
   projects.listen((event) => brainEvents.push(event));
   const settle = () =>
@@ -127,6 +150,9 @@ function bench(
     brainEvents,
     settle,
     command: () => lastCommand,
+    watchTranscripts: () => {
+      for (const task of [...watches]) task();
+    },
   };
 }
 
@@ -401,6 +427,106 @@ describe('a project conversation already running', () => {
     ]);
     expect(projects.detach('/dev/shop', 'asked')).toBe(true);
     expect(projects.detach('/dev/shop', 'asked')).toBe(false);
+  });
+});
+
+describe('the model and effort of an attached conversation', () => {
+  const answeredBy = (model: string) =>
+    `${JSON.stringify({
+      type: 'assistant',
+      isSidechain: false,
+      message: { model, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Pronto.' }] },
+    })}\n`;
+  const commandOutput = (text: string) =>
+    `${JSON.stringify({
+      type: 'user',
+      isSidechain: false,
+      message: { role: 'user', content: `<local-command-stdout>${text}</local-command-stdout>` },
+    })}\n`;
+  const optionsRecorded = (events: DomainEvent[]) =>
+    events
+      .filter((event) => event.type === 'assistant.project_conversation_attached')
+      .map((event) => {
+        const { model, effort } = event.payload as {
+          model?: string | null;
+          effort?: string | null;
+        };
+        return { model: model ?? null, effort: effort ?? null };
+      });
+
+  it('an answer whose line lands after the stop hook still shows its model', async () => {
+    const transcripts = mkdtempSync(join(tmpdir(), 'project-transcripts-'));
+    const transcript = join(transcripts, 'session-running.jsonl');
+    writeFileSync(transcript, '');
+    const { projects, events, settle, watchTranscripts } = bench({
+      sessions: [session({})],
+      transcripts,
+    });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-running' }));
+    const turn = async ({ answerLandsAfterTheStop }: { answerLandsAfterTheStop: string }) => {
+      projects.observed({
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'session-running',
+        prompt: 'me responde',
+        transcript_path: transcript,
+      });
+      await settle();
+      projects.observed({
+        hook_event_name: 'Stop',
+        session_id: 'session-running',
+        last_assistant_message: 'Pronto.',
+        transcript_path: transcript,
+      });
+      appendFileSync(transcript, answerLandsAfterTheStop);
+      watchTranscripts();
+    };
+    await turn({ answerLandsAfterTheStop: answeredBy('claude-opus-5-5') });
+    expect(projects.current('/dev/shop')?.conversation.model).toBe('opus');
+    await turn({ answerLandsAfterTheStop: answeredBy('claude-sonnet-5-5') });
+    expect(projects.current('/dev/shop')?.conversation.model).toBe('sonnet');
+    expect(optionsRecorded(events).at(-1)).toEqual({ model: 'sonnet', effort: null });
+  });
+
+  it('a /model or /effort run in its terminal shows with no turn of the assistant', async () => {
+    const transcripts = mkdtempSync(join(tmpdir(), 'project-transcripts-'));
+    const transcript = join(transcripts, 'session-running.jsonl');
+    writeFileSync(transcript, answeredBy('claude-opus-5-5'));
+    const { projects, events, watchTranscripts } = bench({
+      sessions: [session({})],
+      transcripts,
+    });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-running' }));
+    appendFileSync(
+      transcript,
+      commandOutput('Set model to `Haiku 5.5` and saved as your default for new sessions'),
+    );
+    watchTranscripts();
+    appendFileSync(transcript, commandOutput('Set effort level to low (saved): Quick'));
+    watchTranscripts();
+    watchTranscripts();
+    expect(optionsRecorded(events)).toEqual([
+      { model: null, effort: null },
+      { model: 'opus', effort: null },
+      { model: 'haiku', effort: null },
+      { model: 'haiku', effort: 'low' },
+    ]);
+  });
+
+  it('a conversation it opens is read once its session is known, and is no longer read once let go', async () => {
+    const transcripts = mkdtempSync(join(tmpdir(), 'project-transcripts-'));
+    writeFileSync(join(transcripts, 'session-new.jsonl'), answeredBy('claude-fable-5-2'));
+    const { projects, watchTranscripts } = bench({ transcripts });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: null }));
+    watchTranscripts();
+    expect(projects.current('/dev/shop')?.conversation.model).toBeUndefined();
+    projects.hookTarget('token-1')?.sessionSeen?.('session-new');
+    watchTranscripts();
+    expect(projects.current('/dev/shop')?.conversation.model).toBe('fable');
+    const held = projects.current('/dev/shop');
+    projects.detach('/dev/shop', 'asked');
+    appendFileSync(join(transcripts, 'session-new.jsonl'), answeredBy('claude-haiku-5-5'));
+    watchTranscripts();
+    expect(held?.conversation.model).toBe('fable');
   });
 });
 
