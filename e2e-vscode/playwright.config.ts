@@ -46,6 +46,7 @@ export const PROJECT_CONVERSATION_ASSISTANT_HOME = join(
   'assistant-home-project-conversation',
 );
 export const PROJECT_CONVERSATION_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'vitrine');
+export const PROJECT_CONVERSATION_OTHER_PROJECT = join(VSCODE_E2E_DIRECTORY, 'projects', 'oficina');
 const DAEMON_FIXTURES = join(REPOSITORY, 'apps', 'daemon', 'fixtures');
 const PROJECT_CLAUDE = join(VSCODE_E2E_PROJECT, '.claude');
 const FAKE_CLAUDE_SCRIPT = join(REPOSITORY, 'e2e-vscode', 'fake-claude.ts');
@@ -83,10 +84,12 @@ if (!process.env.CROWD_CONTROL_VSCODE_E2E_PREPARED) {
     PROJECT_CONVERSATION_CLAUDE_HOME,
     PROJECT_CONVERSATION_ASSISTANT_HOME,
     PROJECT_CONVERSATION_PROJECT,
+    PROJECT_CONVERSATION_OTHER_PROJECT,
   ]) {
     mkdirSync(directory, { recursive: true });
   }
   writeFileSync(join(PROJECT_CONVERSATION_PROJECT, 'README.md'), '# Vitrine\n');
+  writeFileSync(join(PROJECT_CONVERSATION_OTHER_PROJECT, 'README.md'), '# Oficina\n');
   writeFileSync(join(VSCODE_E2E_PROJECT, 'README.md'), '# Loja\n');
   mkdirSync(DICTATION_PROJECT, { recursive: true });
   writeFileSync(join(DICTATION_PROJECT, 'README.md'), '# Mesa\n');

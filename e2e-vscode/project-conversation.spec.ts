@@ -14,6 +14,7 @@ import type { FakeClaudeRecord } from './fake-claude.ts';
 import {
   FAKE_CLAUDE_LOG,
   PROJECT_CONVERSATION_HOME,
+  PROJECT_CONVERSATION_OTHER_PROJECT,
   PROJECT_CONVERSATION_PORT,
   PROJECT_CONVERSATION_PROJECT,
 } from './playwright.config.ts';
@@ -23,6 +24,7 @@ import {
   type LaunchedEditor,
   openTerminal,
   processesOfTheTestEditor,
+  runCommand,
 } from './vscode.ts';
 
 const TARGET = { home: PROJECT_CONVERSATION_HOME, port: PROJECT_CONVERSATION_PORT };
@@ -289,4 +291,43 @@ test('the Sessions view attaches the voice to a session of this window through t
       name: /Conversa ligada: mostra o diff da vitrine\. Abrir a cara\.$/,
     }),
   ).toBeVisible();
+});
+
+test('focusing a terminal of this window that runs a session of another project makes that project the front, with that session attached', async () => {
+  const before = new Set(records().map((entry) => entry.pid));
+  await openTerminal(window(), 3);
+  await window().keyboard.type(
+    `cd '${PROJECT_CONVERSATION_OTHER_PROJECT}' && FAKE_CLAUDE_ANSWERS=1 claude`,
+  );
+  await window().keyboard.press('Enter');
+  await expect
+    .poll(() =>
+      records().find(
+        (entry) =>
+          entry.event === 'started' &&
+          !before.has(entry.pid) &&
+          entry.directory === PROJECT_CONVERSATION_OTHER_PROJECT,
+      ),
+    )
+    .toBeTruthy();
+  const otherSessionId =
+    records().find((entry) => entry.event === 'started' && !before.has(entry.pid))?.sessionId ?? '';
+  const front = async () => {
+    const { view } = await assistantOf(TARGET);
+    return {
+      folder: view.front,
+      attached: view.status.projectConversation?.sessionId ?? null,
+    };
+  };
+  await expect
+    .poll(front)
+    .toEqual({ folder: PROJECT_CONVERSATION_OTHER_PROJECT, attached: otherSessionId });
+  await runCommand(window(), 'Terminal: Focus Previous Terminal Group');
+  await expect(window().getByRole('textbox', { name: /^Terminal 2, / })).toBeFocused();
+  await expect
+    .poll(front)
+    .toEqual({ folder: PROJECT_CONVERSATION_PROJECT, attached: runningSessionId });
+  expect(
+    (await assistantOf(TARGET)).view.windows[PROJECT_CONVERSATION_OTHER_PROJECT]?.status,
+  ).toMatchObject({ microphoneOpen: false, projectConversation: { sessionId: otherSessionId } });
 });
