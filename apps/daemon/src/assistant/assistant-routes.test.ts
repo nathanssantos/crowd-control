@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { manualClock } from '@crowd-control/assistant-runtime/testing';
+import { effectiveAssistantSettings } from '@crowd-control/core';
 import {
   type AssistantSnapshot,
   type AssistantStatus,
+  assistantSettingsOf,
   DEFAULT_ASSISTANT_SETTINGS,
   LEVELS_BAND_COUNT,
   type LevelsFrame,
@@ -15,6 +17,7 @@ import { FROM_THE_PANEL, SIGNED_IN, startTestServer } from '../server-testing.ts
 import { counter, createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import { createLevelsBroadcast } from './levels-broadcast.ts';
+import { createProjectChoices } from './project-choices.ts';
 
 const DEFAULT_PERSONA = '---\nhonestidade: 90\nhumor: 75\n---\nVocê é {nome}.\n';
 const LONG = 1000 * 60; // 1 min
@@ -49,6 +52,7 @@ async function start(mode: 'scripted' | 'native' = 'scripted') {
           },
         }),
         defaultPersona: DEFAULT_PERSONA,
+        projectChoices: createProjectChoices({ dataDirectory: settings.dataDirectory }),
       });
       built.push(host);
       return host;
@@ -806,5 +810,147 @@ describe('the routes of the assistant', () => {
           event.type === 'assistant.command_finished' ? [event.payload.outcome] : [],
         ),
     ).toEqual(['done']);
+  });
+});
+
+describe('the voice kept per project', () => {
+  const PROJECT_VOICE = 'pf_dora';
+  const ASSISTANT_VOICE = DEFAULT_ASSISTANT_SETTINGS.voice;
+
+  async function startWithProjects() {
+    const started = await start();
+    const { config, post, manager } = started;
+    const project = (name: string) => {
+      const folder = join(config.browseRoot, name);
+      mkdirSync(folder, { recursive: true });
+      return folder;
+    };
+    const personaFile = join(config.browseRoot, '.claude', 'assistant.md');
+    return {
+      ...started,
+      shop: project('shop'),
+      garage: project('garage'),
+      personaFile,
+      personaBefore: readFileSync(personaFile, 'utf8'),
+      focus: (folders: string[]) => post('/api/assistant/window-assistant', { folders }),
+      savedFor: (folder: string) =>
+        createProjectChoices({ dataDirectory: config.dataDirectory }).of(folder),
+      storedVoice: () => assistantSettingsOf(manager.snapshot().settings).voice,
+      faceVoice: () => effectiveAssistantSettings(manager.snapshot()).voice,
+    };
+  }
+
+  it('chosen in the settings with a project window, it is kept for that project, and the settings and the persona stay', async () => {
+    const { post, host, shop, focus, savedFor, storedVoice, faceVoice, ...files } =
+      await startWithProjects();
+    await focus([shop]);
+    const answer = await post('/api/settings', { assistant: { voice: PROJECT_VOICE } });
+    expect(answer.statusCode).toBe(200);
+    expect(savedFor(shop)).toEqual({ folder: shop, voice: PROJECT_VOICE });
+    expect(host.voice()).toBe(PROJECT_VOICE);
+    expect(host.snapshot().settings.voice).toBe(PROJECT_VOICE);
+    expect(faceVoice()).toBe(PROJECT_VOICE);
+    expect(storedVoice()).toBe(ASSISTANT_VOICE);
+    expect(readFileSync(files.personaFile, 'utf8')).toBe(files.personaBefore);
+  });
+
+  it('chosen with other settings, only the voice goes to the project', async () => {
+    const { post, shop, focus, savedFor, storedVoice, manager } = await startWithProjects();
+    await focus([shop]);
+    await post('/api/settings', { assistant: { voice: PROJECT_VOICE, wakeByVoice: true } });
+    expect(savedFor(shop)?.voice).toBe(PROJECT_VOICE);
+    expect(storedVoice()).toBe(ASSISTANT_VOICE);
+    expect(assistantSettingsOf(manager.snapshot().settings).wakeByVoice).toBe(true);
+  });
+
+  it('declared in the persona and changed through the identity, it is kept for the project and the persona is not rewritten', async () => {
+    const { post, shop, focus, savedFor, personaFile } = await startWithProjects();
+    writeFileSync(personaFile, '---\nvoice: pm_santa\nhonestidade: 90\nhumor: 75\n---\nOi.\n');
+    const declared = readFileSync(personaFile, 'utf8');
+    await focus([shop]);
+    const answer = await post('/api/assistant/identity', { voice: PROJECT_VOICE, name: 'Nina' });
+    expect(answer.statusCode).toBe(200);
+    expect(savedFor(shop)?.voice).toBe(PROJECT_VOICE);
+    const after = readFileSync(personaFile, 'utf8');
+    expect(after).toContain('voice: pm_santa');
+    expect(after).toContain('name: Nina');
+    expect(after).not.toBe(declared);
+  });
+
+  it('a voice that is not installed is still refused, and nothing is kept for the project', async () => {
+    const { post, shop, focus, savedFor } = await startWithProjects();
+    await focus([shop]);
+    expect((await post('/api/settings', { assistant: { voice: 'bf_emma' } })).statusCode).toBe(409);
+    expect((await post('/api/assistant/identity', { voice: 'bf_emma' })).statusCode).toBe(409);
+    expect(savedFor(shop)).toBeNull();
+  });
+
+  it('follows the focused window: the project voice in its window, the assistant voice elsewhere', async () => {
+    const { post, host, shop, garage, focus, faceVoice, config, store } = await startWithProjects();
+    await focus([shop]);
+    await post('/api/settings', { assistant: { voice: PROJECT_VOICE } });
+    const voices = () => [host.voice(), faceVoice()];
+    await focus([garage]);
+    expect(voices()).toEqual([ASSISTANT_VOICE, ASSISTANT_VOICE]);
+    await focus([config.browseRoot]);
+    expect(voices()).toEqual([ASSISTANT_VOICE, ASSISTANT_VOICE]);
+    await focus([shop]);
+    expect(voices()).toEqual([PROJECT_VOICE, PROJECT_VOICE]);
+    await focus([]);
+    expect(voices()).toEqual([ASSISTANT_VOICE, ASSISTANT_VOICE]);
+    expect(
+      store
+        .readAfter(0)
+        .flatMap((event) =>
+          event.type === 'assistant.project_voice_changed'
+            ? [event.payload.projectVoice?.voice ?? null]
+            : [],
+        ),
+    ).toEqual([PROJECT_VOICE, null, PROJECT_VOICE, null]);
+  });
+
+  it('in the root folder or a folder with its own assistant file, the voice changes as before', async () => {
+    const { post, host, focus, savedFor, storedVoice, config } = await startWithProjects();
+    const workshop = join(config.browseRoot, 'workshop');
+    mkdirSync(join(workshop, '.claude'), { recursive: true });
+    writeFileSync(
+      join(workshop, '.claude', 'assistant.md'),
+      '---\nname: Nina\nhonestidade: 90\nhumor: 75\n---\n',
+    );
+    await post('/api/projects', { path: workshop });
+    await focus([workshop]);
+    await post('/api/settings', { assistant: { voice: PROJECT_VOICE } });
+    expect(savedFor(workshop)).toBeNull();
+    expect(storedVoice()).toBe(PROJECT_VOICE);
+    await focus([config.browseRoot]);
+    await post('/api/settings', { assistant: { voice: 'pm_santa' } });
+    expect(savedFor(config.browseRoot)).toBeNull();
+    expect(storedVoice()).toBe('pm_santa');
+    expect(host.voice()).toBe('pm_santa');
+  });
+
+  it('a service started again speaks with the project voice once the window says where it is', async () => {
+    const { post, shop, focus, manager, store, config } = await startWithProjects();
+    await focus([shop]);
+    await post('/api/settings', { assistant: { voice: PROJECT_VOICE } });
+    await running?.host.stop();
+    const clock = manualClock();
+    const again = createAssistantHost({
+      mode: 'scripted',
+      browseRoot: config.browseRoot,
+      manager,
+      store,
+      newId: () => 'id',
+      now: clock.now,
+      clock,
+      defaultPersona: DEFAULT_PERSONA,
+      projectChoices: createProjectChoices({ dataDirectory: config.dataDirectory }),
+    });
+    again.start();
+    expect(again.voice()).toBe(ASSISTANT_VOICE);
+    expect(effectiveAssistantSettings(manager.snapshot()).voice).toBe(ASSISTANT_VOICE);
+    again.windowAssistant([shop], null);
+    expect(again.voice()).toBe(PROJECT_VOICE);
+    void again.stop();
   });
 });

@@ -236,6 +236,7 @@ const WORKSPACE_HANDLERS: WorkspaceHandlers = {
   'assistant.caption': toAssistant,
   'assistant.persona_loaded': toAssistant,
   'assistant.window_assistant_changed': toAssistant,
+  'assistant.project_voice_changed': toAssistant,
   'assistant.gate.proposed': toAssistant,
   'assistant.gate.shown': toAssistant,
   'assistant.gate.read_out': toAssistant,

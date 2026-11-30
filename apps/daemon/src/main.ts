@@ -6,6 +6,7 @@ import type { AccountProbe } from '@crowd-control/account-probe';
 import Database from 'better-sqlite3';
 import { createAccountFolders } from './account-folders.ts';
 import { createAssistantHost, realClock } from './assistant/assistant-host.ts';
+import { createProjectChoices } from './assistant/project-choices.ts';
 import type { AssistantDesktop } from './assistant-brain/desktop.ts';
 import type { AssistantBrainServices } from './assistant-brain/services.ts';
 import { createSystemAlerter, silentAlerter } from './alerter.ts';
@@ -94,6 +95,7 @@ const loopWatch = createLoopWatch({
   },
 });
 let voiceDesktop: AssistantDesktop | null = null;
+const projectChoices = createProjectChoices({ dataDirectory: config.dataDirectory });
 if (config.assistant === 'native' && config.assistantBrain === 'real') {
   const { createAssistantBrainServices } = await import('./assistant-brain/services.ts');
   assistantBrain = createAssistantBrainServices({
@@ -106,6 +108,7 @@ if (config.assistant === 'native' && config.assistantBrain === 'real') {
     now,
     newId: randomUUID,
     desktop: () => voiceDesktop,
+    projectChoices,
     ...(config.assistantSimulation === 'voice-and-models'
       ? (await import('./assistant-brain/simulated-models.ts')).simulatedModels()
       : {}),
@@ -161,6 +164,7 @@ const assistant = createAssistantHost({
   ...(config.assistantSimulation === 'voice-and-models' ? { scriptedVoice: true } : {}),
   ...(assistantBrain ? { takeUtterance: assistantBrain.flow.takeUtterance } : {}),
   takeBack: () => assistantBrain?.handOver.takeBack('asked') ?? false,
+  projectChoices,
   ...(assistantBrain ? { openInClaudeCode: assistantBrain.handOver.open } : {}),
 });
 const server = await buildServer({

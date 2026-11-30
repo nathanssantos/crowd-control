@@ -34,6 +34,7 @@ import {
   setLoopModeBodySchema,
   setLoopStatusBodySchema,
   settingsBodySchema,
+  type SettingsBody,
   TERMINAL_SESSIONS_ROUTE,
   TOKEN_HEADER,
   updateAccountBodySchema,
@@ -359,6 +360,14 @@ function registerAccountRoutes(server: FastifyInstance, dependencies: ServerDepe
   );
 }
 
+function withoutAssistantVoice(body: SettingsBody): SettingsBody | null {
+  const { assistant, ...others } = body;
+  const { voice: _voice, ...assistantRest } = assistant ?? {};
+  const keepsAssistant = Object.keys(assistantRest).length > 0;
+  if (!keepsAssistant && Object.keys(others).length === 0) return null;
+  return { ...others, ...(keepsAssistant ? { assistant: assistantRest } : {}) };
+}
+
 function registerSettingsRoutes(server: FastifyInstance, dependencies: ServerDependencies): void {
   const { manager } = dependencies;
   const { hooks } = dependencies.observation;
@@ -372,7 +381,11 @@ function registerSettingsRoutes(server: FastifyInstance, dependencies: ServerDep
       const refused: ErrorResponse = { error: VOICE_NOT_INSTALLED, message: refusal };
       return reply.code(409).send(refused);
     }
-    return { settings: manager.updateSettings(body) };
+    const savedForProject =
+      voice !== undefined && dependencies.assistant?.saveProjectVoice(voice) === true;
+    const rest = savedForProject ? withoutAssistantVoice(body) : body;
+    if (rest === null) return { settings: manager.snapshot().settings };
+    return { settings: manager.updateSettings(rest) };
   });
 
   server.post(`${API_PREFIX}/alerts/test`, async (_request, reply) => {

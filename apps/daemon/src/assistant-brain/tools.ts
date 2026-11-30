@@ -57,6 +57,7 @@ export interface ToolExecutorDependencies {
   updateAssistantSettings: (patch: AssistantSettingsPatch) => void;
   changeIdentity: (patch: IdentityPatch) => void;
   voiceRefusal?: (voiceId: string) => string | null;
+  saveProjectVoice?: (voice: string) => boolean;
   settingValue: (key: AssistantSettingKey) => unknown;
   identityDeclares: (key: AssistantSettingKey) => boolean;
   changePersona: (change: PersonaChange) => void;
@@ -256,6 +257,7 @@ function applySetting(
   if (key === 'voice' && typeof value === 'string') {
     const voiceRefused = dependencies.voiceRefusal?.(value) ?? null;
     if (voiceRefused !== null) return voiceRefused;
+    if (dependencies.saveProjectVoice?.(value) === true) return null;
   }
   const { stored } = SETTINGS[key];
   if (stored === 'persona') return changeInThePersona(dependencies, { key, value });

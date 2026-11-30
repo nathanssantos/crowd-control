@@ -97,7 +97,8 @@ removing a connector, turning a switch off) is free. "Takes effect" says when th
   3. says in a few words what changed. The answer of `setting_change` carries the previous value, so "volta como
      estava" puts it back.
   - A setting declared in the identity file (name, wake phrases, voice, color, model) changes there; otherwise it
-    changes in the settings. The persona text and traits change in the personality file.
+    changes in the settings. The persona text and traits change in the personality file. With a project window active,
+    the voice is kept for that project instead (ADR-0044).
   - A change that restarts the session waits for the end of the turn that asked for it, and the conversation continues
     through resume. After a voice change, the confirmation is already spoken in the new voice, and in the new language
     when the language follows the voice.
