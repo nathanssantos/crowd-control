@@ -68,31 +68,6 @@ test('in a tab of VS Code the buttons show without the pointer, the open button 
   await expect(face.getByRole('region', { name: 'Legenda' })).toHaveCount(0);
 });
 
-test('in a tab, hovering the line shows the followed conversation over the line, clear of the buttons, and nothing once it is detached', async ({
-  page,
-}) => {
-  const face = await openInATab(page);
-  await post(page, '/assistant/conversation', { project: { sessionId: 'scripted-vscode' } });
-  try {
-    await face.locator('[data-face-line]').hover();
-    const tooltip = face.getByRole('tooltip');
-    await expect(tooltip).toContainText('Ajustar o checkout');
-    await expect(tooltip).toContainText('Modelo: Sonnet');
-    await expect(tooltip).toContainText('Esforço: Alto');
-    const shown = await face.locator('[data-tooltip-placement]').boundingBox();
-    const line = await face.locator('[data-face-line]').boundingBox();
-    const row = await face.locator('[data-controls]').boundingBox();
-    if (shown === null || line === null || row === null) throw new Error('nothing to measure');
-    expect(shown.y).toBeGreaterThanOrEqual(line.y);
-    expect(shown.y + shown.height).toBeLessThanOrEqual(line.y + line.height);
-    expect(shown.y + shown.height).toBeLessThanOrEqual(row.y);
-    await post(page, '/assistant/conversation', { sessionId: null });
-    await expect(tooltip).toHaveCount(0);
-  } finally {
-    await post(page, '/assistant/conversation', { sessionId: null });
-  }
-});
-
 test('a reload of the tab keeps it signed in, with the token only handed over in the address', async ({
   browser,
 }) => {

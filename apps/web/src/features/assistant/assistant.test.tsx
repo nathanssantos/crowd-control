@@ -615,25 +615,15 @@ describe('the conversation the voice follows, on the face', () => {
 
   afterEach(backToTheBrowser);
 
-  it('hovering the face shows the title, the model and the effort of the attached conversation', async () => {
-    const { user } = renderFace({ status: { projectConversation: FOLLOWED } });
+  it('hovering the face line shows no tooltip, attached or not, in the tab and in the circle', async () => {
+    const { user, unmount } = renderFace({ status: { projectConversation: FOLLOWED } });
     await user.hover(faceLine());
-    const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip).toHaveTextContent('Ajustar o checkout');
-    expect(tooltip).toHaveTextContent('Modelo: Sonnet');
-    expect(tooltip).toHaveTextContent('Esforço: Alto');
-  });
-
-  it('hovering the circle shows the same conversation', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    unmount();
     inCircle();
-    const { user } = renderFace({ status: { projectConversation: FOLLOWED } });
-    await user.hover(faceLine());
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Ajustar o checkout');
-  });
-
-  it('with no conversation attached, hovering the face shows nothing', async () => {
-    const { user } = renderFace();
-    await user.hover(faceLine());
+    const circle = renderFace({ status: { projectConversation: FOLLOWED } });
+    await circle.user.hover(faceLine());
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(screen.queryByRole('tooltip')).toBeNull();
   });

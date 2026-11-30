@@ -34,7 +34,6 @@ import {
   Select,
   Slider,
   TouchScope,
-  Tooltip,
   StopSpeakingIcon,
   VoiceIcon,
   VoiceOffIcon,
@@ -805,45 +804,6 @@ function CircleCenter(props: AssistantLayoutProps) {
   );
 }
 
-function ConversationSummary({
-  attached,
-  choice,
-}: {
-  attached: NonNullable<AttachedConversation>;
-  choice: ModelChoice;
-}) {
-  return (
-    <span className="flex flex-col">
-      <span>{attached.title ?? words.newProjectConversation}</span>
-      <span>{words.modelControl(choice.modelLabel)}</span>
-      <span>{words.effortControl(effortLabelOf(choice))}</span>
-    </span>
-  );
-}
-
-function ConversationTooltip({
-  status,
-  choice,
-  children,
-}: {
-  status: AssistantStatus;
-  choice: ModelChoice;
-  children: ReactNode;
-}) {
-  const attached = status.projectConversation;
-  return (
-    <Tooltip
-      placement="over"
-      disabled={attached === null}
-      content={
-        attached === null ? null : <ConversationSummary attached={attached} choice={choice} />
-      }
-    >
-      {children}
-    </Tooltip>
-  );
-}
-
 function CompactAssistant(props: AssistantLayoutProps) {
   const { view, settings, place, face, heard, pointerInside, onPointerInside } = props;
   return (
@@ -860,18 +820,16 @@ function CompactAssistant(props: AssistantLayoutProps) {
           }}
           className={`group relative grid size-[min(100vw,100vh)] place-items-center overflow-hidden rounded-full ${GLASS_TINT}`}
         >
-          <ConversationTooltip status={view.status} choice={props.choice}>
-            <div
-              data-face-line=""
-              className={cx(
-                'absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
-                CIRCLE_LINE_HEIGHT,
-              )}
-            >
-              {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
-              <div className={cx('absolute inset-0', CIRCLE_FADE)}>{face}</div>
-            </div>
-          </ConversationTooltip>
+          <div
+            data-face-line=""
+            className={cx(
+              'pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 [container-type:size]',
+              CIRCLE_LINE_HEIGHT,
+            )}
+          >
+            {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
+            <div className={cx('absolute inset-0', CIRCLE_FADE)}>{face}</div>
+          </div>
           <h1 className="sr-only">{settings.name}</h1>
           <CircleCenter {...props} />
           <PendingAnnouncement
@@ -955,11 +913,9 @@ function FullFace(props: AssistantLayoutProps) {
         )}
       >
         {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
-        <ConversationTooltip status={status} choice={props.choice}>
-          <div data-face-line="" className="absolute inset-0">
-            {face}
-          </div>
-        </ConversationTooltip>
+        <div data-face-line="" className="absolute inset-0">
+          {face}
+        </div>
         {statusText === 'shown' || inTab ? null : (
           <div className="absolute top-2 right-2">{corner}</div>
         )}
