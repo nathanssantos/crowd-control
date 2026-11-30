@@ -437,6 +437,29 @@ describe('following the service', () => {
     expect(follower.summary()).toMatchObject({ turns: 1, medianFirstSentenceMs: 1400 });
   });
 
+  it('with several windows, keeps only the face in front, and takes its status when the front moves', () => {
+    const { lines, follower } = followed();
+    const ofWindow = (event: ReturnType<typeof status>, folder: string) => ({
+      ...event,
+      payload: { ...event.payload, folder },
+    });
+    follower.event(status('idle'));
+    follower.event({ type: 'assistant.front_window_changed', payload: { folder: '/dev/shop' } });
+    follower.event(ofWindow(status('listening'), '/dev/shop'));
+    follower.event(ofWindow(status('thinking'), '/dev/blog'));
+    follower.event({
+      type: 'assistant.caption',
+      payload: {
+        caption: { role: 'assistant', text: 'Do blog.', outcome: 'done', cut: false },
+        folder: '/dev/blog',
+      },
+    });
+    expect(follower.status?.state).toBe('listening');
+    expect(lines.some((line) => line.kind === 'caption')).toBe(false);
+    follower.event({ type: 'assistant.front_window_changed', payload: { folder: '/dev/blog' } });
+    expect(follower.status?.state).toBe('thinking');
+  });
+
   it('keeps the captions with who spoke and how it ended', () => {
     const { lines, follower } = followed();
     follower.event({

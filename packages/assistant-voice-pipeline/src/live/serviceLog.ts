@@ -48,6 +48,12 @@ const ITEM_OUTCOMES: Record<string, string> = {
   'assistant.gate.refused': 'refused',
 };
 
+const FACE_EVENTS: ReadonlySet<string> = new Set([
+  'assistant.status_changed',
+  'assistant.caption',
+  'assistant.project_voice_changed',
+]);
+
 function isEnvelope(value: unknown): value is Envelope {
   return (
     typeof value === 'object' &&
@@ -64,6 +70,8 @@ export class ServiceFollower {
   private readonly itemCounts = { proposed: 0, answered: 0, expired: 0, executed: 0, refused: 0 };
   private thinkingSince: number | null = null;
   private lastStatus: StatusView | null = null;
+  private frontFolder: string | null = null;
+  private readonly statusOfFolder = new Map<string, StatusView>();
   private soundAt: number | null = null;
   private assistantSpokeAt: number | null = null;
   private loudestOutput = 0;
@@ -73,6 +81,25 @@ export class ServiceFollower {
     private readonly log: LiveLog,
     private readonly now: () => number,
   ) {}
+
+  private fromTheFront({ type, payload }: Envelope): boolean {
+    const { folder } = payload;
+    if (typeof folder !== 'string') return true;
+    if (type === 'assistant.status_changed') {
+      this.statusOfFolder.set(folder, payload.status as StatusView);
+    }
+    return folder === this.frontFolder;
+  }
+
+  private frontChanged(folder: unknown): void {
+    this.frontFolder = typeof folder === 'string' ? folder : null;
+    if (this.frontFolder === null) {
+      this.statusOfFolder.clear();
+      return;
+    }
+    const shown = this.statusOfFolder.get(this.frontFolder);
+    if (shown !== undefined) this.statusChanged(shown);
+  }
 
   get status(): StatusView | null {
     return this.lastStatus;
@@ -101,6 +128,11 @@ export class ServiceFollower {
   event(value: unknown): void {
     if (!isEnvelope(value) || !value.type.startsWith('assistant.')) return;
     const { type, payload } = value;
+    if (type === 'assistant.front_window_changed') {
+      this.frontChanged(payload.folder);
+      return;
+    }
+    if (FACE_EVENTS.has(type) && !this.fromTheFront(value)) return;
     switch (type) {
       case 'assistant.status_changed':
         this.statusChanged(payload.status as StatusView);
