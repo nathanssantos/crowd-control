@@ -132,7 +132,7 @@ function textsOf(content: unknown): string[] {
   });
 }
 
-export function mainThreadInterrupted(line: string): boolean {
+function mainThreadInterrupted(line: string): boolean {
   try {
     const entry = JSON.parse(line) as TranscriptLine;
     if (entry.type !== 'user' || entry.isSidechain === true) return false;
