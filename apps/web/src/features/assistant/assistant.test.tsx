@@ -655,6 +655,21 @@ describe('the conversation the voice follows, on the face', () => {
     expect(screen.getByRole('combobox', { name: 'Esforço' })).toHaveTextContent('Baixo');
   });
 
+  it('a model or effort changed in the attached conversation shows on the controls with no choice on the face', () => {
+    const { store } = renderFace({ status: { projectConversation: FOLLOWED } });
+    act(() => {
+      store.getState().seedWorkspace({
+        ...store.getState().workspace,
+        assistant: {
+          ...emptyAssistantView(),
+          status: { ...IDLE, projectConversation: { ...FOLLOWED, model: 'haiku', effort: 'low' } },
+        },
+      });
+    });
+    expect(screen.getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('Haiku');
+    expect(screen.getByRole('combobox', { name: 'Esforço' })).toHaveTextContent('Baixo');
+  });
+
   it('a conversation whose options cannot change from the face has controls that are off and say why', () => {
     const reason = 'Essa conversa roda fora do VS Code: o modelo e o esforço não mudam daqui.';
     renderFace({
