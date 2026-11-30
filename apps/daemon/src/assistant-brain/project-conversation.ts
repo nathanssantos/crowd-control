@@ -26,12 +26,13 @@ import {
   terminalHookSettings,
 } from './hand-over.ts';
 import type { HookTarget } from './terminal-hook.ts';
-import type {
-  TerminalBrain,
-  TerminalPrompt,
-  TerminalSeen,
-  TerminalStop,
-  TypingTarget,
+import {
+  scheduledPromptsOf,
+  type TerminalBrain,
+  type TerminalPrompt,
+  type TerminalSeen,
+  type TerminalStop,
+  type TypingTarget,
 } from './terminal-brain.ts';
 import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
 import { modelAlias } from './terminal-settings.ts';
@@ -123,6 +124,7 @@ interface Observed {
   source?: unknown;
   last_assistant_message?: unknown;
   background_tasks?: unknown;
+  session_crons?: unknown;
   transcript_path?: unknown;
   prompt?: unknown;
   permission_mode?: unknown;
@@ -632,6 +634,7 @@ function observedStop(hook: Observed): TerminalStop {
     transcriptPath: textOf(hook.transcript_path),
     lastMessage: textOf(hook.last_assistant_message),
     backgroundWork: Array.isArray(hook.background_tasks) && hook.background_tasks.length > 0,
+    scheduledPrompts: scheduledPromptsOf(hook.session_crons),
     permissionMode: textOf(hook.permission_mode),
     effort: effortOf(hook.effort),
   };

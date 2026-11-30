@@ -73,8 +73,29 @@ describe('the hooks of the assistant terminal', () => {
         backgroundWork: true,
         permissionMode: null,
         effort: 'high',
+        scheduledPrompts: null,
       },
     ]);
+  });
+
+  it('the stop brings the prompts of the session scheduled tasks, so the brain knows a turn it did not start', async () => {
+    const { hook, stopDetails } = setup();
+    await hook({
+      hook_event_name: 'Stop',
+      session_id: 's',
+      session_crons: [
+        {
+          id: 'c1',
+          schedule: '*/3 * * * *',
+          recurring: true,
+          prompt: '/workflow-loop resume skills',
+        },
+        { id: 'c2', schedule: '0 9 * * *', recurring: false },
+      ],
+    });
+    expect(stopDetails.at(-1)).toMatchObject({
+      scheduledPrompts: ['/workflow-loop resume skills'],
+    });
   });
 
   it('a turn that ends in an API failure reaches the brain as a stop, so it never stays open', async () => {

@@ -1,7 +1,7 @@
 import { PROJECT_CONVERSATION_HOOK_PATH, TOKEN_SCHEME } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { TerminalBrain } from './terminal-brain.ts';
+import { scheduledPromptsOf, type TerminalBrain } from './terminal-brain.ts';
 
 export const TERMINAL_HOOK_PATH = '/hooks/assistant-terminal';
 const CONTEXT_WAIT_MS = 1000 * 15; // 15 s
@@ -22,6 +22,7 @@ const hookSchema = z.looseObject({
   agent_id: z.string().max(200).optional(),
   last_assistant_message: z.string().optional(),
   background_tasks: z.array(z.unknown()).optional(),
+  session_crons: z.array(z.unknown()).optional(),
 });
 
 export interface HookTarget {
@@ -136,6 +137,7 @@ async function answerHook(
         transcriptPath: hook.transcript_path ?? null,
         lastMessage: hook.last_assistant_message ?? null,
         backgroundWork: (hook.background_tasks?.length ?? 0) > 0,
+        scheduledPrompts: scheduledPromptsOf(hook.session_crons),
         ...reportedSettings(hook),
       });
       return NO_CONTENT;

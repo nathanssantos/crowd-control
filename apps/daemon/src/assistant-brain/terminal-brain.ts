@@ -22,6 +22,7 @@ const SENTENCES_PER_BLOCK = 2;
 const POLL_MS = 100;
 const ENGINE_MESSAGE = '<';
 const PERSON_SOURCE = 'user';
+const LOOP_TICK_MARK = '⏳';
 const DEFAULT_TURN_ID_PREFIX = 'terminal';
 const READ_CHUNK_BYTES = 64 * 1024; // 64 KB
 
@@ -40,6 +41,15 @@ export interface TerminalStop extends TerminalReport {
   transcriptPath: string | null;
   lastMessage?: string | null;
   backgroundWork?: boolean;
+  scheduledPrompts?: string[] | null;
+}
+
+export function scheduledPromptsOf(sessionCrons: unknown): string[] | null {
+  if (!Array.isArray(sessionCrons)) return null;
+  return sessionCrons.flatMap((cron: unknown) => {
+    const prompt = (cron as { prompt?: unknown } | null)?.prompt;
+    return typeof prompt === 'string' ? [prompt] : [];
+  });
 }
 
 function typedByThePerson(prompt: Pick<TerminalPrompt, 'prompt' | 'source'>): boolean {
@@ -103,6 +113,7 @@ interface OpenTurn {
   heldBefore: ReadonlySet<string>;
   taken: string[];
   finalText: string | null;
+  loopBookkeeping: boolean;
 }
 
 interface TranscriptLine {
@@ -259,6 +270,10 @@ function sameWords(left: string, right: string): boolean {
   return normal(left) === normal(right);
 }
 
+function startsAsLoopBookkeeping(text: string): boolean {
+  return text.trimStart().startsWith(LOOP_TICK_MARK);
+}
+
 interface TypedVoice {
   turnId: string;
   text: string;
@@ -274,6 +289,7 @@ interface TerminalState {
   typedVoice: TypedVoice[];
   typedNotices: string[];
   summarizing: Set<string>;
+  scheduledPrompts: string[];
 }
 
 interface TerminalParts {
@@ -308,6 +324,7 @@ function createTerminalParts(options: TerminalBrainOptions): TerminalParts {
       typedVoice: [],
       typedNotices: [],
       summarizing: new Set(),
+      scheduledPrompts: [],
     },
     listeners,
     emit: (event) => {
@@ -342,6 +359,10 @@ function createReading(parts: TerminalParts, opening: (open: OpenTurn, block: st
   const { options, state } = parts;
   const finalAnswerOnly = options.speech === 'final_answer';
   const take = (open: OpenTurn, block: string) => {
+    if (!finalAnswerOnly && open.taken.length === 0 && startsAsLoopBookkeeping(block)) {
+      open.loopBookkeeping = true;
+    }
+    if (open.loopBookkeeping) return;
     if (finalAnswerOnly) {
       open.finalText = block;
       return;
@@ -457,6 +478,10 @@ function createTurnSpeech(parts: TerminalParts): TurnSpeech {
     if (state.turn !== open) return;
     const final = open.finalText;
     open.finalText = null;
+    if (open.loopBookkeeping || (final !== null && startsAsLoopBookkeeping(final))) {
+      endWithoutSpeaking(parts, open);
+      return;
+    }
     if (final === null) close(open);
     else speakTheFinalAnswer(open, final);
   };
@@ -469,7 +494,8 @@ function createTurnSpeech(parts: TerminalParts): TurnSpeech {
       if (open.follower?.sawTheTurnEnd === true || waited >= STOP_TEXT_WAIT_MS) finish();
     });
   };
-  const answered = (open: OpenTurn) => open.spokenLength > 0 || open.finalText !== null;
+  const answered = (open: OpenTurn) =>
+    open.spokenLength > 0 || open.finalText !== null || open.loopBookkeeping;
   return { speak, take, answered, readNew, fail, finish, finishWhenTheTextLands };
 }
 
@@ -559,6 +585,10 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
   const every = options.every ?? interval;
   return async ({ prompt, transcriptPath, source, ...reported }) => {
     reportSeen(options, reported);
+    if (state.scheduledPrompts.some((scheduled) => sameWords(scheduled, prompt))) {
+      if (state.turn !== null) speech.finish();
+      return null;
+    }
     if (!typedByThePerson({ prompt, source })) return null;
     if (state.turn !== null) speech.finish();
     state.summarizing.clear();
@@ -576,6 +606,7 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
       heldBefore: heldIds(options.gate.items()),
       taken: [],
       finalText: null,
+      loopBookkeeping: false,
     };
     if (origin !== 'voice' || typedWhileBusy) {
       emit({ kind: 'started', turnId: id, text: state.turn.text, source: origin });
@@ -592,6 +623,7 @@ function createStopped(
 ): TerminalBrain['stopped'] {
   return (stop) => {
     reportSeen(options, stop);
+    state.scheduledPrompts = stop.scheduledPrompts ?? state.scheduledPrompts;
     const open = state.turn;
     if (open === null) return;
     speech.readNew();

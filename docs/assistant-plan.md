@@ -716,6 +716,14 @@ How it works **(proposed)**:
   authorization.
 - Going quiet, silencing and muting never ask for authorization.
 - Target: the voice stops in under 300 ms after the order **(to prove)**.
+- **A turn you did not start is not spoken (built).** A conversation in the terminal can start turns by itself: a
+  scheduled task of Claude Code (a loop's alarm, `CronCreate`, `ScheduleWakeup`) types its prompt every few minutes.
+  The hook of the prompt does not say who sent it, so the service learns the prompts of the session's scheduled tasks
+  from the `session_crons` list of each stop hook. A prompt equal to one of them is not shown as yours, its answer is
+  not spoken, and the face does not change. The same command with more words is yours. Once the task is gone, the bare
+  command is yours again. The first alarm after the service starts or attaches is not recognized yet, because no stop
+  has listed the tasks. The answer of a loop's alarm starts with "⏳", so an answer whose first text starts with "⏳"
+  is never spoken, even to a typed prompt. The questions the session asks you still become notices as before.
 
 **The first word (measured, section 13.1).** The text arrives bit by bit, so it speaks the first sentence as soon as it
 closes. From the end of your utterance to its first word, the math gives 2.5 to 3 seconds with Sonnet and 4 to 5 with

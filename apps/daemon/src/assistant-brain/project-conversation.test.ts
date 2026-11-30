@@ -935,6 +935,38 @@ describe('the session last used in a folder', () => {
   });
 });
 
+describe('a running conversation with a scheduled task', () => {
+  it('the prompt the task fires is not captioned as the person, and its answer is not spoken', async () => {
+    const { projects, brainEvents, settle } = bench({ sessions: [session({})] });
+    await projects.attach('/dev/shop', { sessionId: 'session-running' });
+    projects.observed({
+      hook_event_name: 'Stop',
+      session_id: 'session-running',
+      session_crons: [
+        {
+          id: 'c1',
+          schedule: '*/3 * * * *',
+          recurring: true,
+          prompt: '/workflow-loop resume skills',
+        },
+      ],
+    });
+    projects.observed({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'session-running',
+      prompt: '/workflow-loop resume skills',
+    });
+    await settle();
+    projects.observed({
+      hook_event_name: 'Stop',
+      session_id: 'session-running',
+      last_assistant_message: 'Os itens 2 e 9 seguem em curso.',
+    });
+    await settle();
+    expect(brainEvents).toEqual([]);
+  });
+});
+
 describe('several VS Code windows, one in front', () => {
   const SHOP = '/dev/shop';
   const BLOG = '/dev/blog';

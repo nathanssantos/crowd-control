@@ -883,3 +883,115 @@ describe('a project conversation speaks only its final answer', () => {
     expect(pieces(events)).toEqual([]);
   });
 });
+
+describe('a turn Claude Code starts on its own schedule', () => {
+  const LOOP_PROMPT = '/workflow-loop resume skills';
+  const IDLE_TICK = '⏳ Itens 2, 9 e 12 em curso — sem novidade.';
+  const pieces = (events: BrainEvent[]) =>
+    events.flatMap((event) => (event.kind === 'piece' ? [event.text.trim()] : []));
+  const scheduled = (prompts: string[]) => ({ transcriptPath: null, scheduledPrompts: prompts });
+
+  it('a prompt a scheduled task fires is not captioned as the person, and its answer is not spoken', async () => {
+    const { brain, transcript, events } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'agenda o loop', transcriptPath: transcript });
+    brain.stopped({ ...scheduled([LOOP_PROMPT]), lastMessage: 'Agendei o loop.' });
+    expect(await brain.prompted({ prompt: LOOP_PROMPT, transcriptPath: transcript })).toBeNull();
+    brain.stopped({ ...scheduled([LOOP_PROMPT]), lastMessage: 'Os itens 2 e 9 seguem em curso.' });
+    expect(events).toEqual([
+      { kind: 'started', turnId: 'terminal-typed-1', text: 'agenda o loop', source: 'typed' },
+      { kind: 'piece', turnId: 'terminal-typed-1', text: 'Agendei o loop.' },
+      { kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false },
+    ]);
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('a slash command with more words is the person, and the scheduled command is the person again once its task is gone', async () => {
+    const { brain, transcript, events } = rig({ speech: 'final_answer' });
+    brain.stopped(scheduled([LOOP_PROMPT]));
+    await brain.prompted({
+      prompt: `${LOOP_PROMPT} e me diz o status`,
+      transcriptPath: transcript,
+    });
+    brain.stopped({ ...scheduled([LOOP_PROMPT]), lastMessage: 'Dois itens em curso.' });
+    brain.stopped(scheduled([]));
+    await brain.prompted({ prompt: LOOP_PROMPT, transcriptPath: transcript });
+    brain.stopped({ ...scheduled([]), lastMessage: 'Retomei o loop.' });
+    expect(events.filter((event) => event.kind === 'started')).toEqual([
+      {
+        kind: 'started',
+        turnId: 'terminal-typed-1',
+        text: `${LOOP_PROMPT} e me diz o status`,
+        source: 'typed',
+      },
+      { kind: 'started', turnId: 'terminal-typed-2', text: LOOP_PROMPT, source: 'typed' },
+    ]);
+    expect(pieces(events)).toEqual(['Dois itens em curso.', 'Retomei o loop.']);
+  });
+
+  it('a stop that does not report the scheduled tasks keeps the ones it knew', async () => {
+    const { brain, transcript, events } = rig({ speech: 'final_answer' });
+    brain.stopped(scheduled([LOOP_PROMPT]));
+    brain.stopped({ transcriptPath: null });
+    await brain.prompted({ prompt: LOOP_PROMPT, transcriptPath: transcript });
+    expect(events).toEqual([]);
+  });
+
+  it('a scheduled prompt closes a person turn left open as before, and the tick answer never becomes its answer', async () => {
+    const { brain, transcript, events, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
+    write(toolWork('first'));
+    brain.stopped({ transcriptPath: transcript, backgroundWork: true, scheduledPrompts: ['/prs'] });
+    await brain.prompted({ prompt: '/prs', transcriptPath: transcript });
+    brain.stopped({ ...scheduled(['/prs']), lastMessage: 'Os PRs seguem verdes.' });
+    expect(pieces(events)).toEqual([]);
+    expect(events.map((event) => event.kind)).toEqual(['started', 'failed']);
+  });
+
+  it('a final answer that starts with the hourglass is not spoken, even to a typed prompt', async () => {
+    const { brain, transcript, events } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'e o loop?', transcriptPath: transcript });
+    brain.stopped({ transcriptPath: transcript, lastMessage: IDLE_TICK });
+    expect(events).toEqual([
+      { kind: 'started', turnId: 'terminal-typed-1', text: 'e o loop?', source: 'typed' },
+      { kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false },
+    ]);
+  });
+
+  it('an answer whose first block starts with the hourglass is silent to its end, and a stop with background work still closes it', async () => {
+    const { brain, transcript, events, poll, write } = rig();
+    await brain.prompted({ prompt: 'e o loop?', transcriptPath: transcript });
+    write(assistantText('tick', IDLE_TICK));
+    poll();
+    write(assistantText('more', 'O item 12 espera revisão.'));
+    brain.stopped({ transcriptPath: transcript, backgroundWork: true });
+    expect(pieces(events)).toEqual([]);
+    expect(events.at(-1)).toEqual({ kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false });
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('an hourglass later in a spoken answer is spoken like any text', async () => {
+    const { brain, transcript, events, poll, write } = rig();
+    await brain.prompted({ prompt: 'e o loop?', transcriptPath: transcript });
+    write(assistantText('first', 'Retomei o loop.'));
+    poll();
+    write(assistantText('tick', IDLE_TICK));
+    brain.stopped({ transcriptPath: transcript });
+    expect(pieces(events)).toEqual(['Retomei o loop.', IDLE_TICK]);
+  });
+
+  it('a notice of the service still goes through while the scheduled task runs', async () => {
+    const { brain, transcript, events, settle } = rig({ speech: 'final_answer' });
+    brain.stopped(scheduled([LOOP_PROMPT]));
+    await brain.prompted({ prompt: LOOP_PROMPT, transcriptPath: transcript });
+    expect(brain.serviceTurn('a sessão pergunta qual item seguir')).toBe(true);
+    await settle();
+    const text = `${SERVICE_MARK} a sessão pergunta qual item seguir`;
+    await brain.prompted({ prompt: text, transcriptPath: transcript });
+    brain.stopped({
+      ...scheduled([LOOP_PROMPT]),
+      lastMessage: 'A sessão pergunta qual item seguir.',
+    });
+    expect(events.map((event) => event.kind)).toEqual(['started', 'piece', 'done']);
+    expect(events[0]).toMatchObject({ source: 'service' });
+  });
+});
