@@ -426,10 +426,7 @@ function choiceStillHolds(
   if (chosen === undefined) return false;
   const [key, chosenAt] = chosen;
   const attachedId = core.held.get(core.keyOf(folder))?.conversation.sessionId ?? null;
-  const overtaken =
-    attachedId === null
-      ? followable.some((session) => Date.parse(session.lastActivityAt) > chosenAt)
-      : startedAfter(followable, { kept: attachedId, since: chosenAt }) !== undefined;
+  const overtaken = startedAfter(followable, { kept: attachedId, since: chosenAt }) !== undefined;
   if (!overtaken) return true;
   core.chosenAt.delete(key);
   return false;
@@ -437,7 +434,7 @@ function choiceStillHolds(
 
 function startedAfter(
   followable: TerminalSession[],
-  { kept, since }: { kept: string; since: number },
+  { kept, since }: { kept: string | null; since: number },
 ): TerminalSession | undefined {
   return followable.find((session) => session.id !== kept && Date.parse(session.startedAt) > since);
 }

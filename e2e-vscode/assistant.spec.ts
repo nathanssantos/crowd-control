@@ -253,7 +253,7 @@ test('also open in Claude Code, the status bar says so, the face shows the termi
   await expect(show).toBeAttached();
   await expect(face().getByRole('button', { name: 'Ligação' })).toBeEnabled();
   await expect(assistantButton()).toHaveAccessibleName(
-    `${NAME}, pronto. Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares. Abrir a cara.`,
+    `${NAME}, microfone fechado. Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares. Abrir a cara.`,
   );
   await saveShot(window(), 'assistant-handed-over');
   await simulate(TARGET, { kind: 'hand_over', terminalId: null });

@@ -84,6 +84,11 @@ async function spokenAnswerTo(prompt: string): Promise<number> {
   return answer?.voiced ?? -1;
 }
 
+async function callOpen(): Promise<void> {
+  if ((await assistantOf(TARGET)).view.status.conversation !== 'open') await talk(TARGET, 'tap');
+  await expect.poll(async () => (await assistantOf(TARGET)).view.status.conversation).toBe('open');
+}
+
 test.beforeAll(async () => {
   editor = await launchEditor({
     folder: PROJECT_CONVERSATION_PROJECT,
@@ -126,7 +131,7 @@ test('a new project conversation opens as Claude Code in the folder, in a termin
 });
 
 test('a spoken request appears typed in the terminal, and the answer is captioned and spoken', async () => {
-  await talk(TARGET, 'tap');
+  await callOpen();
   await simulate(TARGET, { kind: 'say', text: SPOKEN });
   await expect.poll(() => ofTheConversation('input').map((entry) => entry.text)).toContain(SPOKEN);
   await expect.poll(() => spokenAnswerTo(SPOKEN), { timeout: ANSWER_SPOKEN_MS }).toBeGreaterThan(0);
@@ -146,7 +151,7 @@ test('a spoken request waits on the screen: silence sends it, "não" drops it, a
 
   const sent = 'abre o README da vitrine';
   await quiet();
-  await talk(TARGET, 'tap');
+  await callOpen();
   await simulate(TARGET, { kind: 'say', text: sent });
   await expect.poll(async () => (await pending())?.text).toBe(sent);
   expect(typedIn()).not.toContain(sent);
@@ -157,7 +162,7 @@ test('a spoken request waits on the screen: silence sends it, "não" drops it, a
 
   const dropped = 'apaga a pasta de build';
   await quiet();
-  await talk(TARGET, 'tap');
+  await callOpen();
   await simulate(TARGET, { kind: 'say', text: dropped });
   await expect.poll(async () => (await pending())?.text).toBe(dropped);
   await simulate(TARGET, { kind: 'say', text: 'não' });
@@ -166,7 +171,7 @@ test('a spoken request waits on the screen: silence sends it, "não" drops it, a
 
   const first = 'roda o lint';
   const corrected = 'roda o lint da vitrine';
-  await talk(TARGET, 'tap');
+  await callOpen();
   await simulate(TARGET, { kind: 'say', text: first });
   await expect.poll(async () => (await pending())?.text).toBe(first);
   await simulate(TARGET, { kind: 'say', text: corrected });
@@ -191,17 +196,24 @@ test('a prompt typed in the terminal is captioned and spoken', async () => {
   await expect.poll(() => spokenAnswerTo(TYPED), { timeout: ANSWER_SPOKEN_MS }).toBeGreaterThan(0);
 });
 
-test('"cancela" interrupts Claude Code in the terminal with Escape', async () => {
+test('"cancela" said while Claude Code works sends no Escape: the answer arrives, and the word waits to be typed after it', async () => {
   const slow = `abre o painel ${SLOW_WORD}`;
-  await talk(TARGET, 'tap');
+  await callOpen();
   await simulate(TARGET, { kind: 'say', text: slow });
   await expect.poll(() => ofTheConversation('prompted').map((entry) => entry.text)).toContain(slow);
-  await talk(TARGET, 'tap');
+  await callOpen();
   await simulate(TARGET, { kind: 'say', text: 'cancela' });
-  await expect.poll(() => ofTheConversation('interrupted')).toHaveLength(1);
-  expect(ofTheConversation('answered').map((entry) => entry.text)).not.toContain(
-    fakeAnswerTo(slow),
-  );
+  await expect
+    .poll(() => ofTheConversation('answered').map((entry) => entry.text), {
+      timeout: ANSWER_SPOKEN_MS,
+    })
+    .toContain(fakeAnswerTo(slow));
+  expect(ofTheConversation('interrupted')).toHaveLength(0);
+  await expect
+    .poll(() => ofTheConversation('input').map((entry) => entry.text), {
+      timeout: ANSWER_SPOKEN_MS,
+    })
+    .toContain('cancela');
 });
 
 test('a session already running in a terminal of this window is listed, followed as it runs and typed into', async () => {
@@ -233,7 +245,7 @@ test('a session already running in a terminal of this window is listed, followed
   expect(chosen.opened).toBeNull();
   expect(chosen.project?.attached).toMatchObject({ origin: 'running', canType: true, sessionId });
   const request = 'mostra o diff da vitrine';
-  await talk(TARGET, 'tap');
+  await callOpen();
   await simulate(TARGET, { kind: 'say', text: request });
   await expect.poll(() => ofTheConversation('input').map((entry) => entry.text)).toContain(request);
   await expect
@@ -241,14 +253,19 @@ test('a session already running in a terminal of this window is listed, followed
     .toBeGreaterThan(0);
 });
 
-test('"cancela" interrupts the running session with Escape too', async () => {
+test('"cancela" said while the running session works sends it no Escape, and the word waits for its answer', async () => {
   const slow = `refaz o build ${SLOW_WORD}`;
-  await talk(TARGET, 'tap');
+  await callOpen();
   await simulate(TARGET, { kind: 'say', text: slow });
   await expect.poll(() => ofTheConversation('prompted').map((entry) => entry.text)).toContain(slow);
-  await talk(TARGET, 'tap');
+  await callOpen();
   await simulate(TARGET, { kind: 'say', text: 'cancela' });
-  await expect.poll(() => ofTheConversation('interrupted')).toHaveLength(1);
+  await expect
+    .poll(() => ofTheConversation('answered').map((entry) => entry.text), {
+      timeout: ANSWER_SPOKEN_MS,
+    })
+    .toContain(fakeAnswerTo(slow));
+  expect(ofTheConversation('interrupted')).toHaveLength(0);
 });
 
 test('the Sessions view attaches the voice to a session of this window through the assistant', async () => {

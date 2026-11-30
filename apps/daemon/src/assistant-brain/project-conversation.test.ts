@@ -626,7 +626,7 @@ describe('following the live conversation of the folder', () => {
     expect(projects.current(FOLDER)?.conversation.sessionId).toBe('started-later');
   });
 
-  it("choosing the assistant's own conversation keeps the folder detached until a session there shows activity newer than the choice", () => {
+  it("choosing the assistant's own conversation keeps the folder detached through new activity, until a session starts after the choice", () => {
     const sessions = [session({ lastActivityAt: '2026-11-29T10:03:00.000Z' })];
     const { now } = clockAt('2026-11-29T10:05:00.000Z');
     const { projects } = bench({ sessions, now });
@@ -636,7 +636,16 @@ describe('following the live conversation of the folder', () => {
     expect(projects.current(FOLDER)).toBeNull();
     sessions[0] = session({ lastActivityAt: '2026-11-29T10:06:00.000Z' });
     projects.follow(FOLDER);
-    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('session-running');
+    expect(projects.current(FOLDER)).toBeNull();
+    sessions.push(
+      session({
+        id: 'started-later',
+        startedAt: '2026-11-29T10:07:00.000Z',
+        lastActivityAt: '2026-11-29T10:07:00.000Z',
+      }),
+    );
+    projects.follow(FOLDER);
+    expect(projects.current(FOLDER)?.conversation.sessionId).toBe('started-later');
   });
 
   it('a conversation the service opened is not replaced while it waits to learn its session', async () => {
