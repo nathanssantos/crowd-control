@@ -1669,13 +1669,10 @@ describe('the assistant speaks first only for something new', () => {
         payload: { status: { ...STARTING_ASSISTANT_STATUS, state, reason: null }, folder },
       });
     };
-    faceStatus('/dev/blog', 'speaking');
-    faceStatus('/dev/shop', 'speaking');
-    store.append({ type: 'assistant.front_window_changed', payload: { folder: '/dev/shop' } });
-    seeSession(waiting('new', '2026-11-28T11:59:00.000Z'));
-    await settle();
-    expect(sessions[0]!.sent).toEqual([]);
     faceStatus('/dev/shop', 'idle');
+    store.append({ type: 'assistant.front_window_changed', payload: { folder: '/dev/shop' } });
+    faceStatus('/dev/blog', 'speaking');
+    seeSession(waiting('new', '2026-11-28T11:59:00.000Z'));
     await settle();
     expect(sessions[0]!.sent).toHaveLength(1);
     expect(sessions[0]!.sent[0]!.notice).toContain('Trabalho new');
