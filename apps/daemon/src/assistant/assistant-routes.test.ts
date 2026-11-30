@@ -372,6 +372,8 @@ describe('the routes of the assistant', () => {
       '---\nname: Oficina\nhonestidade: 90\nhumor: 75\n---\n',
     );
     await post('/api/projects', { path: project });
+    const recorded: string[] = [];
+    store.subscribe((event) => recorded.push(event.type));
     const assistantOf = async (folders: string[]) =>
       (await post('/api/assistant/window-assistant', { folders })).json<{
         assistant: { name: string };
@@ -384,9 +386,7 @@ describe('the routes of the assistant', () => {
     expect(await assistantOf([project])).toBe('Oficina');
     expect(host.snapshot().view.windows[config.browseRoot]?.status.state).toBe('speaking');
     expect(host.snapshot().view.status.state).toBe('idle');
-    expect(store.readAfter(0).map((event) => event.type)).not.toContain(
-      'assistant.window_assistant_changed',
-    );
+    expect(recorded).not.toContain('assistant.window_assistant_changed');
   });
 
   it('a window placed behind on load shows its own face at once, and the window in front keeps the front', async () => {
