@@ -13,6 +13,10 @@ private let builtInMicrophone: JSONValue = [
 ]
 private let speakers: JSONValue = ["id": "test-speakers", "name": "Test Speakers", "transport": "builtIn"]
 private let headphones: JSONValue = ["id": "headphones-1", "name": "Desk Headphones", "transport": "usb"]
+private let testMicrophone: JSONValue = ["id": "test-microphone", "name": "Test Microphone", "transport": "builtIn"]
+private let micLessHeadphones: JSONValue = [
+    "id": "wireless-headphones", "name": "Wireless Headphones", "transport": "bluetooth",
+]
 
 private func code(_ reply: ControlReply) -> String? { reply.failure?.code }
 
@@ -177,6 +181,60 @@ private func expectWholeCapture(_ reader: CaptureReader, seconds: Double, sessio
             let finished = try session.client.waitForEvent(EventName.playFinished, timeout: 4)
             let played = try #require(finished.data["playedMs"]?.doubleValue)
             #expect(abs(played - 1_500) < 30)
+        }
+    }
+
+    @Test func headphonesWithoutAMicrophoneTakeTheSpeechWhileTheCaptureStaysOnTheDefaultInput() throws {
+        try withHelper("outputonly", files: toneFile(seconds: 2.5)) { session throws in
+            let client = session.client
+            let reader = try CaptureReader(path: session.process.capturePath)
+            defer { reader.close() }
+            usleep(50_000)
+            try client.send(CommandName.captureStart).unwrap()
+            let speech = SineTone(frequency: toneFrequency, amplitude: toneAmplitude).samples(
+                seconds: 1.5, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(speech, to: session.process.playbackPath)
+            defer { writer.close() }
+            _ = try client.waitForEvent(EventName.playStarted, timeout: 3)
+            reader.read(for: 0.4)
+            try client.send(CommandName.testSetAudioDevices, ["input": testMicrophone, "output": micLessHeadphones])
+                .unwrap()
+            let heardAtTheSwitch = reader.data.count
+            reader.read(for: 0.2)
+            #expect(reader.data.count - heardAtTheSwitch > Int(0.15 * Double(captureBytesPerSecond)))
+            let changed = try client.waitForEvent(EventName.audioDevicesChanged, timeout: 2)
+            #expect(changed.data["output"]?["id"] == "wireless-headphones")
+            #expect(changed.data["input"]?["id"] == "test-microphone")
+            let finished = try client.waitForEvent(EventName.playFinished, timeout: 4)
+            #expect(abs((finished.data["playedMs"]?.doubleValue ?? 0) - 1_500) < 30)
+            try expectWholeCapture(reader, seconds: 2.5, session: session)
+            let devices = try client.send(CommandName.audioDevices).unwrap()
+            #expect(devices["input"]?["name"] == "Test Microphone")
+            #expect(devices["output"]?["name"] == "Wireless Headphones")
+        }
+    }
+
+    @Test func aHeadsetWithAMicrophoneTakesBothSidesWhenMacOSMakesItBothDefaults() throws {
+        try withHelper("bothsides", files: toneFile(seconds: 2)) { session throws in
+            let client = session.client
+            let reader = try CaptureReader(path: session.process.capturePath)
+            defer { reader.close() }
+            usleep(50_000)
+            try client.send(CommandName.captureStart).unwrap()
+            let speech = SineTone(frequency: toneFrequency, amplitude: toneAmplitude).samples(
+                seconds: 1.2, sampleRate: 16_000)
+            let writer = try PlaybackWriter.stream(speech, to: session.process.playbackPath)
+            defer { writer.close() }
+            _ = try client.waitForEvent(EventName.playStarted, timeout: 3)
+            reader.read(for: 0.3)
+            let headsetOutput: JSONValue = ["id": "headset-1-out", "name": "Office Headset", "transport": "bluetooth"]
+            try client.send(CommandName.testSetAudioDevices, ["input": headset, "output": headsetOutput]).unwrap()
+            let changed = try client.waitForEvent(EventName.audioDevicesChanged, timeout: 2)
+            #expect(changed.data["input"]?["id"] == "headset-1")
+            #expect(changed.data["output"]?["id"] == "headset-1-out")
+            let finished = try client.waitForEvent(EventName.playFinished, timeout: 4)
+            #expect(abs((finished.data["playedMs"]?.doubleValue ?? 0) - 1_200) < 30)
+            try expectWholeCapture(reader, seconds: 2, session: session)
         }
     }
 }
