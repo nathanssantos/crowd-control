@@ -589,6 +589,8 @@ describe('http client of the local service', () => {
         items: [],
         assistantChange: null,
         projectVoice: null,
+        front: null,
+        windows: {},
       },
     };
     const client = createHttpClient({ onUnauthorized });
@@ -602,6 +604,13 @@ describe('http client of the local service', () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await client.assistantStop();
     expect(lastCall().path).toBe('/api/assistant/stop');
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await client.assistantStop('/dev/shop');
+    expect(sentBody()).toEqual({ folder: '/dev/shop' });
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await client.assistantInterrupt('/dev/shop');
+    expect(lastCall().path).toBe('/api/assistant/interrupt');
+    expect(sentBody()).toEqual({ folder: '/dev/shop' });
   });
 
   it('the levels come over their own socket, and a frame out of the contract is dropped', () => {
