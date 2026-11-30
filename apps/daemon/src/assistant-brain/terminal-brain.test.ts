@@ -422,6 +422,26 @@ describe('a turn the person interrupts in the terminal', () => {
     expect(events).toEqual([{ kind: 'done', turnId: 'voice-1', waitsForYou: false }]);
   });
 
+  it('an interrupt found only when a stop arrives still ends the turn without a word', async () => {
+    const { brain, transcript, events, write } = rig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
+    write(interruptedLine('[Request interrupted by user]'));
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'Começando o deploy.' });
+    expect(events.map((event) => event.kind)).toEqual(['started', 'done']);
+  });
+
+  it('an interrupt found only when the next prompt arrives ends the turn once, without a word', async () => {
+    const { brain, transcript, events, write } = rig();
+    await brain.prompted({ prompt: 'claude', transcriptPath: transcript });
+    write(interruptedLine('[Request interrupted by user]'));
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
+    expect(events.map((event) => `${event.kind}:${event.turnId}`)).toEqual([
+      'started:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:terminal-typed-2',
+    ]);
+  });
+
   it('stopping it from the face ends it without a word once the interrupt reached the terminal', async () => {
     const { brain, transcript, commands, events, settle } = rig();
     await brain.prompted({ prompt: 'roda tudo', transcriptPath: transcript });
