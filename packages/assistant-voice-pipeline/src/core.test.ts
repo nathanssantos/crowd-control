@@ -87,7 +87,7 @@ describe('starting the pipeline', () => {
       'hotkey.set',
       'play.setVolume',
       'capture.setVoiceProcessing',
-      'audio.devices',
+      'audio.setPreferredDevices',
     ]);
     expect(helper.last('hotkey.set')).toEqual({ key: 'F19', modifiers: ['control', 'option'] });
     expect(voice.last('configure')).toEqual({
@@ -1043,7 +1043,7 @@ describe('a process that restarts', () => {
       'play.setVolume',
       'play.duck',
       'capture.setVoiceProcessing',
-      'audio.devices',
+      'audio.setPreferredDevices',
     ]);
     voice.emit({ name: 'audio.capture', at: 1, data: { connected: true } });
     await settle();

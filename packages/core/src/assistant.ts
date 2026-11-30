@@ -24,6 +24,7 @@ export function emptyAssistantView(): AssistantView {
     items: [],
     assistantChange: null,
     projectVoice: null,
+    audioDevices: null,
     front: null,
     windows: {},
   };
@@ -200,6 +201,8 @@ export function applyToAssistant(view: AssistantView, event: EventEnvelope): Ass
       return { ...view, assistantChange: { ...event.payload, at: event.at } };
     case 'assistant.project_voice_changed':
       return projectVoiceChanged(view, event.payload);
+    case 'assistant.audio_devices_changed':
+      return { ...view, audioDevices: event.payload.audioDevices };
     case 'assistant.gate.proposed':
       return {
         ...view,

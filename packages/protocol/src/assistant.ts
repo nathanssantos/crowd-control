@@ -138,6 +138,20 @@ export function isSpeechRateStep(rate: number): boolean {
   return Math.abs(steps - Math.round(steps)) < STEP_TOLERANCE;
 }
 
+export const assistantAudioDeviceSchema = z.object({
+  id: z.string().min(1).max(SETTING_TEXT_LENGTH),
+  name: z.string().min(1).max(SETTING_TEXT_LENGTH),
+});
+export type AssistantAudioDevice = z.infer<typeof assistantAudioDeviceSchema>;
+
+export const assistantAudioDevicesSchema = z.object({
+  input: assistantAudioDeviceSchema.nullable(),
+  output: assistantAudioDeviceSchema.nullable(),
+  inputs: z.array(assistantAudioDeviceSchema),
+  outputs: z.array(assistantAudioDeviceSchema),
+});
+export type AssistantAudioDevices = z.infer<typeof assistantAudioDevicesSchema>;
+
 export const assistantSettingsObjectSchema = z.object({
   name: z.string().trim().min(1).max(ASSISTANT_NAME_LENGTH),
   wakeByVoice: z.boolean(),
@@ -156,6 +170,8 @@ export const assistantSettingsObjectSchema = z.object({
   voice: z.string().trim().min(1).max(PHRASE_LENGTH),
   voiceOn: z.boolean(),
   speechVolume: z.number().min(0).max(1),
+  inputDevice: assistantAudioDeviceSchema.nullable(),
+  outputDevice: assistantAudioDeviceSchema.nullable(),
   speechRate: z
     .number()
     .min(SLOWEST_SPEECH_RATE)
@@ -453,6 +469,9 @@ export const assistantEventPayloadSchemas = {
     projectVoice: projectVoiceSchema.nullable(),
     folder: faceFolder,
   }),
+  'assistant.audio_devices_changed': z.object({
+    audioDevices: assistantAudioDevicesSchema.nullable(),
+  }),
 } as const;
 
 export const ASSISTANT_MODES = ['scripted', 'native'] as const;
@@ -480,6 +499,7 @@ export const assistantViewSchema = z.object({
     .nullable()
     .default(null),
   projectVoice: projectVoiceSchema.nullable().default(null),
+  audioDevices: assistantAudioDevicesSchema.nullable().default(null),
   front: z.string().nullable().default(null),
   windows: z.record(z.string(), windowFaceSchema).default({}),
 });
@@ -636,6 +656,10 @@ export const simulateBodySchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('hand_over'), terminalId: z.string().min(1).nullable() }),
   z.object({ kind: z.literal('helper'), installed: z.boolean() }),
+  z.object({
+    kind: z.literal('audio_devices'),
+    audioDevices: assistantAudioDevicesSchema.nullable(),
+  }),
   z.object({
     kind: z.literal('pending_request'),
     text: z

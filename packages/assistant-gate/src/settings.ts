@@ -51,6 +51,9 @@ const WHOLE_PERCENT = 100;
 const IN_SECONDS: SpokenNumber = { scale: 1 / MS_PER_SECOND, unit: SECONDS };
 const AS_PERCENT: SpokenNumber = { scale: WHOLE_PERCENT, unit: PERCENT };
 const THE_DEFAULT: Words = { 'pt-BR': 'o padrão', en: 'the default' };
+const THE_MAC_DEFAULT: Words = { 'pt-BR': 'o padrão do Mac', en: 'the Mac default' };
+const AUDIO_DEVICE_SHAPE =
+  'an object {id, name} of a device the helper lists, or null to follow the Mac default';
 const EVERY_CONNECTED: Words = { 'pt-BR': 'todos os conectados', en: 'every connected one' };
 const SPEECH_VOLUME_STEP = 0.1;
 const END_OF_SPEECH_STEP_MS = 100;
@@ -200,6 +203,24 @@ export const SETTINGS: Readonly<Record<AssistantSettingKey, SettingEntry>> = Obj
     stored: 'settings',
     step: SPEECH_VOLUME_STEP,
     spokenNumber: AS_PERCENT,
+  },
+  inputDevice: {
+    kind: 'record',
+    label: { 'pt-BR': 'o microfone do assistente', en: 'the assistant microphone' },
+    gateClass: 'free',
+    takesEffect: 'now',
+    stored: 'settings',
+    nullWords: THE_MAC_DEFAULT,
+    shape: AUDIO_DEVICE_SHAPE,
+  },
+  outputDevice: {
+    kind: 'record',
+    label: { 'pt-BR': 'a saída de som do assistente', en: 'the assistant sound output' },
+    gateClass: 'free',
+    takesEffect: 'now',
+    stored: 'settings',
+    nullWords: THE_MAC_DEFAULT,
+    shape: AUDIO_DEVICE_SHAPE,
   },
   speechRate: {
     kind: 'number',

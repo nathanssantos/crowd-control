@@ -40,6 +40,7 @@ function workspaceWith(status: Partial<AssistantStatus>, name = NAME): Workspace
       items: [],
       assistantChange: null,
       projectVoice: null,
+      audioDevices: null,
       front: null,
       windows: {},
     },

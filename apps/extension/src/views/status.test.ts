@@ -234,6 +234,7 @@ describe('the whole screen', () => {
         items: [],
         assistantChange: null,
         projectVoice: null,
+        audioDevices: null,
         front: null,
         windows: {},
         status: {
@@ -283,6 +284,7 @@ describe('the whole screen', () => {
         items: [],
         assistantChange: null,
         projectVoice: null,
+        audioDevices: null,
         front: '/work/blog',
         windows: {
           '/work/loja': {

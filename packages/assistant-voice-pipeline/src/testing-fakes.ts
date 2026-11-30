@@ -34,7 +34,16 @@ export class FakeHelper implements HelperPort {
   private defaultResult(name: CommandName): object {
     if (name === 'helper.hello') return { playbackSampleRates: this.playbackSampleRates };
     if (name === 'permissions.status') return { microphone: this.microphonePermission };
-    if (name === 'audio.devices') return { input: null, output: null };
+    if (name === 'audio.devices' || name === 'audio.setPreferredDevices') {
+      return {
+        input: null,
+        output: null,
+        inputs: [],
+        outputs: [],
+        preferredInput: null,
+        preferredOutput: null,
+      };
+    }
     return {};
   }
 

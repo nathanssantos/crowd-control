@@ -57,9 +57,29 @@ describe('the view of the assistant', () => {
       items: [],
       assistantChange: null,
       projectVoice: null,
+      audioDevices: null,
       front: null,
       windows: {},
     });
+  });
+
+  it('the audio devices the voice lists replace the last ones, and null clears them', () => {
+    const audioDevices = {
+      input: { id: 'usb-mic', name: 'Desk Microphone' },
+      output: null,
+      inputs: [{ id: 'usb-mic', name: 'Desk Microphone' }],
+      outputs: [],
+    };
+    const listed = applyToAssistant(
+      emptyAssistantView(),
+      envelope(1, { type: 'assistant.audio_devices_changed', payload: { audioDevices } }),
+    );
+    expect(listed.audioDevices).toEqual(audioDevices);
+    const cleared = applyToAssistant(
+      listed,
+      envelope(2, { type: 'assistant.audio_devices_changed', payload: { audioDevices: null } }),
+    );
+    expect(cleared.audioDevices).toBeNull();
   });
 
   it('a workspace written before the assistant existed reads as the starting view', () => {

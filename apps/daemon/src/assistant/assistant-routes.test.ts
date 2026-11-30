@@ -566,6 +566,20 @@ describe('the routes of the assistant', () => {
     expect((await post('/api/assistant/window', { visible: false })).statusCode).toBe(409);
   });
 
+  it('the simulated voice lists audio devices for the face, and null clears them', async () => {
+    const { post, snapshot } = await start();
+    const audioDevices = {
+      input: { id: 'usb-mic', name: 'Desk Microphone' },
+      output: { id: 'speakers', name: 'Desk Speakers' },
+      inputs: [{ id: 'usb-mic', name: 'Desk Microphone' }],
+      outputs: [{ id: 'speakers', name: 'Desk Speakers' }],
+    };
+    await post('/api/assistant/simulate', { kind: 'audio_devices', audioDevices });
+    expect((await snapshot()).view.audioDevices).toEqual(audioDevices);
+    await post('/api/assistant/simulate', { kind: 'audio_devices', audioDevices: null });
+    expect((await snapshot()).view.audioDevices).toBeNull();
+  });
+
   it('a dictation for a session sends the phrase to that session and not to the assistant', async () => {
     const { post, snapshot, clock, store } = await start();
     expect(

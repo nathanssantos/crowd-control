@@ -20,6 +20,7 @@ export function describeFirstAudio(firstAudio: FirstAudio): string | null {
   );
 }
 import type { VoiceEvent } from '@crowd-control/assistant-runtime';
+import type { AssistantAudioDevices } from '@crowd-control/protocol';
 import type {
   HealthEvent,
   MicrophoneState,
@@ -76,6 +77,7 @@ export interface PipelineState {
   speechOpen: boolean;
   holder: string | null;
   audioDevices: AudioDevices | null;
+  preferredDevicesSent: string;
   playbackSampleRate: number;
   configured: string;
   captureChain: Promise<void>;
@@ -88,6 +90,7 @@ export interface PipelineContext {
   healthListeners: Set<(event: HealthEvent) => void>;
   windowListeners: Set<(event: WindowEvent) => void>;
   wakeDiagnosticsListeners: Set<(event: WakeDiagnosticsEvent) => void>;
+  audioDevicesListeners: Set<(devices: AssistantAudioDevices) => void>;
   outputWatches: Map<string, () => void>;
   subscriptions: (() => void)[];
   pending: Set<string>;
@@ -142,6 +145,7 @@ function initialState(): PipelineState {
     speechOpen: false,
     holder: null,
     audioDevices: null,
+    preferredDevicesSent: '',
     playbackSampleRate: 16_000,
     configured: '',
     captureChain: Promise.resolve(),
@@ -161,6 +165,7 @@ export function createPipelineContext(options: PipelineCoreOptions): PipelineCon
     healthListeners: new Set(),
     windowListeners: new Set(),
     wakeDiagnosticsListeners: new Set(),
+    audioDevicesListeners: new Set(),
     outputWatches: new Map(),
     subscriptions: [],
     pending: new Set(),

@@ -9,7 +9,11 @@ import type {
   WindowState,
 } from '@crowd-control/assistant-helper-client';
 import type { RuntimeClock, VoicePipeline } from '@crowd-control/assistant-runtime';
-import type { AssistantVoice, VoiceInstallRefusal } from '@crowd-control/protocol';
+import type {
+  AssistantAudioDevices,
+  AssistantVoice,
+  VoiceInstallRefusal,
+} from '@crowd-control/protocol';
 import type { VoiceProcessCommand, VoiceProcessEvent, WakeOutcome } from './voiceProtocol.ts';
 
 export interface HelperPort {
@@ -34,6 +38,8 @@ export interface PipelineSettings {
   glossary: string[];
   endOfSpeechMs?: number;
   rate?: number;
+  inputDeviceId?: string | null;
+  outputDeviceId?: string | null;
 }
 
 export interface PipelineLogger {
@@ -119,6 +125,8 @@ export interface VoicePipelineController extends VoicePipeline {
   voices: () => Promise<AssistantVoice[]>;
   installVoice: (id: string) => Promise<VoiceInstallResult>;
   diagnostics: () => PipelineDiagnostics;
+  audioDevices: () => AssistantAudioDevices | null;
+  listenAudioDevices: (listener: (devices: AssistantAudioDevices) => void) => () => void;
   diagnoseWake: (enabled: boolean) => Promise<WakeDiagnosticsWindow>;
   listenWakeDiagnostics: (listener: (event: WakeDiagnosticsEvent) => void) => () => void;
   dispose: () => void;

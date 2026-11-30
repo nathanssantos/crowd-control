@@ -85,6 +85,7 @@ import {
 } from './native-voice.ts';
 import { createScriptedService, type ScriptedService } from './scripted-service.ts';
 import { createWakeDiagnostics, type WakeDiagnostics } from './wake-diagnostics.ts';
+import { followAudioDevices, recordAudioDevices } from './audio-devices.ts';
 import {
   createWindowFaces,
   type FaceLink,
@@ -217,6 +218,7 @@ interface HostState {
   stopWatching: () => void;
   stopListening: () => void;
   stopFollowingWindow: () => void;
+  stopFollowingDevices: () => void;
   watchedPath: string;
 }
 
@@ -262,6 +264,7 @@ function initialHostState(options: AssistantHostOptions, scripted: boolean): Hos
     stopWatching: () => undefined,
     stopListening: () => undefined,
     stopFollowingWindow: () => undefined,
+    stopFollowingDevices: () => undefined,
     watchedPath: '',
   };
 }
@@ -431,6 +434,8 @@ function pipelineSettingsOf({ settings, runtime, options }: HostParts): Pipeline
     voice: current.voice,
     endOfSpeechMs: current.endOfSpeechMs,
     rate: current.speechRate,
+    inputDeviceId: current.inputDevice?.id ?? null,
+    outputDeviceId: current.outputDevice?.id ?? null,
     glossary:
       dictatingFor === null
         ? generalGlossary(workspace)
@@ -662,6 +667,7 @@ function adoptNativeVoice(parts: HostParts, running: NativeVoice): void {
   parts.deferred?.attach(running);
   state.wakeDiagnostics = createWakeDiagnostics(running, parts.clock);
   state.stopFollowingWindow = followWindow(parts, running);
+  state.stopFollowingDevices = followAudioDevices(parts.options.manager, running);
   parts.everyRuntime((runtime) => {
     runtime.setVoiceProblem(null);
   });
@@ -765,6 +771,9 @@ function simulateWith(
         return { heard: true };
       case 'pending_request':
         parts.runtime.holdRequest(body.text);
+        return { heard: true };
+      case 'audio_devices':
+        recordAudioDevices(parts.options.manager, body.audioDevices);
         return { heard: true };
     }
   };
@@ -905,6 +914,9 @@ function startHost(parts: HostParts): void {
 
 function forgetVoice({ state, options, deferred }: HostParts): void {
   const voiceStarted = state.native !== null;
+  state.stopFollowingDevices();
+  state.stopFollowingDevices = () => undefined;
+  if (voiceStarted) recordAudioDevices(options.manager, null);
   state.native = null;
   state.nativeWindow = null;
   state.menuSent = '';

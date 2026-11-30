@@ -113,6 +113,15 @@ const audioRoute = z.strictObject({
   output: audioDevice.nullable(),
 });
 
+const audioDevicesView = z.strictObject({
+  input: audioDevice.nullable(),
+  output: audioDevice.nullable(),
+  inputs: z.array(audioDevice),
+  outputs: z.array(audioDevice),
+  preferredInput: z.string().nullable(),
+  preferredOutput: z.string().nullable(),
+});
+
 const firstAudio = z.strictObject({
   afterMs: z.number().nonnegative(),
   attempts: z.number(),
@@ -488,11 +497,20 @@ export const commandSchemas = {
     params: z.strictObject({ path: z.string(), atNextStart: z.boolean().optional() }),
     result: z.strictObject({ captureFile: z.string() }),
   },
-  'audio.devices': { params: empty, result: audioRoute },
+  'audio.devices': { params: empty, result: audioDevicesView },
+  'audio.setPreferredDevices': {
+    params: z.strictObject({
+      input: z.string().min(1).nullable().optional(),
+      output: z.string().min(1).nullable().optional(),
+    }),
+    result: audioDevicesView,
+  },
   'test.setAudioDevices': {
     params: z.strictObject({
       input: simulatedDevice.nullable().optional(),
       output: simulatedDevice.nullable().optional(),
+      inputs: z.array(simulatedDevice).optional(),
+      outputs: z.array(simulatedDevice).optional(),
       inputSampleRate: z.number().optional(),
       inputChannels: z.number().optional(),
       inputFirstAudioAfterMs: z.number().optional(),
@@ -536,7 +554,7 @@ export const eventSchemas = {
     outputBands: z.array(z.number()).optional(),
   }),
   'mic.usersChanged': z.strictObject({ processes: z.array(audioInputProcess) }),
-  'audio.devicesChanged': audioRoute,
+  'audio.devicesChanged': audioDevicesView,
   'hotkey.pressed': z.strictObject({ hotkey: hotkey.nullable() }),
   'hotkey.released': z.strictObject({ hotkey: hotkey.nullable() }),
   'window.changed': windowState,

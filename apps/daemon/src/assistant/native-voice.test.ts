@@ -11,6 +11,7 @@ import type {
 } from '@crowd-control/assistant-voice-pipeline';
 import { assistantViewOf } from '@crowd-control/core';
 import {
+  type AssistantAudioDevices,
   type AssistantSettingsPatch,
   assistantSettingsOf,
   DEFAULT_ASSISTANT_SETTINGS,
@@ -51,6 +52,8 @@ interface FakeVoice extends NativeVoice {
   window: (event: WindowEvent) => void;
   hear: (event: VoiceEvent) => void;
   hearForWakeDiagnostics: (event: WakeDiagnosticsEvent) => void;
+  devicesChange: (devices: AssistantAudioDevices) => void;
+  devices: AssistantAudioDevices | null;
   stopped: boolean;
 }
 
@@ -74,11 +77,22 @@ function fakeVoice(): FakeVoice {
   const voiceListeners = new Set<(event: VoiceEvent) => void>();
   const windowListeners = new Set<(event: WindowEvent) => void>();
   const wakeDiagnosticsListeners = new Set<(event: WakeDiagnosticsEvent) => void>();
+  const devicesListeners = new Set<(devices: AssistantAudioDevices) => void>();
   const fake: FakeVoice = {
     sent: [],
     calls: [],
     menus: [],
     stopped: false,
+    devices: null,
+    audioDevices: () => fake.devices,
+    listenAudioDevices: (listener) => {
+      devicesListeners.add(listener);
+      return () => devicesListeners.delete(listener);
+    },
+    devicesChange: (devices) => {
+      fake.devices = devices;
+      for (const listener of devicesListeners) listener(devices);
+    },
     listen: (listener) => {
       voiceListeners.add(listener);
       return () => voiceListeners.delete(listener);
@@ -515,6 +529,50 @@ describe('the real voice pipeline in the native mode', () => {
     host = null;
     await settle();
     expect(voice.stopped).toBe(true);
+  });
+
+  it('the pipeline gets the ids of the devices chosen for the assistant, or null for the Mac default', async () => {
+    const seen: { settings: (() => PipelineSettings) | null } = { settings: null };
+    const { manager } = start((settings) => {
+      seen.settings = settings;
+      return Promise.resolve({ available: true, voice: fakeVoice() });
+    });
+    await settle();
+    expect(seen.settings?.()).toMatchObject({ inputDeviceId: null, outputDeviceId: null });
+    manager.updateSettings({
+      assistant: { inputDevice: { id: 'usb-mic', name: 'Desk Microphone' } },
+    });
+    expect(seen.settings?.()).toMatchObject({ inputDeviceId: 'usb-mic', outputDeviceId: null });
+  });
+
+  it('the devices the helper lists reach the face, each change once, and stopping the voice clears them', async () => {
+    const voice = fakeVoice();
+    const desk: AssistantAudioDevices = {
+      input: { id: 'built-in-mic', name: 'MacBook Microphone' },
+      output: { id: 'speakers', name: 'MacBook Speakers' },
+      inputs: [{ id: 'built-in-mic', name: 'MacBook Microphone' }],
+      outputs: [{ id: 'speakers', name: 'MacBook Speakers' }],
+    };
+    voice.devices = desk;
+    const { manager, store } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    expect(assistantViewOf(manager.snapshot()).audioDevices).toEqual(desk);
+    const plugged = {
+      ...desk,
+      inputs: [...desk.inputs, { id: 'usb-mic', name: 'Desk Microphone' }],
+    };
+    voice.devicesChange(plugged);
+    voice.devicesChange(plugged);
+    expect(assistantViewOf(manager.snapshot()).audioDevices?.inputs).toHaveLength(2);
+    const recorded = () =>
+      store.readAfter(0).filter((event) => event.type === 'assistant.audio_devices_changed');
+    expect(recorded()).toHaveLength(2);
+    void host?.stop();
+    host = null;
+    await settle();
+    expect(assistantViewOf(manager.snapshot()).audioDevices).toBeNull();
+    voice.devicesChange(desk);
+    expect(recorded()).toHaveLength(3);
   });
 
   it('there are no wake diagnostics while the real voice is still starting', async () => {

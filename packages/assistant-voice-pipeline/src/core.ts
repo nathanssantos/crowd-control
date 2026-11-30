@@ -1,5 +1,6 @@
 import { assistantVoiceSchema } from '@crowd-control/protocol';
 import { z } from 'zod';
+import { audioDevicesControls, preferredDevicesMayHaveChanged } from './audioDevices.ts';
 import { clearMicrophoneTimers } from './capture.ts';
 import { applyHelperState, subscribeHelper } from './helperEvents.ts';
 import {
@@ -85,6 +86,7 @@ function voiceControls(context: PipelineContext): VoiceControls {
     setSpeechVolume: (volume) => setSpeechVolume(context, volume),
     settingsChanged: () => {
       void configureVoice(context);
+      void preferredDevicesMayHaveChanged(context);
     },
     voices: async () =>
       voicesResultSchema.parse(await context.options.voice.command('voices.list')).voices,
@@ -131,6 +133,7 @@ function dispose(context: PipelineContext): void {
   context.listeners.clear();
   context.windowListeners.clear();
   context.healthListeners.clear();
+  context.audioDevicesListeners.clear();
   clearMicrophoneTimers(context);
   state.cancelPermissionWatch?.();
   state.cancelPermissionWatch = null;
@@ -147,6 +150,7 @@ export function createPipelineCore(options: PipelineCoreOptions): VoicePipelineC
     ...windowControls(context),
     ...voiceControls(context),
     ...wakeDiagnosticsControls(context),
+    ...audioDevicesControls(context),
     start: async () => {
       subscribeHelper(context);
       subscribeVoice(context);

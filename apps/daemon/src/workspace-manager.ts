@@ -57,6 +57,7 @@ type AssistantDomainEvent = Extract<
       | 'assistant.terminal_seen'
       | 'assistant.window_assistant_changed'
       | 'assistant.project_voice_changed'
+      | 'assistant.audio_devices_changed'
       | 'assistant.front_window_changed'
       | 'assistant.conversation_chosen';
   }

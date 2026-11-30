@@ -40,6 +40,8 @@ function fakeVoice(): FakeVoice {
     setWindowInteractive: nothing,
     setWindowMenu: nothing,
     listenWindow: () => () => undefined,
+    audioDevices: () => null,
+    listenAudioDevices: () => () => undefined,
     voices: () => Promise.resolve([]),
     installVoice: () => Promise.resolve({ installed: false, reason: 'network' }),
     diagnoseWake: (enabled) => {

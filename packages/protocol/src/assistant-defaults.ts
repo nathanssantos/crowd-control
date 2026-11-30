@@ -14,6 +14,8 @@ export const DEFAULT_ASSISTANT_VALUES = {
   voice: 'pm_alex',
   voiceOn: true,
   speechVolume: 0.8,
+  inputDevice: null,
+  outputDevice: null,
   speechRate: 1,
   projectRequestDelayMs: 3000,
   nameWatermark: false,
