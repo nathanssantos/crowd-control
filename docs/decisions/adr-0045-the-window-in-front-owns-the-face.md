@@ -70,3 +70,11 @@ Four defects sat behind it:
 - While the face follows a turn of the folder that lost focus, a request spoken in the window in front is a request
   made during a turn. It is typed ahead into the conversation in front when that one can be typed into, and otherwise
   it waits for the turn to end.
+
+## Note of 2026-11-30, later the same day
+
+Items 2, 3 and 4 changed with [ADR-0046](adr-0046-one-assistant-per-window.md). The owner rejected item 3: a turn kept
+the one status after its window lost the front, and its answer showed on the face of the window of another project.
+Each window folder now has its own runtime and face. A turn of another folder shows on the face of its own window,
+never on the one in front, and coming back to a window shows the state its runtime already has. Only the microphone
+follows the window in front, and the voice speaks one runtime at a time. Items 1, 5, 6 and 7 hold.

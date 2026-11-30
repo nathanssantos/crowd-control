@@ -960,9 +960,10 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
   remembers, per folder, the session last used (chosen or spoken to) and attaches it again after a restart or a VS Code
   reload while it still runs. Activity in a side session does not take the voice; a session started after the last use
   does.
-- **Built (ADR-0045):** with several VS Code windows, each folder keeps its conversation, and only the one of the
-  window in front owns the face. A prompt typed into another window's conversation does not show on the face. A turn
-  the face already shows runs to its end, and coming back to a window shows the turn running there.
+- **Built (ADR-0045, changed by ADR-0046):** with several VS Code windows, each window folder has its own assistant:
+  its conversation, its state, its captions and its voice, on the face of that window only. A turn running in another
+  project never shows on this window's face. Only the window in front has the microphone, and the voice speaks one
+  assistant at a time: an answer of a window behind is spoken in its project's voice after the speech in progress.
 
 **Changing folders changes the assistant, and it warns you (decided).**
 

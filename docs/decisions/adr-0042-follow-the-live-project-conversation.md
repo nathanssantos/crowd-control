@@ -47,6 +47,6 @@ another session no longer moves the voice; a session started after the last use 
 
 ## Note of 2026-11-30
 
-With several VS Code windows, each folder keeps the conversation it follows, and only the one of the window in front
-owns the face ([ADR-0045](adr-0045-the-window-in-front-owns-the-face.md)). This decision still picks the conversation of
-each folder.
+With several VS Code windows, each folder keeps the conversation it follows, and each window folder has its own face
+([ADR-0045](adr-0045-the-window-in-front-owns-the-face.md), [ADR-0046](adr-0046-one-assistant-per-window.md)). This
+decision still picks the conversation of each folder.
