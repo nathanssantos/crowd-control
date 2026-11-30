@@ -77,6 +77,17 @@ describe('the hooks of the assistant terminal', () => {
     ]);
   });
 
+  it('a turn that ends in an API failure reaches the brain as a stop, so it never stays open', async () => {
+    const { hook, stops } = setup();
+    const reply = await hook({
+      hook_event_name: 'StopFailure',
+      session_id: 's',
+      transcript_path: '/t/s.jsonl',
+    });
+    expect(reply.statusCode).toBe(204);
+    expect(stops).toEqual(['/t/s.jsonl']);
+  });
+
   it('a submitted prompt reaches the brain, and the context comes back as additional context', async () => {
     const { hook, prompts } = setup();
     const reply = await hook({

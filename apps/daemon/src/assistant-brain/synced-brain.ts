@@ -26,16 +26,23 @@ function spokenByTheRoot(
   };
 }
 
-export function createSyncedBrain(parts: {
+export interface SyncedBrainParts {
   service: BrainAdapter;
   terminal: TerminalBrain;
   inTerminal: () => boolean;
   project?: () => TerminalBrain | null;
-  projects?: { listen: (listener: Listener) => () => void };
+  projects?: {
+    listen: (listener: Listener) => () => void;
+    interrupt: (turnId: string) => void;
+  };
   language?: () => SpeechLanguage;
-}): BrainAdapter {
+}
+
+export function createSyncedBrain(parts: SyncedBrainParts): BrainAdapter {
   const { service, terminal, inTerminal } = parts;
   const project = parts.project ?? (() => null);
+  const interruptProjects =
+    parts.projects?.interrupt ?? ((turnId: string) => project()?.interrupt(turnId));
   const root = {
     attached: () => project() !== null,
     language: parts.language ?? ((): SpeechLanguage => 'pt-BR'),
@@ -58,7 +65,7 @@ export function createSyncedBrain(parts: {
       else service.send(turn);
     },
     interrupt: (turnId) => {
-      project()?.interrupt(turnId);
+      interruptProjects(turnId);
       terminal.interrupt(turnId);
       service.interrupt(turnId);
     },

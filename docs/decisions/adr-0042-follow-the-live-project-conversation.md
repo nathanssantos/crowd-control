@@ -44,3 +44,9 @@ Items 2 and 3 changed with [ADR-0043](adr-0043-keep-the-session-last-used.md). W
 folder, "newest activity" handed the voice to a side session after a VS Code reload, and the owner spoke to the wrong
 conversation. The service now remembers the session last used per folder and keeps it while it runs. Newer activity in
 another session no longer moves the voice; a session started after the last use still does. Items 1 and 4 hold.
+
+## Note of 2026-11-30
+
+With several VS Code windows, each folder keeps the conversation it follows, and only the one of the window in front
+owns the face ([ADR-0045](adr-0045-the-window-in-front-owns-the-face.md)). This decision still picks the conversation of
+each folder.

@@ -33,6 +33,7 @@ import {
   type IdentityPatch,
   type JudgeVerdict,
   OPEN_IN_CLAUDE_CODE_ROUTE,
+  type ProjectConversation,
   assistantSettingsOf,
   STARTING_ASSISTANT_STATUS,
   TAKE_BACK_ROUTE,
@@ -92,6 +93,10 @@ function setup(
   const muted = { count: 0 };
   const identities: IdentityPatch[] = [];
   const projectVoice = { active: false, saved: [] as string[] };
+  const frontWindow = {
+    folder: null as string | null,
+    conversations: [] as (ProjectConversation | null)[],
+  };
   const persona = {
     text: 'Você é {nome}.',
     view: {
@@ -166,6 +171,8 @@ function setup(
       personaText: () => persona.text,
       changePersona: (change) => persona.changes.push(change),
       wakeDiagnostics: () => WAKE_DIAGNOSTICS_ON,
+      windowFolder: () => frontWindow.folder,
+      setProjectConversation: (conversation) => frontWindow.conversations.push(conversation),
     }),
     now: () => new Date(clock.at),
     newId: () => `id-${String(nextId())}`,
@@ -274,6 +281,7 @@ function setup(
     identities,
     projectVoice,
     persona,
+    frontWindow,
     registerShop: () => manager.registerProject(join(projects, 'shop'), 'shop').id,
     seeSession: (event: { payload: { session: Parameters<typeof manager.recordTerminal>[0] } }) => {
       manager.recordTerminal(event.payload.session);
@@ -751,6 +759,50 @@ describe('the assistant brain, wired in the service', () => {
     manager.forgetTerminal('started-later');
     await settle();
     expect(services.projects.current(folder)?.conversation.sessionId).toBe('before-start');
+    services.stop();
+  });
+
+  it('with two VS Code windows, the face follows only the conversation of the window in front', async () => {
+    const { services, manager, projects, frontWindow, events, settle } = setup();
+    const shop = join(projects, 'shop');
+    const blog = join(projects, 'blog');
+    for (const [id, directory] of [
+      ['shop-session', shop],
+      ['blog-session', blog],
+    ] as const) {
+      manager.recordTerminal({
+        id,
+        projectId: null,
+        directory,
+        title: id,
+        state: 'idle',
+        waiting: null,
+        agents: [],
+        startedAt: '2026-11-28T11:00:00.000Z',
+        lastActivityAt: '2026-11-28T11:00:00.000Z',
+        termProgram: 'vscode',
+      });
+    }
+    await services.start();
+    const bringToFront = (folder: string) => {
+      frontWindow.folder = folder;
+      services.projects.follow(folder);
+    };
+    bringToFront(shop);
+    bringToFront(blog);
+    expect(frontWindow.conversations.at(-1)?.sessionId).toBe('blog-session');
+    services.projects.observed({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'shop-session',
+      prompt: 'claude',
+    });
+    await settle();
+    expect(events.filter((event) => event.kind === 'started')).toEqual([]);
+    bringToFront(shop);
+    expect(frontWindow.conversations.at(-1)?.sessionId).toBe('shop-session');
+    expect(events.filter((event) => event.kind === 'started')).toMatchObject([
+      { text: 'claude', source: 'typed' },
+    ]);
     services.stop();
   });
 

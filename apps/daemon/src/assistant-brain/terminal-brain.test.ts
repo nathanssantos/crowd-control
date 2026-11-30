@@ -388,6 +388,99 @@ describe('the conversation open in the terminal, by keyboard', () => {
   });
 });
 
+describe('a turn the person interrupts in the terminal', () => {
+  const interruptedLine = (text: string) =>
+    line({
+      type: 'user',
+      uuid: 'interrupt',
+      isSidechain: false,
+      userType: 'external',
+      message: { role: 'user', content: [{ type: 'text', text }] },
+    });
+
+  it('ends without a word when the transcript records the interrupt, though no stop hook comes', async () => {
+    const { brain, transcript, events, write, poll } = rig();
+    await brain.prompted({ prompt: 'claude', transcriptPath: transcript });
+    write(interruptedLine('[Request interrupted by user]'));
+    poll();
+    expect(events).toEqual([
+      { kind: 'started', turnId: 'terminal-typed-1', text: 'claude', source: 'typed' },
+      { kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false },
+    ]);
+    expect(brain.busy()).toBe(false);
+    expect(brain.openTurn()).toBeNull();
+  });
+
+  it('ends without a word when the interrupt comes in the middle of tool work, and a late stop changes nothing', async () => {
+    const { brain, transcript, events, write, poll } = rig();
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'roda os testes' });
+    await brain.prompted({ prompt: 'roda os testes', transcriptPath: transcript });
+    write(toolWork('t1'));
+    write(interruptedLine('[Request interrupted by user for tool use]'));
+    poll();
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'Rodando.' });
+    expect(events).toEqual([{ kind: 'done', turnId: 'voice-1', waitsForYou: false }]);
+  });
+
+  it('an interrupt found only when a stop arrives still ends the turn without a word', async () => {
+    const { brain, transcript, events, write } = rig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
+    write(interruptedLine('[Request interrupted by user]'));
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'Começando o deploy.' });
+    expect(events.map((event) => event.kind)).toEqual(['started', 'done']);
+  });
+
+  it('an interrupt found only when the next prompt arrives ends the turn once, without a word', async () => {
+    const { brain, transcript, events, write } = rig();
+    await brain.prompted({ prompt: 'claude', transcriptPath: transcript });
+    write(interruptedLine('[Request interrupted by user]'));
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
+    expect(events.map((event) => `${event.kind}:${event.turnId}`)).toEqual([
+      'started:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:terminal-typed-2',
+    ]);
+  });
+
+  it('stopping it from the face ends it without a word once the interrupt reached the terminal', async () => {
+    const { brain, transcript, commands, events, settle } = rig();
+    await brain.prompted({ prompt: 'roda tudo', transcriptPath: transcript });
+    brain.interrupt('terminal-typed-1');
+    await settle();
+    expect(commands.at(-1)).toEqual({ kind: 'interrupt_terminal', terminalId: 'terminal-1' });
+    expect(events.at(-1)).toEqual({ kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false });
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('stopping it from the face keeps it open when the interrupt did not reach the terminal', async () => {
+    const { brain, transcript, events, settle, failCommands } = rig();
+    await brain.prompted({ prompt: 'roda tudo', transcriptPath: transcript });
+    failCommands('a janela não respondeu');
+    brain.interrupt('terminal-typed-1');
+    await settle();
+    expect(events.map((event) => event.kind)).toEqual(['started']);
+    expect(brain.busy()).toBe(true);
+  });
+
+  it('a subagent interrupted inside the turn does not end it', async () => {
+    const { brain, transcript, events, write, poll } = rig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
+    write(
+      line({
+        type: 'user',
+        isSidechain: true,
+        message: {
+          role: 'user',
+          content: [{ type: 'text', text: '[Request interrupted by user]' }],
+        },
+      }),
+    );
+    poll();
+    expect(brain.busy()).toBe(true);
+    expect(events.map((event) => event.kind)).toEqual(['started']);
+  });
+});
+
 describe('a spoken request typed while Claude Code is still working', () => {
   it('waits in the terminal, and its start is reported only when Claude Code takes it', async () => {
     const { brain, transcript, events } = rig();

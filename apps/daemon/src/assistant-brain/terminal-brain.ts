@@ -22,6 +22,7 @@ const SENTENCES_PER_BLOCK = 2;
 const POLL_MS = 100;
 const ENGINE_MESSAGE = '<';
 const PERSON_SOURCE = 'user';
+const DEFAULT_TURN_ID_PREFIX = 'terminal';
 const READ_CHUNK_BYTES = 64 * 1024; // 64 KB
 
 export interface TerminalReport {
@@ -80,6 +81,13 @@ export interface TerminalBrainOptions {
   warn?: (message: string) => void;
   speech?: 'opening_of_each_block' | 'final_answer';
   summarize?: SummarizeAnswer;
+  turnIdPrefix?: string;
+}
+
+export interface OpenTurnView {
+  id: string;
+  text: string;
+  source: Origin;
 }
 
 export interface TerminalBrain extends Brain {
@@ -88,6 +96,7 @@ export interface TerminalBrain extends Brain {
   closed: () => void;
   serviceTurn: (notice: string) => boolean;
   busy: () => boolean;
+  openTurn: () => OpenTurnView | null;
 }
 
 type Origin = 'voice' | 'typed' | 'service';
@@ -95,6 +104,7 @@ type Origin = 'voice' | 'typed' | 'service';
 interface OpenTurn {
   id: string;
   origin: Origin;
+  text: string;
   follower: TranscriptFollower | null;
   spokenLength: number;
   heldBefore: ReadonlySet<string>;
@@ -111,6 +121,28 @@ interface TranscriptLine {
 
 const STILL_WORKING = 'tool_use';
 const NO_MODEL_ANSWERED = '<synthetic>';
+const INTERRUPTED_BY_THE_PERSON = '[Request interrupted by user';
+
+function textsOf(content: unknown): string[] {
+  if (typeof content === 'string') return [content];
+  if (!Array.isArray(content)) return [];
+  return content.flatMap((block: unknown) => {
+    const typed = block as { type?: unknown; text?: unknown };
+    return typed.type === 'text' && typeof typed.text === 'string' ? [typed.text] : [];
+  });
+}
+
+function mainThreadInterrupted(line: string): boolean {
+  try {
+    const entry = JSON.parse(line) as TranscriptLine;
+    if (entry.type !== 'user' || entry.isSidechain === true) return false;
+    return textsOf(entry.message?.content).some((text) =>
+      text.trimStart().startsWith(INTERRUPTED_BY_THE_PERSON),
+    );
+  } catch {
+    return false;
+  }
+}
 
 function mainThreadTurnEnded(line: string): boolean {
   try {
@@ -159,6 +191,7 @@ class TranscriptFollower {
   private readonly seen = new Set<string>();
   private model: string | null = null;
   private ended = false;
+  private interrupted = false;
 
   get lastModel(): string | null {
     return this.model;
@@ -166,6 +199,10 @@ class TranscriptFollower {
 
   get sawTheTurnEnd(): boolean {
     return this.ended;
+  }
+
+  get sawTheInterrupt(): boolean {
+    return this.interrupted;
   }
 
   constructor(private readonly path: string) {
@@ -194,6 +231,7 @@ class TranscriptFollower {
     for (const line of lines) {
       this.model = mainThreadModel(line) ?? this.model;
       if (mainThreadTurnEnded(line)) this.ended = true;
+      if (mainThreadInterrupted(line)) this.interrupted = true;
     }
     return lines.flatMap((line) => {
       const endsTurn = mainThreadTurnEnded(line);
@@ -307,10 +345,8 @@ function createSpeaking({ emit, mask }: TerminalParts) {
   return { speak, opening, speakPart };
 }
 
-function createReading(
-  { options, state }: TerminalParts,
-  opening: (open: OpenTurn, block: string) => void,
-) {
+function createReading(parts: TerminalParts, opening: (open: OpenTurn, block: string) => void) {
+  const { options, state } = parts;
   const finalAnswerOnly = options.speech === 'final_answer';
   const take = (open: OpenTurn, block: string) => {
     if (finalAnswerOnly) {
@@ -332,6 +368,7 @@ function createReading(
       state.reportedModel = model;
       options.seen?.({ model });
     }
+    if (open.follower.sawTheInterrupt) endWithoutSpeaking(parts, open);
   };
   return { take, readNew };
 }
@@ -398,6 +435,13 @@ function createFinalAnswer(
   };
 }
 
+function endWithoutSpeaking({ state, emit }: TerminalParts, open: OpenTurn): void {
+  state.stopPolling();
+  state.stopPolling = () => undefined;
+  if (state.turn === open) state.turn = null;
+  emit({ kind: 'done', turnId: open.id, waitsForYou: false });
+}
+
 function createTurnSpeech(parts: TerminalParts): TurnSpeech {
   const { options, state, emit, mask } = parts;
   const { speak, opening, speakPart } = createSpeaking(parts);
@@ -417,6 +461,7 @@ function createTurnSpeech(parts: TerminalParts): TurnSpeech {
     if (open === null) return;
     state.stopPolling();
     readNew();
+    if (state.turn !== open) return;
     const final = open.finalText;
     open.finalText = null;
     if (final === null) close(open);
@@ -480,7 +525,10 @@ interface PromptOrigin {
   typedWhileBusy?: boolean;
 }
 
-function originOf(state: TerminalState, prompt: string): PromptOrigin {
+function originOf(
+  { state, turnIdPrefix }: { state: TerminalState; turnIdPrefix: string },
+  prompt: string,
+): PromptOrigin {
   const voice = state.typedVoice.findIndex((each) => sameWords(each.text, prompt));
   if (voice >= 0) {
     const [found] = state.typedVoice.splice(voice, 1);
@@ -494,9 +542,9 @@ function originOf(state: TerminalState, prompt: string): PromptOrigin {
   state.typedTurns += 1;
   if (notice >= 0) {
     state.typedNotices.splice(notice, 1);
-    return { id: `terminal-service-${String(state.typedTurns)}`, origin: 'service' };
+    return { id: `${turnIdPrefix}-service-${String(state.typedTurns)}`, origin: 'service' };
   }
-  return { id: `terminal-typed-${String(state.typedTurns)}`, origin: 'typed' };
+  return { id: `${turnIdPrefix}-typed-${String(state.typedTurns)}`, origin: 'typed' };
 }
 
 async function extraContext(
@@ -521,13 +569,15 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
     if (!typedByThePerson({ prompt, source })) return null;
     if (state.turn !== null) speech.finish();
     state.summarizing.clear();
-    const { id, origin, typedWhileBusy = false } = originOf(state, prompt);
+    const turnIdPrefix = options.turnIdPrefix ?? DEFAULT_TURN_ID_PREFIX;
+    const { id, origin, typedWhileBusy = false } = originOf({ state, turnIdPrefix }, prompt);
     const utterance = origin === 'voice' ? options.utteranceFor(prompt) : null;
     if (origin === 'typed') options.gate.startTurn(null, prompt);
     if (origin === 'service') options.gate.startTurn(null);
     state.turn = {
       id,
       origin,
+      text: mask(prompt),
       follower: transcriptPath === null ? null : new TranscriptFollower(transcriptPath),
       spokenLength: 0,
       heldBefore: heldIds(options.gate.items()),
@@ -535,7 +585,7 @@ function createPrompted(parts: TerminalParts, speech: TurnSpeech): TerminalBrain
       finalText: null,
     };
     if (origin !== 'voice' || typedWhileBusy) {
-      emit({ kind: 'started', turnId: id, text: mask(prompt), source: origin });
+      emit({ kind: 'started', turnId: id, text: state.turn.text, source: origin });
     }
     state.stopPolling();
     state.stopPolling = every(POLL_MS, speech.readNew);
@@ -552,6 +602,7 @@ function createStopped(
     const open = state.turn;
     if (open === null) return;
     speech.readNew();
+    if (state.turn !== open) return;
     const lastMessage = stop.lastMessage?.trim() ?? '';
     if (lastMessage !== '') speech.take(open, lastMessage);
     if (!speech.answered(open) && stop.backgroundWork === true) return;
@@ -563,11 +614,28 @@ function createStopped(
   };
 }
 
+function openTurnOf({ turn }: TerminalState): OpenTurnView | null {
+  return turn === null ? null : { id: turn.id, text: turn.text, source: turn.origin };
+}
+
 function interruptTarget(target: TypingTarget | null): AssistantCommand | null {
   if (target === null || target.kind === 'unreachable') return null;
   return target.kind === 'terminal'
     ? { kind: 'interrupt_terminal', terminalId: target.terminalId }
     : { kind: 'interrupt_session', sessionId: target.sessionId };
+}
+
+function createInterrupt(parts: TerminalParts): TerminalBrain['interrupt'] {
+  const { options, state } = parts;
+  return (turnId) => {
+    state.summarizing.delete(turnId);
+    const command = interruptTarget(options.target());
+    const open = state.turn;
+    if (open?.id !== turnId || command === null) return;
+    void options.commands.run(command).then((result) => {
+      if (result.outcome === 'done' && state.turn === open) endWithoutSpeaking(parts, open);
+    });
+  };
 }
 
 export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrain {
@@ -590,12 +658,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       state.typedVoice.push({ turnId: brainTurn.turnId, text: brainTurn.text, typedWhileBusy });
       void typeIn(brainTurn.text, brainTurn.turnId);
     },
-    interrupt: (turnId) => {
-      state.summarizing.delete(turnId);
-      const command = interruptTarget(options.target());
-      if (state.turn?.id !== turnId || command === null) return;
-      void options.commands.run(command);
-    },
+    interrupt: createInterrupt(parts),
     prompted: createPrompted(parts, speech),
     stopped: createStopped(parts, speech),
     closed: () => {
@@ -613,6 +676,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       void typeIn(text, null);
       return true;
     },
+    openTurn: () => openTurnOf(state),
     busy: () =>
       state.turn !== null ||
       state.summarizing.size > 0 ||

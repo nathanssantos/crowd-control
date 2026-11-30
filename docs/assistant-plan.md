@@ -959,6 +959,9 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
   remembers, per folder, the session last used (chosen or spoken to) and attaches it again after a restart or a VS Code
   reload while it still runs. Activity in a side session does not take the voice; a session started after the last use
   does.
+- **Built (ADR-0045):** with several VS Code windows, each folder keeps its conversation, and only the one of the
+  window in front owns the face. A prompt typed into another window's conversation does not show on the face. A turn
+  the face already shows runs to its end, and coming back to a window shows the turn running there.
 
 **Changing folders changes the assistant, and it warns you (decided).**
 

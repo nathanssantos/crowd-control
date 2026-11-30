@@ -102,6 +102,7 @@ What Claude Code emits and what, in the old panel, served to draw a session's fl
 | Claude Code deterministic flows | Documented, with phases declared in the script. Exposing progress to a host program **is not documented** |
 | Custom metadata in the skill header | Unknown keys are ignored, and there is no sign that they reach the host program. That is why the flow lives in a separate file |
 | Holding a call | `canUseTool` can stay pending with no deadline. Hook functions have a deadline, of unstated duration |
+| End of a turn the person interrupts | `Stop` does not run when the person interrupts, and `StopFailure` covers API errors only. No hook marks an interrupt, and the `idle_prompt` notification comes only about 60 seconds after Claude finishes responding. The transcript usually gets a main thread `user` entry starting with `[Request interrupted by user`, but not always (checked 2026-11-30) |
 
 ## 3. Source APIs
 
@@ -164,6 +165,7 @@ The detail and the consequences are in `docs/connectors.md`.
 - https://code.claude.com/docs/en/skills.md
 - https://code.claude.com/docs/en/workflows.md
 - https://code.claude.com/docs/en/agent-teams.md
+- https://code.claude.com/docs/en/hooks
 - https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan
 
 ### APIs

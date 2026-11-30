@@ -120,6 +120,7 @@ describe('a project conversation attached to the window', () => {
           fanOut.add(listener);
           return () => fanOut.delete(listener);
         },
+        interrupt: (turnId) => calls.push(`projects:interrupt:${turnId}`),
       },
     });
     const heard: BrainEvent[] = [];
@@ -133,7 +134,7 @@ describe('a project conversation attached to the window', () => {
     brain.send(TURN);
     expect(calls).toEqual([
       'project:send',
-      'project:interrupt:turn-1',
+      'projects:interrupt:turn-1',
       'terminal:interrupt:turn-1',
       'service:interrupt:turn-1',
       'service:notice',

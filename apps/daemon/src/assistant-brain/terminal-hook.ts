@@ -131,6 +131,7 @@ async function answerHook(
     case 'UserPromptSubmit':
       return answerPrompt({ target, contextWaitMs }, hook);
     case 'Stop':
+    case 'StopFailure':
       target.brain.stopped({
         transcriptPath: hook.transcript_path ?? null,
         lastMessage: hook.last_assistant_message ?? null,
