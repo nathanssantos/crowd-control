@@ -45,6 +45,22 @@ a time (a request must never go to two). Apart from that they must work individu
    face in front, so the native window follows the focused window.
 7. **The controls of a face act on its window.** The stop, the interrupt and the pending request carry the face folder,
    and act on that runtime only. Talking and dictating go to the runtime that owns the microphone.
+8. **The focused terminal's session can be the front within a window** (amended on 2026-11-30). One VS Code window
+   may hold terminals of several projects, for example a Claude Code session started in another project's folder. The
+   window's front folder is the folder of the Claude Code session that runs in its active terminal (the folder of its
+   registered project, so a session started inside a project shares that project's face), and the window's own first
+   folder when the active terminal runs none. The extension finds the session by the process chain of the
+   session (`pid` of `terminal.session_seen`) reaching the terminal's shell, read from one process table per decision.
+   A session without a known process falls back to the terminal's folder. A session outside the editor never counts.
+   The window tells the service `POST /api/assistant/window-assistant` with that folder and `sessionId`, so the change
+   of front is the same as a change of window: one microphone, the runtime of that folder takes it, and every rule
+   above holds. The service attaches that very session as the project conversation of its folder, by its id, as a
+   choice that holds against newer activity in the folder. It never opens a terminal for it: a session that no longer
+   runs, or runs outside VS Code, leaves the folder followed as before. A conversation the service opened and that is
+   still waiting to learn its session is not replaced. The face of the window (`?folder=`), its status bar and its
+   stop button follow the same folder. The decision waits 150 ms for the focus to settle and tells the service only
+   when the session changes, so switching tabs quickly never moves the microphone back and forth. It is decided again
+   when a new session appears (a `claude` started in the active terminal) and when the focused session closes.
 
 ## Alternatives set aside
 
@@ -56,6 +72,11 @@ a time (a request must never go to two). Apart from that they must work individu
   the voice of their project.
 - **Letting the speech of two runtimes interleave in the pipeline.** Sentences of two projects would alternate, and a
   stop of one would cut the other.
+- **The terminal's folder instead of its session.** A plain shell that `cd`ed into another project would take the
+  front with no conversation to speak to, and a shell in the window's folder would take the session of another
+  terminal. Matching by process ties the front to the conversation that terminal really runs.
+- **Asking the service to choose the session in a second request.** Another window could claim the front between the
+  two requests, and the session would be attached to the wrong folder. The session travels with the front.
 
 ## Consequences
 
@@ -66,6 +87,14 @@ a time (a request must never go to two). Apart from that they must work individu
   front is not in the middle of a turn, even while the window that lost the front still has one.
 - While a runtime waits for the voice, its face already says "Falando" ("Speaking").
 - The VS Code Sessions view of each window marks the session attached to the face of its own folder, and the one of
-  the face in front when the window has no folder.
+  the face in front when the window has no folder. It keeps the window's own folder when the front follows a terminal
+  of another project.
 - The live diagnostic log (`pnpm assistant:live`) follows only the face in front: it drops the events of another
   folder, and takes the status of a folder when it comes to the front.
+- Focusing the editor does not change the front. VS Code exposes no terminal focus, only the active terminal, which
+  stays the tab shown in the panel. The panel still shows that conversation, so the front stays with it until another
+  terminal becomes active. A terminal without a Claude Code session gives the front back to the window's folder.
+- Item 6 now reads "the face selects the window's front folder": the extension reloads its face when that folder
+  changes. A window behind, on load, places the face of that folder behind.
+- A change of front between two terminals of one window announces the change of assistant as a change of window does
+  (`assistant.window_assistant_changed`).
