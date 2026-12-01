@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 
 export type StatusText = 'shown' | 'hidden';
 
-export const WIDTH_THE_FACE_GROWS_FROM_PX = 744;
+const WIDTH_THE_FACE_GROWS_FROM_PX = 744;
 
 interface FullWindowFace {
   smallestHeight: number;
