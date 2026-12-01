@@ -16,6 +16,8 @@ const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const FACE_FADE_CLEAR = 0.72;
 const LUMINANCE_WEIGHTS = [0.2126, 0.7152, 0.0722];
 const HELD_LONGER_THAN_A_TAP_MS = 400;
+const WINDOW_EDGE_PX = 8;
+const WIDEST_TOOLTIP_PX = 320;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -477,7 +479,7 @@ test('the controls come with the pointer the window relays, leave with it, and s
   await relayPointer(widget, 'h1');
   await expect.poll(opacity).toBe('1');
   await relayPointer(widget, '[data-controls] button[aria-label="Ligação"] svg');
-  await expect(widget.getByRole('tooltip')).toContainText('Toque para ligar');
+  await expect(widget.getByRole('tooltip')).toHaveText('Ligar');
   const hovered = await widget
     .getByRole('button', { name: 'Ligação' })
     .evaluate((button) => getComputedStyle(button).backgroundColor);
@@ -670,6 +672,109 @@ for (const side of [168, 300]) {
       await expect.poll(async () => (await serviceStatus(page)).conversation).toBe('asleep');
       await expect(call).toHaveAttribute('aria-pressed', 'false');
       await expect.poll(colorOf).toBe(resting);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+}
+
+interface TooltipPlace {
+  label: string;
+  row: 'top' | 'bottom';
+  text: string;
+  widest: string;
+  button: { top: number; bottom: number };
+  tooltip: { left: number; right: number; top: number; bottom: number };
+}
+
+async function enabledLabelsOf(widget: FrameLocator, row: string): Promise<string[]> {
+  return widget
+    .locator(`${row} button`)
+    .evaluateAll((buttons) =>
+      buttons
+        .filter((button) => !(button as HTMLButtonElement).disabled)
+        .map((button) => button.getAttribute('aria-label') ?? ''),
+    );
+}
+
+async function tooltipPlaceOf(
+  widget: FrameLocator,
+  { label, row }: { label: string; row: 'top' | 'bottom' },
+): Promise<TooltipPlace> {
+  const tooltip = widget.locator('[role="tooltip"][data-side]:not([data-state="closed"])');
+  await expect(tooltip).toBeVisible();
+  await waitUntilAnimationsEnd(widget.locator('html'));
+  return widget.locator('html').evaluate(
+    (root, wanted) => {
+      const document = root.ownerDocument;
+      const button = document.querySelector(`button[aria-label="${CSS.escape(wanted.label)}"]`);
+      const content = document.querySelector(
+        '[role="tooltip"][data-side]:not([data-state="closed"])',
+      );
+      if (button === null || content === null) throw new Error('no tooltip open');
+      const near = button.getBoundingClientRect();
+      const far = content.getBoundingClientRect();
+      return {
+        ...wanted,
+        text: content.textContent,
+        widest: getComputedStyle(content).maxWidth,
+        button: { top: near.top, bottom: near.bottom },
+        tooltip: { left: far.left, right: far.right, top: far.top, bottom: far.bottom },
+      };
+    },
+    { label, row },
+  );
+}
+
+function expectInsideTheWindowOnItsSide(place: TooltipPlace, side: number): void {
+  const where = `${place.label} (${place.text})`;
+  expect(place.tooltip.left, where).toBeGreaterThanOrEqual(0);
+  expect(place.tooltip.top, where).toBeGreaterThanOrEqual(0);
+  expect(place.tooltip.right, where).toBeLessThanOrEqual(side);
+  expect(place.tooltip.bottom, where).toBeLessThanOrEqual(side);
+  if (place.row === 'top')
+    expect(place.tooltip.top, where).toBeGreaterThanOrEqual(place.button.bottom);
+  else expect(place.tooltip.bottom, where).toBeLessThanOrEqual(place.button.top);
+  expect(place.text, where).not.toMatch(/\.$/);
+  expect(Number.parseFloat(place.widest), where).toBeLessThanOrEqual(
+    Math.min(side - WINDOW_EDGE_PX * 2, WIDEST_TOOLTIP_PX),
+  );
+}
+
+const CAPTURED_SIDES = new Set([168, 300]);
+
+for (const side of [160, 168, 240, 300, 480]) {
+  test(`at ${String(side)} points, every circle tooltip is short, inside the window, below the top row and above the bottom row`, async ({
+    page,
+  }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const engine = test.info().project.name;
+    await page.setViewportSize({ width: side, height: side });
+    const themes = CAPTURED_SIDES.has(side) ? (['dark', 'light'] as const) : (['dark'] as const);
+    for (const theme of themes) {
+      const widget = await openCircle(page, theme, BACKDROPS[theme]);
+      const rows = [
+        { row: 'top' as const, labels: await enabledLabelsOf(widget, '[data-controls-top]') },
+        { row: 'bottom' as const, labels: await enabledLabelsOf(widget, '[data-controls]') },
+      ];
+      expect(rows.map(({ labels }) => labels.length)).toEqual([3, 3]);
+      for (const { row, labels } of rows) {
+        for (const label of labels) {
+          await tabTo(page, widget, label);
+          const place = await tooltipPlaceOf(widget, { label, row });
+          expectInsideTheWindowOnItsSide(place, side);
+          if (label === labels[0] && CAPTURED_SIDES.has(side)) {
+            await page.screenshot({
+              path: join(SHOTS, `${engine}-circle-tooltip-${String(side)}-${theme}-${row}.png`),
+            });
+          }
+        }
+      }
+      await speakAStory(page);
+      await tabTo(page, widget, 'Calar');
+      const stop = await tooltipPlaceOf(widget, { label: 'Calar', row: 'bottom' });
+      expect(stop.text).toBe('Calar');
+      expectInsideTheWindowOnItsSide(stop, side);
+      await postToService(page, '/assistant/mute', { muted: true });
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
   });
@@ -1029,9 +1134,7 @@ test("attached to a project conversation, the mode button follows that conversat
       controls.getByRole('button', { name: `Modo do Claude Code: automático. ${readOnly}` }),
     ).toHaveAttribute('aria-pressed', 'true');
     await relayPointer(widget, '[data-controls] button[aria-label^="Modo do Claude Code"] svg');
-    await expect(widget.getByRole('tooltip')).toContainText(
-      'Claude Code no modo automático: faz, e só para no que é arriscado.',
-    );
+    await expect(widget.getByRole('tooltip')).toHaveText('Modo do Claude Code: automático');
     await postToService(page, '/assistant/simulate', {
       kind: 'conversation_mode',
       permissionMode: 'plan',
@@ -1041,7 +1144,7 @@ test("attached to a project conversation, the mode button follows that conversat
     await expect(plan).toHaveAttribute('aria-disabled', 'true');
     await relayPointer(widget, 'h1');
     await relayPointer(widget, '[data-controls] button[aria-label^="Modo do Claude Code"] svg');
-    await expect(widget.getByRole('tooltip')).toContainText('Claude Code no modo de plano');
+    await expect(widget.getByRole('tooltip')).toHaveText('Modo do Claude Code: plano');
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: join(SHOTS, 'circle-conversation-mode-plan.png') });
     await plan.click({ force: true });
