@@ -1,3 +1,4 @@
+import type { VoiceEvent } from '@crowd-control/assistant-runtime';
 import { reconcileCapture, setOutput } from './capture.ts';
 import { isoFromEpochMs, utteranceFrom } from './mapping.ts';
 import { type PipelineContext, VOICE_PROCESSING } from './pipelineContext.ts';
@@ -149,8 +150,11 @@ const VOICE_EVENT_HANDLERS: VoiceEventHandlers = {
     });
   },
   'speech.ended': (context, event) => {
-    context.state.speechOpen = false;
-    context.emit({ kind: 'speech_ended', at: isoFromEpochMs(event.data.audioEndAt) });
+    const { state } = context;
+    state.speechOpen = false;
+    const ended: VoiceEvent = { kind: 'speech_ended', at: isoFromEpochMs(event.data.audioEndAt) };
+    if (state.heldSpeechStart === null) context.emit(ended);
+    else state.heldSpeechEnd = ended;
   },
   'ptt.closed': pushToTalkClosed,
   utterance: utteranceHeard,

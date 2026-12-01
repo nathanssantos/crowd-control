@@ -74,6 +74,7 @@ export interface PipelineState {
   closedByThePerson: boolean;
   awaitingText: boolean;
   heldSpeechStart: VoiceEvent | null;
+  heldSpeechEnd: VoiceEvent | null;
   cancelTextWait: Cancellation;
   cancelFollowUpOpen: Cancellation;
   cancelWakeWait: Cancellation;
@@ -143,6 +144,7 @@ function initialState(): PipelineState {
     closedByThePerson: false,
     awaitingText: false,
     heldSpeechStart: null,
+    heldSpeechEnd: null,
     cancelTextWait: null,
     cancelFollowUpOpen: null,
     cancelWakeWait: null,

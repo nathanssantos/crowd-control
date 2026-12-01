@@ -228,8 +228,11 @@ export function releaseSpeechStart({ state, emit }: PipelineContext): void {
   state.cancelTextWait?.();
   state.cancelTextWait = null;
   const held = state.heldSpeechStart;
+  const heldEnd = state.heldSpeechEnd;
   state.heldSpeechStart = null;
+  state.heldSpeechEnd = null;
   if (held !== null) emit(held);
+  if (heldEnd !== null) emit(heldEnd);
 }
 
 export function requestAudioEnded(context: PipelineContext): void {
@@ -261,6 +264,7 @@ export function speechStarted(
   };
   if (state.awaitingText && !overlapsAssistant) {
     state.heldSpeechStart = started;
+    state.heldSpeechEnd = null;
     return;
   }
   emit(started);

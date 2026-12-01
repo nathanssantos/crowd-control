@@ -940,6 +940,38 @@ describe('the talk and volume commands of the port', () => {
     expect(events.map((event) => event.kind).slice(-2)).toEqual(['utterance', 'speech_started']);
   });
 
+  it('a speech that starts and ends before the request is transcribed reaches the port in order, start before end', async () => {
+    const { voice, events } = await started();
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 't1', reason: 'speechEnded' } });
+    await settle();
+    voice.emit({ name: 'speech.started', at: 2, data: { audioAt: 6_000, overAssistant: false } });
+    voice.emit({
+      name: 'speech.ended',
+      at: 3,
+      data: { audioStartAt: 6_000, audioEndAt: 6_120 },
+    });
+    expect(events.filter((event) => event.kind.startsWith('speech_'))).toEqual([]);
+    voice.emit(utterance('pushToTalk', 'abre o relatório'));
+    expect(events.map((event) => event.kind).slice(-3)).toEqual([
+      'utterance',
+      'speech_started',
+      'speech_ended',
+    ]);
+  });
+
+  it('a second speech before the request is transcribed replaces the first, so the port gets one start and its own end', async () => {
+    const { voice, events } = await started();
+    voice.emit({ name: 'ptt.closed', at: 1, data: { id: 't1', reason: 'speechEnded' } });
+    await settle();
+    voice.emit({ name: 'speech.started', at: 2, data: { audioAt: 6_000, overAssistant: false } });
+    voice.emit({ name: 'speech.ended', at: 3, data: { audioStartAt: 6_000, audioEndAt: 6_120 } });
+    voice.emit({ name: 'speech.started', at: 4, data: { audioAt: 7_000, overAssistant: false } });
+    voice.emit(utterance('pushToTalk', 'abre o relatório'));
+    expect(events.filter((event) => event.kind.startsWith('speech_'))).toEqual([
+      { kind: 'speech_started', at: new Date(7_000).toISOString(), overlapsAssistant: false },
+    ]);
+  });
+
   it('a held speech start goes out anyway when the text never comes', async () => {
     const { voice, events, clock } = await started();
     voice.emit({ name: 'ptt.closed', at: 1, data: { id: 't1', reason: 'speechEnded' } });
