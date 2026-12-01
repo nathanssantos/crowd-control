@@ -10,7 +10,7 @@ import { placedLine, placedSign, trembleOf } from './signLayout.ts';
 import { SIGNS } from './signLibrary.ts';
 import { PATH_POINTS, resampled } from './signResample.ts';
 
-const CANVAS = { width: 1104, height: 288, dpr: 2 };
+const CANVAS = { width: 1104, height: 288, lineUnit: 2 };
 
 describe('what the drawing pass receives', () => {
   it('a line spread along the canvas has the span of the canvas and the height of the line', () => {
@@ -20,7 +20,7 @@ describe('what the drawing pass receives', () => {
     );
     expect(uniforms.span).toBeCloseTo(CANVAS.width, 3);
     expect(uniforms.amplitude).toBe(CANVAS.height / 2);
-    expect(uniforms.cutoff).toBe(CANVAS.height / 2 + GLOW_REACH_PX * CANVAS.dpr);
+    expect(uniforms.cutoff).toBe(CANVAS.height / 2 + GLOW_REACH_PX * CANVAS.lineUnit);
   });
 
   it('a held sign trembles with a small amplitude of its own size', () => {

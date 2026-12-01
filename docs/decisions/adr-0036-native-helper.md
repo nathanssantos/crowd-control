@@ -365,3 +365,30 @@ Decided:
 - **What is said during the turn does not interrupt it.** In TARS's own conversation the service keeps it for the end
   of the turn. In a project conversation it is typed at once into Claude Code's own queue, like typed text, and only an
   open question or permission holds it (`docs/assistant-plan.md`, section 11, with the known cost).
+
+## Round 14: the face fills the large window
+
+The owner asked on 01/12/2026: maximized, in full screen or dragged to any large size, the window must be filled by
+the face, and the face must grow with it. Until then the large window (`widget-full`, from 640 × 480) kept the column of
+the side panel: 768 px wide at most, the face 188 px tall at the top, and the rest of the window empty. Decided:
+
+- **The face spans the window and grows in height.** It is as wide as the window, less the 12 px padding on each side.
+  Its height is the room the window leaves after the controls, 96 px (128 px with the status row), never below the
+  188 px of the other windows (144 px with the status row) and never past a square. The drawing is sized by the smaller
+  side of the face, so a face taller than wide would only stretch the waves. The size comes from CSS
+  (`fullWindowFace.ts`): it follows a resize, a maximize and full screen on the same frame, with nothing to measure. The
+  threshold of the large window does not change: under 640 × 480 the window is still the compact circle.
+- **The line grows with the drawing.** The line, its glow and how far the glow reaches are drawn in a line unit: the
+  device pixel ratio times the smaller side of the face over 188 px (`lineScaleOf`), never below 1. A face stretched
+  in one direction does not get a thicker line than its drawing. The canvas keeps the real device resolution, so a
+  large face stays sharp. Every other surface passes no reference and keeps a scale of 1.
+- **The controls do not grow.** The toolbar, the status row, the notices, the waiting items and the volume panel keep
+  the 744 px column of the other windows, centered.
+- **The face makes room for what is shown below the controls.** The status row sits above the face. The notices, the
+  waiting items and the panels open below the toolbar. The page measures their height (`useMeasuredHeight`, settled
+  for 120 ms) and the face gives up that room, so all of it shows without scrolling. When they go away, the face grows
+  back. The change of height takes 200 ms, and none with reduced motion. The face never drops below 188 px (144 px with
+  the status row): past that, the window scrolls. The status row, the face, the toolbar and what is shown below it stay
+  centered as one group.
+- **The open button goes to the top-right corner of the window**, 20 px in, the inset it has in the side panel.
+- The side panel, the tab and the compact circle do not change, as decided by the owner.

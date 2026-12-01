@@ -1547,6 +1547,56 @@ describe('the native window of the helper', () => {
     expect(screen.getByRole('button', { name: 'Volume e voz' })).toBeInTheDocument();
   });
 
+  it('maximized or in full screen, the face takes the fluid size of the large window and the open button leaves it for the window corner', () => {
+    resizeTo(1920, 1080);
+    renderFace();
+    const face = document.querySelector<HTMLElement>('[data-face]');
+    expect(face?.style.minHeight).toBe('188px');
+    expect(face?.style.aspectRatio).toBe('1 / 1');
+    const open = screen.getByRole('button', { name: 'Abrir no Claude Code' });
+    expect(face?.contains(open)).toBe(false);
+  });
+
+  it.each([
+    { page: '/assistant?surface=widget', size: [1920, 1080], below: true },
+    { page: '/assistant', size: [384, 600], below: false },
+  ] as const)(
+    'on $page a notice comes below the toolbar only in the large window, so the face does not move',
+    ({ page, size, below }) => {
+      window.history.replaceState(null, '', page);
+      resizeTo(size[0], size[1]);
+      renderFace({ status: { microphoneTakenBy: 'Teams' } });
+      const notice = screen.getByText(
+        'Teams está usando o microfone. A escuta volta quando ele soltar.',
+      );
+      const controls = document.querySelector('[data-controls]');
+      if (controls === null) throw new Error('no toolbar');
+      const follows = Boolean(
+        controls.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      expect(follows).toBe(below);
+    },
+  );
+
+  it('maximized, the face gives up the room that what is shown below the controls needs', () => {
+    resizeTo(1280, 800);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ width: 744, height: 300 }),
+    );
+    renderFace({ items: [item()] });
+    const face = document.querySelector<HTMLElement>('[data-face]');
+    expect(face?.style.maxHeight).toContain('396px');
+  });
+
+  it('in the side panel the face keeps its fixed size and its own open button', () => {
+    window.history.replaceState(null, '', '/assistant');
+    resizeTo(1920, 1080);
+    renderFace();
+    const face = document.querySelector<HTMLElement>('[data-face]');
+    expect(face?.getAttribute('style')).toBeNull();
+    expect(face?.contains(screen.getByRole('button', { name: 'Abrir no Claude Code' }))).toBe(true);
+  });
+
   it.each([
     { size: [360, 140], surface: 'widget-compact' },
     { size: [1280, 800], surface: 'widget-full' },

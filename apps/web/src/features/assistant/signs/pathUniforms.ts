@@ -31,8 +31,8 @@ export interface ColumnLayout {
   texels: number;
 }
 
-export function columnLayoutOf(spanPx: number, dpr: number): ColumnLayout {
-  const margin = Math.ceil(FARTHEST_NEIGHBOR_PX * dpr * COLUMNS_PER_PIXEL) + LERP_SPARE_TEXELS;
+export function columnLayoutOf(spanPx: number, lineUnit: number): ColumnLayout {
+  const margin = Math.ceil(FARTHEST_NEIGHBOR_PX * lineUnit * COLUMNS_PER_PIXEL) + LERP_SPARE_TEXELS;
   const span = spanPx * COLUMNS_PER_PIXEL;
   return { margin, span, texels: Math.ceil(span) + margin * 2 };
 }
@@ -83,7 +83,10 @@ function chunksOf(points: Float32Array): Float32Array {
   return chunks;
 }
 
-export function pathUniformsOf(drawing: Drawing, canvas: Canvas & { dpr: number }): PathUniforms {
+export function pathUniformsOf(
+  drawing: Drawing,
+  canvas: Canvas & { lineUnit: number },
+): PathUniforms {
   const path = new Float32Array(PATH_POINTS * 4);
   for (let index = 0; index < PATH_POINTS; index += 1) {
     path[index * 4] = drawing.points[index * 2] ?? 0;
@@ -98,6 +101,6 @@ export function pathUniformsOf(drawing: Drawing, canvas: Canvas & { dpr: number 
     chunks: chunksOf(drawing.points),
     span: spacing === null ? canvas.width : spacing * (PATH_POINTS - 1),
     amplitude,
-    cutoff: amplitude * WAVE_REACH + GLOW_REACH_PX * canvas.dpr,
+    cutoff: amplitude * WAVE_REACH + GLOW_REACH_PX * canvas.lineUnit,
   };
 }

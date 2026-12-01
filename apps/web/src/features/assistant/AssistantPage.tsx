@@ -42,7 +42,15 @@ import {
   VolumeIcon,
   WarningIcon,
 } from '@crowd-control/ui';
-import { type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type PointerEvent,
+  type ReactNode,
+  type RefCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
@@ -53,7 +61,13 @@ import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
+import { useMeasuredHeight } from './useMeasuredHeight.ts';
 import { faceFolderOf } from './faceFolder.ts';
+import {
+  fullWindowFaceSmallestSideOf,
+  fullWindowFaceStyle,
+  type StatusText,
+} from './fullWindowFace.ts';
 import {
   PendingAnnouncement,
   PendingRequest,
@@ -91,7 +105,8 @@ const CIRCLE_LINE_HEIGHT = 'h-[86%]';
 const GLASS_TINT = 'bg-canvas/20';
 const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
-type StatusText = 'shown' | 'hidden';
+const COLUMN = 'mx-auto w-full max-w-186';
+const FACE_MAKES_ROOM = 'transition-[max-height] duration-200 motion-reduce:transition-none';
 const STATUS_TEXT: StatusText = 'hidden';
 const STATUS_TEXT_PARAMETER = 'statusText';
 const WATERMARK_SHORTEST = 3;
@@ -720,6 +735,7 @@ interface AssistantLayoutProps {
   choice: ModelChoice;
   handOver: HandOver;
   inTab: boolean;
+  fillsWindow: boolean;
 }
 
 function shownWhen(visible: boolean): string {
@@ -902,8 +918,9 @@ function CornerControls({
   );
 }
 
-function FullFace(props: AssistantLayoutProps) {
-  const { view, settings, statusText, place, face, pointerInside, handOver, inTab } = props;
+function FullFace(props: AssistantLayoutProps & { belowTheControls: number }) {
+  const { view, settings, statusText, place, face, pointerInside, handOver } = props;
+  const { inTab, fillsWindow } = props;
   const { status } = view;
   const corner = (
     <CornerControls status={status} pointerInside={pointerInside} handOver={handOver} />
@@ -921,9 +938,9 @@ function FullFace(props: AssistantLayoutProps) {
   return (
     <>
       {statusText === 'shown' ? (
-        <header className="flex items-center justify-between gap-3">
+        <header className={cx('flex items-center justify-between gap-3', fillsWindow && COLUMN)}>
           {stateLine}
-          {inTab ? null : corner}
+          {inTab || fillsWindow ? null : corner}
         </header>
       ) : (
         stateLine
@@ -932,14 +949,16 @@ function FullFace(props: AssistantLayoutProps) {
         data-face=""
         className={cx(
           'relative shrink-0 overflow-hidden [container-type:size]',
-          statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW,
+          fillsWindow && FACE_MAKES_ROOM,
+          !fillsWindow && (statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW),
         )}
+        {...(fillsWindow ? { style: fullWindowFaceStyle(statusText, props.belowTheControls) } : {})}
       >
         {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
         <div data-face-line="" className="absolute inset-0">
           {face}
         </div>
-        {statusText === 'shown' || inTab ? null : (
+        {statusText === 'shown' || inTab || fillsWindow ? null : (
           <div className="absolute top-2 right-2">{corner}</div>
         )}
       </div>
@@ -1093,10 +1112,36 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
   );
 }
 
+function FullControlsColumn({
+  belowRef,
+  ...props
+}: AssistantLayoutProps & VolumeToggle & { belowRef: RefCallback<HTMLDivElement> }) {
+  if (!props.fillsWindow) {
+    return (
+      <div className="flex flex-col gap-3">
+        <FullNotices {...props} />
+        <FullControls {...props} />
+        <FullBelowControls {...props} />
+      </div>
+    );
+  }
+  return (
+    <div className={cx('flex flex-col gap-3', COLUMN)}>
+      <FullControls {...props} />
+      <div ref={belowRef} className="flex flex-col gap-3">
+        <FullNotices {...props} />
+        <FullBelowControls {...props} />
+      </div>
+    </div>
+  );
+}
+
 type FullAssistantProps = AssistantLayoutProps & VolumeToggle & { surface: Surface };
 
 function FullAssistant(props: FullAssistantProps) {
-  const { surface, settings, onPointerInside } = props;
+  const { surface, settings, onPointerInside, fillsWindow } = props;
+  const { view, pointerInside, handOver } = props;
+  const [belowRef, belowTheControls] = useMeasuredHeight<HTMLDivElement>();
   return (
     <TouchScope growth="coarse">
       <div
@@ -1107,20 +1152,29 @@ function FullAssistant(props: FullAssistantProps) {
         onPointerLeave={() => {
           onPointerInside(false);
         }}
-        className="group h-full overflow-y-auto"
+        className={cx('group h-full overflow-y-auto', fillsWindow && 'relative')}
       >
         <div
           className={cx(
-            'mx-auto flex h-full flex-col gap-3 px-3 py-3',
-            surface === 'widget-full' ? 'max-w-3xl' : 'min-h-104 max-w-xl',
+            'mx-auto flex h-full flex-col px-3 py-3',
+            !fillsWindow && 'min-h-104 max-w-xl',
           )}
         >
           <h1 className="sr-only">{settings.name}</h1>
-          <FullFace {...props} />
-          <FullNotices {...props} />
-          <FullControls {...props} />
-          <FullBelowControls {...props} />
+          <div className={cx('flex flex-col gap-3', fillsWindow && 'my-auto')}>
+            <FullFace {...props} belowTheControls={belowTheControls} />
+            <FullControlsColumn {...props} belowRef={belowRef} />
+          </div>
         </div>
+        {fillsWindow ? (
+          <div className="absolute top-5 right-5">
+            <CornerControls
+              status={view.status}
+              pointerInside={pointerInside}
+              handOver={handOver}
+            />
+          </div>
+        ) : null}
       </div>
     </TouchScope>
   );
@@ -1131,9 +1185,11 @@ interface AssistantLineProps {
   levels: ReturnType<typeof useAssistantLevels>;
   reducedMotion: boolean;
   color: string | null;
+  weightReferenceSide: number | null;
 }
 
-function AssistantLine({ status, levels, reducedMotion, color }: AssistantLineProps) {
+function AssistantLine(props: AssistantLineProps) {
+  const { status, levels, reducedMotion, color, weightReferenceSide } = props;
   return (
     <OscilloscopeLine
       state={status.state}
@@ -1142,6 +1198,7 @@ function AssistantLine({ status, levels, reducedMotion, color }: AssistantLinePr
       levels={levels}
       reducedMotion={reducedMotion}
       lineColor={color ?? THEME_LINE_COLOR}
+      weightReferenceSide={weightReferenceSide}
     />
   );
 }
@@ -1183,6 +1240,7 @@ function useAssistantInputs() {
     handOver,
     choice,
     heard,
+    statusText: statusTextOf(window.location.search),
   };
 }
 
@@ -1195,6 +1253,7 @@ export function AssistantPage() {
   const { status } = view;
   const blocked = status.reason !== null;
   const compact = surface === 'widget-compact';
+  const fillsWindow = surface === 'widget-full';
   useOpenAskedByTheWindow(compact, () => {
     if (status.handedOverTo === null) handOver.open();
     else handOver.showCommand(status.handedOverTo);
@@ -1203,7 +1262,6 @@ export function AssistantPage() {
   const talkPress = useTalkPress({ blocked, talk: actions.talk });
   const layout: AssistantLayoutProps = {
     ...inputs,
-    statusText: statusTextOf(window.location.search),
     place: projectPlaceOf(status.projectConversation),
     face: (
       <AssistantLine
@@ -1211,11 +1269,13 @@ export function AssistantPage() {
         levels={levels}
         reducedMotion={inputs.reducedMotion}
         color={settings.color}
+        weightReferenceSide={fillsWindow ? fullWindowFaceSmallestSideOf(inputs.statusText) : null}
       />
     ),
     pointerInside,
     onPointerInside: setPointerInside,
     inTab: surface === 'tab',
+    fillsWindow,
     blocked,
     talkPress,
     save: (assistant, options) => {

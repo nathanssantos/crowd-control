@@ -53,6 +53,7 @@ export interface FaceInputs {
   sign: () => FaceSign | null;
   rest: () => FaceRest;
   lineColor: string;
+  weightReferenceSide?: number | null;
 }
 
 interface Painter {
@@ -64,7 +65,7 @@ interface Painter {
 interface Frame {
   width: number;
   height: number;
-  dpr: number;
+  lineUnit: number;
   time: number;
   weights: FaceWeights;
   hearing: number;
@@ -116,7 +117,7 @@ const SILENT_SPECTRUM = new Float32Array(SPECTRUM_BANDS);
 const FACE_UNIFORMS = [
   ...SHARED_UNIFORMS,
   'u_size',
-  'u_dpr',
+  'u_lineUnit',
   'u_line',
   'u_ghost',
   'u_wait',
@@ -266,7 +267,7 @@ function drawFace({ gl, face, target }: Scene, pass: Pass) {
   setShared(gl, { at: face.at, frame, columnSpan });
   gl.uniform1f(face.at.u_strength, pass.strength);
   gl.uniform2f(face.at.u_size, frame.width, frame.height);
-  gl.uniform1f(face.at.u_dpr, frame.dpr);
+  gl.uniform1f(face.at.u_lineUnit, frame.lineUnit);
   for (const [name, color] of FACE_COLORS) {
     const rgb: Rgb = frame.colors[color];
     gl.uniform3f(face.at[name], rgb[0], rgb[1], rgb[2]);
@@ -289,7 +290,7 @@ function drawFace({ gl, face, target }: Scene, pass: Pass) {
 }
 
 function drawHeardLine(scene: Scene, frame: Frame) {
-  const { margin, span, texels } = columnLayoutOf(frame.width, frame.dpr);
+  const { margin, span, texels } = columnLayoutOf(frame.width, frame.lineUnit);
   const pass = {
     texels,
     frame: { ...frame, weights: heardLineWeights(frame.hearing), drawing: null },
@@ -328,7 +329,10 @@ function webglPainter(canvas: HTMLCanvasElement): Painter | null {
     kind: 'webgl',
     draw: (frame) => {
       const uniforms = frame.drawing === null ? null : pathUniformsOf(frame.drawing, frame);
-      const { margin, span, texels } = columnLayoutOf(uniforms?.span ?? frame.width, frame.dpr);
+      const { margin, span, texels } = columnLayoutOf(
+        uniforms?.span ?? frame.width,
+        frame.lineUnit,
+      );
       const pass = {
         texels,
         frame,
@@ -415,7 +419,7 @@ function linePainter(canvas: HTMLCanvasElement): Painter | null {
         frame.weights.waiting > frame.weights.speaking ? frame.colors.wait : frame.colors.line;
       const presence = frame.drawing?.presence ?? 1;
       context.strokeStyle = cssOf(rgb, (1 - 0.7 * frame.weights.muted) * presence);
-      context.lineWidth = FALLBACK_WIDTH * frame.dpr;
+      context.lineWidth = FALLBACK_WIDTH * frame.lineUnit;
       if (frame.drawing === null) {
         fallbackLine(context, frame);
         return;
@@ -531,7 +535,20 @@ function lookNow(inputs: FaceInputs): { look: FaceLook; hearing: number } {
   };
 }
 
-function fittedCanvas(canvas: HTMLCanvasElement) {
+export function lineScaleOf({
+  width,
+  height,
+  weightReferenceSide,
+}: {
+  width: number;
+  height: number;
+  weightReferenceSide: number | null;
+}): number {
+  if (weightReferenceSide === null || weightReferenceSide <= 0) return 1;
+  return Math.max(1, Math.min(width, height) / weightReferenceSide);
+}
+
+function fittedCanvas(canvas: HTMLCanvasElement, weightReferenceSide: number | null) {
   const dpr = window.devicePixelRatio || 1;
   const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
   const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -539,7 +556,12 @@ function fittedCanvas(canvas: HTMLCanvasElement) {
     canvas.width = width;
     canvas.height = height;
   }
-  return { dpr, width, height };
+  const lineScale = lineScaleOf({
+    width: canvas.clientWidth,
+    height: canvas.clientHeight,
+    weightReferenceSide,
+  });
+  return { lineUnit: dpr * lineScale, width, height };
 }
 
 interface DrawingMoment {
@@ -631,7 +653,7 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
       state = heldStill(heard, { time: stillAt, look, hearing });
       timeline = heldTimeline(sign, { path: sign === null ? null : pathOf(sign), rest });
     }
-    const size = fittedCanvas(canvas);
+    const size = fittedCanvas(canvas, inputs.weightReferenceSide ?? null);
     const drawing = drawingAt(timeline, { nowMs: now, size, state });
     markCanvas(canvas, {
       sign: drawing === null ? 'none' : 'drawing',
