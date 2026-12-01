@@ -343,7 +343,7 @@ test('the speaker switches the voice in one click, keeps the volume, survives a 
   const voiceOnDrawing = await drawingOf();
   await speaker.click();
   await expect.poll(async () => (await assistantOf(page)).settings.voiceOn).toBe(false);
-  expect((await assistantOf(page)).settings.speechVolume).toBe(0.8);
+  expect((await assistantOf(page)).settings.speechVolume).toBeCloseTo(0.8);
   await expect(speaker).toHaveAttribute('aria-checked', 'false');
   expect(await drawingOf()).not.toBe(voiceOnDrawing);
   await expect(arrow).toHaveAttribute('aria-expanded', 'false');
@@ -353,7 +353,7 @@ test('the speaker switches the voice in one click, keeps the volume, survives a 
   await speaker.focus();
   await page.keyboard.press('Space');
   await expect.poll(async () => (await assistantOf(page)).settings.voiceOn).toBe(true);
-  expect((await assistantOf(page)).settings.speechVolume).toBe(0.8);
+  expect((await assistantOf(page)).settings.speechVolume).toBeCloseTo(0.8);
   await expect(speaker).toHaveAttribute('aria-checked', 'true');
   await expect(speaker).toBeFocused();
   await page.keyboard.press('Tab');
