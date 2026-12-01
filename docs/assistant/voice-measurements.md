@@ -558,6 +558,35 @@ next signal to measure, from the owner's level data.
 some time. The evidence check covers any stretch, at any moment. That is why the fix is the evidence check and not a
 longer `ECHO_TAIL_MS`.
 
+## Voice-like sounds over a fan (round 13)
+
+From 30/11 to 01/12/2026 the owner got person captions he never said, with a fan near the microphone: four
+"Obrigado.", "A", "Rrrr.", "Ehm.", "Um, shkaltem.", "Pegou coisa do pai." and, on the built-in microphone, "So, how do
+you start with the problem?". All came through the call's `tap`. The four thank-yous came after round 12, so they had
+enough voiced frames for the stock phrase rule.
+
+**Measurement** (`assistant_voice.measurement.bench_fan`, the real engine, Silero, whisper large, the request prompt
+with skills and terms, a `tap` like the call; a built-in and a headset profile; a synthetic fan at 3 to 4 levels):
+
+| Measure | Value |
+|---|---|
+| Fan alone, fan pumping, breath, room silence (57 stretches of 20 s) | 0 openings of the detector |
+| Whisper on 84 fan clips with no detector | only ".", "E aí", "*sad*" |
+| Murmur and distant speech, played backwards or not | 125 texts delivered |
+| Speech probability of their voiced frames | 0.7 to 0.97, like speech |
+| `no_speech_prob` / `avg_logprob` | always 0 / the same range as speech |
+| Voiced level over the room floor, normal speech | 7.6 dB and up on the built-in mic with the fan up to level 3; 18.1 dB and up on the headset |
+
+**The rule** ([ADR-0050](../decisions/adr-0050-a-short-transcript-must-rise-above-the-room.md), `faintSpeech`): a
+transcript of up to 6 syllables needs its voiced frames 7 dB over the floor of the 3 s before it; any transcript 4 dB.
+Texts over noise went from 125 to 77 (murmur 44 to 16, "Obrigado." 3 to 0). Normal speech lost 0 of 347 scenes on
+both microphones with the fan up to level 3. Speech within about 7 dB of the fan lost 64 of 589 delivered scenes, most
+of them quiet speech next to the two strongest fans.
+
+**What it does not cover.** A voice-like sound as loud as the owner's speech. The live cases had no audio kept, so the
+service log now writes the evidence of every utterance (`voice heard` and `voice dropped`) to tune the line on the
+owner's own levels.
+
 ## Sound from another program
 
 Measured on 28/11/2026 with the MacBook's own speakers and microphone, the voice unit on and the output volume at 100.
