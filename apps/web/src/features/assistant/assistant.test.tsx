@@ -109,6 +109,22 @@ function renderFace(scene: Scene = {}) {
 
 const WAKE_LISTENING = `Escutar o "Ei ${NAME}"`;
 const callButton = () => screen.getByRole('button', { name: 'Ligação' });
+
+async function renderWithItsOwnTurnRunning() {
+  const assistantInterrupt = vi.fn<ApiClient['assistantInterrupt']>().mockResolvedValue(undefined);
+  const rendered = renderFace({
+    status: { state: 'thinking', rootTurnRunning: true },
+    client: { assistantInterrupt },
+  });
+  expect(screen.queryByRole('button', { name: 'Calar' })).toBeNull();
+  const stopWork = screen.getByRole('button', { name: 'Parar' });
+  expect(stopWork).toBeEnabled();
+  stopWork.focus();
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(
+    `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`,
+  );
+  return { ...rendered, assistantInterrupt, stopWork };
+}
 const wakeListeningButton = () => screen.getByRole('button', { name: WAKE_LISTENING });
 
 beforeEach(() => {
@@ -247,20 +263,8 @@ describe('the face of the assistant', () => {
   });
 
   it('while its own turn runs, the stop button becomes Parar, says it interrupts what the assistant is doing, and a click interrupts', async () => {
-    const assistantInterrupt = vi
-      .fn<ApiClient['assistantInterrupt']>()
-      .mockResolvedValue(undefined);
-    const { assistantStop, user } = renderFace({
-      status: { state: 'thinking', rootTurnRunning: true },
-      client: { assistantInterrupt },
-    });
-    expect(screen.queryByRole('button', { name: 'Calar' })).toBeNull();
-    const stopWork = screen.getByRole('button', { name: 'Parar' });
-    expect(stopWork).toBeEnabled();
-    stopWork.focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`,
-    );
+    const { assistantInterrupt, assistantStop, stopWork, user } =
+      await renderWithItsOwnTurnRunning();
     await user.click(stopWork);
     expect(assistantInterrupt).toHaveBeenCalledTimes(1);
     expect(assistantStop).not.toHaveBeenCalled();
@@ -1480,20 +1484,9 @@ describe('the native window of the helper', () => {
 
   it('in the circle, while its own turn runs, the stop button becomes Parar and a click interrupts', async () => {
     resizeTo(168, 168);
-    const assistantInterrupt = vi
-      .fn<ApiClient['assistantInterrupt']>()
-      .mockResolvedValue(undefined);
-    const { assistantStop, user } = renderFace({
-      status: { state: 'thinking', rootTurnRunning: true },
-      client: { assistantInterrupt },
-    });
-    expect(screen.queryByRole('button', { name: 'Calar' })).toBeNull();
-    const stopWork = screen.getByRole('button', { name: 'Parar' });
-    expect(stopWork).toBeEnabled();
-    stopWork.focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`,
-    );
+    const { assistantInterrupt, assistantStop, stopWork, user } =
+      await renderWithItsOwnTurnRunning();
+    expect(stopWork).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(assistantInterrupt).toHaveBeenCalledTimes(1);
     expect(assistantStop).not.toHaveBeenCalled();
