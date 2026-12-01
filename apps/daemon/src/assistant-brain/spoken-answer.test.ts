@@ -409,8 +409,16 @@ const LONG_REPORT = [
   '',
   'Rodei os testes do pacote que mudou e todos passaram. A lista de dependências também ficou limpa, e o portão inteiro fica para quando as outras frentes chegarem na integração.',
   '',
+  'Enquanto isso, deixei anotado no card o que ficou de fora desta rodada: a troca do texto do aviso de espera e a medição do tempo de resposta com o microfone embutido, que pede uma sessão sua.',
+  '',
+  'Também conferi o registro do serviço depois da troca, e nenhuma resposta caiu na fala de reserva durante a última hora de uso.',
+  '',
   'Falta você testar por voz quando eu levar a versão para a sua extensão, ainda hoje à tarde.',
 ].join('\n');
+
+const LONG_REPORT_PARAGRAPHS = LONG_REPORT.split('\n').filter((line) => line !== '');
+
+const LONG_WORDS = `${'reconfiguração '.repeat(60)}fim.`;
 
 const THREE_PARAGRAPHS = [
   'Terminei a revisão do fluxo de importação de estudos e o caminho principal está certo do começo ao fim, da escolha do arquivo até a confirmação, sem nenhum defeito que impeça a entrega combinada para hoje à tarde.',
@@ -466,6 +474,26 @@ describe('only a long or structure-led answer goes to the model; the rest is spo
     expect(immediateFinalAnswer(LONG_REPORT, portuguese)).toBeNull();
   });
 
+  it('the limit is 900 characters of prose: at 900 the answer is spoken whole, at 901 it goes to the model', () => {
+    const atTheLimit = `${'palavra '.repeat(112)}fim.`;
+    const pastTheLimit = `${'palavra '.repeat(112)}fins.`;
+    expect(atTheLimit).toHaveLength(WHOLE_ANSWER_LENGTH);
+    expect(summaryReason(atTheLimit, 'pt-BR')).toBeNull();
+    expect(immediateFinalAnswer(atTheLimit, portuguese)).toEqual({
+      text: atTheLimit,
+      leftOut: false,
+    });
+    expect(summaryReason(pastTheLimit, 'pt-BR')).toBe('long');
+    expect(immediateFinalAnswer(pastTheLimit, portuguese)).toBeNull();
+  });
+
+  it('an answer between 600 and 900 characters of prose is read whole, every paragraph of it', () => {
+    const between = LONG_REPORT_PARAGRAPHS.slice(0, 4).join('\n\n');
+    const spoken = immediateFinalAnswer(between, portuguese);
+    expect(spoken?.text.length).toBeGreaterThan(600);
+    expect(spoken).toEqual({ text: LONG_REPORT_PARAGRAPHS.slice(0, 4).join(' '), leftOut: false });
+  });
+
   it('an answer made mostly of code or a table goes to the model, which can say what it holds', () => {
     expect(summaryReason(MESSAGE_IN_A_FENCE, 'pt-BR')).toBe('structure');
     expect(summaryReason('```\nls -la\n```', 'pt-BR')).toBe('structure');
@@ -479,8 +507,9 @@ describe('only a long or structure-led answer goes to the model; the rest is spo
   });
 
   it('a long answer asks for at most half its words, and never more than the spoken cap', () => {
-    expect(summaryWordLimit(LONG_REPORT, 'long')).toBe(57);
-    expect(summaryWordLimit(LONG_REPORT.repeat(3), 'long')).toBe(SUMMARY_MAX_WORDS);
+    expect(summaryReason(LONG_WORDS, 'pt-BR')).toBe('long');
+    expect(summaryWordLimit(LONG_WORDS, 'long')).toBe(31);
+    expect(summaryWordLimit(LONG_REPORT, 'long')).toBe(SUMMARY_MAX_WORDS);
     expect(summaryWordLimit(MESSAGE_IN_A_FENCE, 'structure')).toBe(SUMMARY_MAX_WORDS);
   });
 
@@ -493,15 +522,15 @@ describe('only a long or structure-led answer goes to the model; the rest is spo
         return Promise.resolve({ spoken: 'Corrigi os quatro defeitos da revisão.', leftOut: true });
       },
     });
-    expect(asked).toEqual([{ answer: LONG_REPORT, language: 'pt-BR', maxWords: 57 }]);
+    expect(asked).toEqual([
+      { answer: LONG_REPORT, language: 'pt-BR', maxWords: SUMMARY_MAX_WORDS },
+    ]);
   });
 
   it('a summary of a long answer that is not much shorter than it is refused, logged, and the cut is spoken', async () => {
     const warnings: string[] = [];
     const clock = [1000, 6200];
-    const reworded =
-      'Terminei a revisão e juntei numa lista o que os revisores acharam, separando defeito de gosto. Corrigi os quatro defeitos: a espera do gancho de parada, o corte da fala no meio da lista, o aviso repetido e o botão de escuta aceso depois do fim. Rodei os testes do pacote e todos passaram, a lista de dependências ficou limpa, e o portão inteiro fica para a integração. Falta você testar por voz quando a versão chegar na sua extensão, hoje à tarde, como combinado.';
-    expect(reworded.length).toBeLessThanOrEqual(SUMMARY_LENGTH_LIMIT);
+    const reworded = LONG_REPORT_PARAGRAPHS.slice(1).join(' ');
     const part = await summarizedFinalAnswer(LONG_REPORT, {
       language: 'pt-BR',
       summarize: () => Promise.resolve({ spoken: reworded, leftOut: true }),
@@ -512,15 +541,23 @@ describe('only a long or structure-led answer goes to the model; the rest is spo
     expect(warnings).toEqual(['spoken summary not used: not_shorter after 5200 ms']);
   });
 
-  it('a summary of a long answer that really condenses it is kept', async () => {
+  it('a summary of a long answer that really condenses it is kept, and the log says its sizes and time, never its text', async () => {
+    const warnings: string[] = [];
+    const clock = [1000, 6200];
     const condensed =
       'Terminei a revisão e corrigi os quatro defeitos. Os testes passaram. Falta você testar por voz.';
     await expect(
       summarizedFinalAnswer(LONG_REPORT, {
         language: 'pt-BR',
         summarize: () => Promise.resolve({ spoken: condensed, leftOut: true }),
+        warn: (message) => warnings.push(message),
+        now: () => clock.shift() ?? 0,
       }),
     ).resolves.toEqual({ text: condensed, leftOut: true });
+    expect(warnings).toEqual([
+      'spoken summary used: long, 924 chars 174 words to 95 chars 16 words after 5200 ms',
+    ]);
+    expect(warnings.join(' ')).not.toContain('revisão');
   });
 
   it('a translation of a short answer is not refused for keeping its length', async () => {

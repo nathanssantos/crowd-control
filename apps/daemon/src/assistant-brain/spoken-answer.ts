@@ -9,7 +9,7 @@ import { answeredInTheTerminal } from './service-speech.ts';
 
 export const SPOKEN_BUDGET = 400;
 export const SPOKEN_CEILING = 900;
-export const WHOLE_ANSWER_LENGTH = 600;
+export const WHOLE_ANSWER_LENGTH = 900;
 export const SUMMARY_LENGTH_LIMIT = 500;
 export const SUMMARY_MAX_WORDS = 75;
 const SUMMARY_SHARE_OF_THE_ANSWER = 0.5;
@@ -451,6 +451,10 @@ export function summaryWordLimit(answer: string, reason: SummaryReason): number 
   return Math.min(SUMMARY_MAX_WORDS, share);
 }
 
+function sizeOf(text: string): string {
+  return `${String(text.length)} chars ${String(wordsIn(text))} words`;
+}
+
 function notShorter(text: string, answer: string): boolean {
   return text.length > shapeOf(answer).prose.length * SHORTER_SUMMARY_SHARE;
 }
@@ -479,9 +483,9 @@ function refusalOf(
   answered: { answer: string; language: SpeechLanguage },
 ): SummaryRefusal | null {
   if (text === '') return 'empty';
-  if (text.length > SUMMARY_LENGTH_LIMIT) return 'too_long';
   const reason = summaryReason(answered.answer, answered.language);
   if (reason === 'long' && notShorter(text, answered.answer)) return 'not_shorter';
+  if (text.length > SUMMARY_LENGTH_LIMIT) return 'too_long';
   const written = languageOfText(text);
   if (written !== null && written !== answered.language) return 'other_language';
   if (questionToTheOwner(answered.answer) !== null && !text.includes('?')) {
@@ -565,13 +569,19 @@ export async function summarizedFinalAnswer(
 ): Promise<SpokenPart> {
   const { language, summarize, warn = () => undefined, now = Date.now } = speech;
   const startedAt = now();
-  const maxWords = summaryWordLimit(answer, summaryReason(answer, language) ?? 'long');
+  const reason = summaryReason(answer, language) ?? 'long';
+  const maxWords = summaryWordLimit(answer, reason);
   const asked = await askedSummary({ answer, language, maxWords }, summarize);
   const took = `after ${String(Math.round(now() - startedAt))} ms`;
   if (asked.kind === 'summary') {
     const text = readable(asked.summary.spoken).text;
     const refusal = refusalOf(text, { answer, language });
-    if (refusal === null) return { text, leftOut: asked.summary.leftOut };
+    if (refusal === null) {
+      warn(
+        `spoken summary used: ${reason}, ${sizeOf(shapeOf(answer).prose)} to ${sizeOf(text)} ${took}`,
+      );
+      return { text, leftOut: asked.summary.leftOut };
+    }
     warn(`spoken summary not used: ${refusal} ${took}`);
   } else {
     warn(`spoken summary not used: ${asked.miss} ${took}`);

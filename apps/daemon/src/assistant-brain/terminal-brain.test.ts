@@ -102,6 +102,10 @@ const LONG_ANSWER = [
   'Enquanto eles trabalham, eu sigo com a documentação da decisão e com o registro da medição que fizemos hoje de manhã nas legendas da voz.',
   '',
   'Quando os dois voltarem, eu junto os achados, corrijo o que for defeito e te conto o resultado em poucas frases, sem ler a lista inteira de novo.',
+  '',
+  'Se algum dos dois travar por mais de dez minutos, eu paro esse agente, olho o registro dele e decido se vale começar de novo ou seguir sem ele.',
+  '',
+  'Também deixei o card atualizado com o que está em andamento, para você acompanhar de qualquer janela, e marquei a hora em que cada um começou.',
 ].join('\n');
 const LONG_SUMMARY =
   'Combinado, seguimos por voz. Pus dois agentes em paralelo: um revisa o PR, o outro roda os testes. Quando voltarem, eu junto os achados e te conto.';
