@@ -43,6 +43,7 @@ export const QUICK_ANSWER_END_OF_SPEECH_MS = 400;
 export const HOURS_CHECK_MS = 1000 * 60; // 1 min
 export const HANG_UP_AUDIO_SLACK_MS = 1000;
 const VOLUME_STEP = 0.2;
+const HOLD_OVER_SPEECH = 'hold_over_speech';
 const VOLUME_STEPS = 100;
 
 export type TalkOutcome = 'accepted' | 'unavailable' | 'handed_over';
@@ -599,7 +600,7 @@ function backToTheTurn(core: Core): void {
     core.phase = 'idle';
     return;
   }
-  core.phase = 'thinking';
+  core.phase = turn.pending.length > 0 ? 'speaking' : 'thinking';
   if (turn.held !== '' && voiceOn(core) && !turn.caption.cut) {
     const speechId = core.options.newId();
     turn.pending.push({ speechId, length: turn.held.length });
@@ -896,6 +897,33 @@ function beginListening(core: Core, mode: Talk): void {
   cancelTimer(core, 'transcription');
   core.phase = 'listening';
   core.talk = mode;
+}
+
+function silenceForTheHold(core: Core): void {
+  cancelTimer(core, HOLD_OVER_SPEECH);
+  if (voicePlaying(core)) silenceTurn(core);
+}
+
+function pressOverTheSpeech(core: Core): void {
+  core.turnHeldWhileListening = true;
+  core.ducked = true;
+  send(core, { kind: 'duck', ducked: true });
+  arm(core, {
+    name: HOLD_OVER_SPEECH,
+    delayMs: TAP_MS,
+    task: () => {
+      silenceForTheHold(core);
+    },
+  });
+  cancelTimer(core, 'transcription');
+  core.phase = 'listening';
+  core.talk = 'hold';
+}
+
+function beginHold(core: Core): void {
+  const speechGoesOn = core.turn !== null && !core.turn.caption.cut && voicePlaying(core);
+  if (speechGoesOn) pressOverTheSpeech(core);
+  else beginListening(core, 'hold');
 }
 
 function endListening(core: Core): void {
@@ -1456,8 +1484,11 @@ interface TalkStep {
 }
 
 function hangUp(core: Core, sleep: { tone: boolean }): void {
-  if (!turnRunning(core)) interruptTurn(core);
-  leaveConversation(core);
+  core.talk = 'none';
+  cancelTimer(core, 'listen');
+  cancelTimer(core, 'transcription');
+  if (core.phase === 'listening') leaveListening(core);
+  else if (core.phase === 'waiting') core.phase = 'idle';
   fallAsleep(core, { ...sleep, keepCapturedSpeech: true });
 }
 
@@ -1475,6 +1506,10 @@ function toggleCall(core: Core): void {
 function holdBecameATap(core: Core): void {
   core.talk = 'none';
   cancelTimer(core, 'listen');
+  if (core.timers.has(HOLD_OVER_SPEECH)) {
+    cancelTimer(core, HOLD_OVER_SPEECH);
+    unduck(core);
+  }
   leaveListening(core);
   toggleCall(core);
 }
@@ -1485,7 +1520,7 @@ function talkFrom(core: Core, action: TalkAction): TalkStep {
   const now = core.options.clock.now().getTime();
   if (action === 'press') {
     send(core, { kind: 'ask_microphone' });
-    beginListening(core, 'hold');
+    beginHold(core);
     core.pressedAt = now;
     cancelTimer(core, 'listen');
     return { outcome: 'accepted', capture: { kind: 'talk', action } };
@@ -1499,6 +1534,7 @@ function talkFrom(core: Core, action: TalkAction): TalkStep {
     holdBecameATap(core);
     return { outcome: 'accepted', capture: { kind: 'cancel_hold' } };
   }
+  if (core.timers.has(HOLD_OVER_SPEECH)) silenceForTheHold(core);
   endListening(core);
   return { outcome: 'accepted', capture: { kind: 'talk', action } };
 }
