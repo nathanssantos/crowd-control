@@ -56,7 +56,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assistantHomeOf } from '../assistant-home.ts';
 import type { ProjectConversationChoice } from './project-conversation-choice.ts';
 import { conversationsOf } from './conversations.ts';
-import { createScriptedProjectConversations } from './scripted-project-conversations.ts';
+import {
+  createScriptedProjectConversations,
+  type ScriptedProjectConversations,
+} from './scripted-project-conversations.ts';
 import type { PendingRequestPort } from './pending-request-port.ts';
 import {
   createScriptedVoiceCatalog,
@@ -729,7 +732,10 @@ function simulatedHandOver(
 
 function simulateWith(
   parts: HostParts,
-  scriptedVoice: ScriptedVoice,
+  {
+    scriptedVoice,
+    scriptedProjects,
+  }: { scriptedVoice: ScriptedVoice; scriptedProjects: ScriptedProjectConversations | null },
 ): (body: SimulateBody) => SimulatedAnswer {
   return (body) => {
     if (isVoiceSimulation(body)) return scriptedVoice.simulate(body);
@@ -755,6 +761,8 @@ function simulateWith(
       case 'audio_devices':
         recordAudioDevices(parts.options.manager, body.audioDevices);
         return { heard: true };
+      case 'conversation_mode':
+        return { heard: scriptedProjects?.modeSeen(body.permissionMode) ?? false };
     }
   };
 }
@@ -1043,6 +1051,11 @@ function personaMethods(parts: HostParts) {
 export function createAssistantHost(options: AssistantHostOptions): AssistantHost {
   const parts = createHostParts(options);
   const { state, faces, settings } = parts;
+  const scriptedProjects = parts.scripted
+    ? createScriptedProjectConversations((conversation) => {
+        conversationFace(faces, conversation).setProjectConversation(conversation);
+      })
+    : null;
   return {
     mode: options.mode,
     snapshot: () => {
@@ -1059,7 +1072,10 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
     ...voiceMethods(parts),
     showWindow: (visible, shown = {}) => showWindowOf(parts, { visible, shown }),
     home: parts.home,
-    simulate: parts.voice === null ? null : simulateWith(parts, parts.voice),
+    simulate:
+      parts.voice === null
+        ? null
+        : simulateWith(parts, { scriptedVoice: parts.voice, scriptedProjects }),
     scriptedService: parts.scriptedService,
     windowFolder: () => state.windowFolders[0] ?? null,
     windowAssistant: (folders) => windowAssistantOf(parts, folders),
@@ -1067,11 +1083,7 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       placeWindowFaceOf(parts, folder);
     },
     assistants: parts.listAssistants,
-    scriptedProjects: parts.scripted
-      ? createScriptedProjectConversations((conversation) => {
-          conversationFace(faces, conversation).setProjectConversation(conversation);
-        })
-      : null,
+    scriptedProjects,
     conversations: () =>
       conversationsOf(options.store.readStream(ASSISTANT_STREAM, 0), conversationFolder(parts)),
     chooseConversation: (sessionId) => chooseConversationOf(parts, sessionId),
