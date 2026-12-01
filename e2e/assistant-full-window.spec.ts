@@ -235,27 +235,53 @@ test('the status row sits in the centred column of the controls, above the face'
   expect(row.header.bottom).toBeLessThanOrEqual(row.face.top);
 });
 
-test('a waiting item and the volume panel come below the toolbar and the face does not move', async ({
+async function scrollOf(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const scroller = document.querySelector('[data-window-drag]');
+    if (!scroller) throw new Error('no window');
+    return scroller.scrollHeight - scroller.clientHeight;
+  });
+}
+
+async function bottomOfVolumePanel(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const button = document.querySelector('button[aria-label="Volume e voz"]');
+    const panel = document.getElementById(button?.getAttribute('aria-controls') ?? '');
+    if (!panel) throw new Error('volume panel closed');
+    return panel.getBoundingClientRect().bottom;
+  });
+}
+
+test('a waiting item and the volume panel shrink the face just enough to show without scrolling, and the face grows back when they go away', async ({
   page,
 }) => {
-  await openTheWindow(page, MAXIMIZED);
-  const before = await resized(page, MAXIMIZED);
+  const canvas = await openTheWindow(page, MAXIMIZED);
+  const full = await resized(page, MAXIMIZED);
+  const fullLine = await lineLightAcross(page, canvas);
   await proposeAWaitingItem(page);
   const waiting = page.getByRole('region', { name: 'Esperando a sua autorização' });
   await expect(waiting).toBeVisible();
   await page.locator('main').hover();
-  await page.getByRole('button', { name: 'Volume e voz' }).click();
-  await expect(page.getByRole('button', { name: 'Volume e voz' })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
-  const after = await placedOf(page);
-  expect(after.face).toEqual(before.face);
-  expect(after.controls).toEqual(before.controls);
-  const waitingTop = (await waiting.boundingBox())?.y ?? 0;
-  expect(waitingTop).toBeGreaterThanOrEqual(after.controls.bottom);
+  const volume = page.getByRole('button', { name: 'Volume e voz' });
+  await volume.click();
+  await expect(volume).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(() => scrollOf(page)).toBeLessThanOrEqual(0);
+  const shrunk = await placedOf(page);
+  expect(shrunk.face.height).toBeLessThan(full.face.height);
+  expect(shrunk.face.height).toBeGreaterThanOrEqual(SMALLEST_FACE_PX);
+  expect(shrunk.face.width).toBe(full.face.width);
+  expectCenteredWithTheOpenButtonInTheCorner(shrunk);
+  const waitingBottom = await waiting.evaluate((region) => region.getBoundingClientRect().bottom);
+  expect(waitingBottom).toBeLessThanOrEqual(MAXIMIZED.height);
+  expect(await bottomOfVolumePanel(page)).toBeLessThanOrEqual(MAXIMIZED.height);
+  const growth = smallerSideOf(shrunk.face) / smallerSideOf(full.face);
+  const lineGrowth = (await lineLightAcross(page, canvas)) / fullLine;
+  expect(Math.abs(lineGrowth / growth - 1)).toBeLessThanOrEqual(LINE_SHARE_TOLERANCE);
   await page.screenshot({ path: join(SHOTS, 'full-window-waiting-1280x800.png') });
   await answerEveryWaitingItem(page);
+  await volume.click();
+  await expect(volume).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(async () => (await placedOf(page)).face.height).toBe(full.face.height);
 });
 
 test('the line grows with the smaller side of the face, from the line of the side panel', async ({
