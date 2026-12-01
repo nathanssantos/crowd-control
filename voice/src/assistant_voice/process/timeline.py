@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 
 ECHO_TAIL_SECONDS = 0.3
-KEPT_HISTORY_SECONDS = 120.0
+KEPT_HISTORY_SECONDS = 60.0 * 5  # 5 min
 
 
 @dataclass

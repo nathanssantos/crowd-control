@@ -14,6 +14,7 @@ from assistant_voice.faint_speech import screen_faint
 from assistant_voice.lone_phrase import may_be_a_lone_phrase
 from assistant_voice.phantom_phrases import screen_phantom
 from assistant_voice.phrases import WakeMatch
+from assistant_voice.process.kept_audio import KEPT_AUDIO_SECONDS, KeptAudio
 from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.process.timeline import PlaybackTimeline
 from assistant_voice.request_text import request_from
@@ -33,7 +34,6 @@ from assistant_voice.vad import (
     has_enough_voice,
 )
 
-KEPT_AUDIO_SECONDS = 120
 KEPT_VAD_FRAMES = KEPT_AUDIO_SECONDS * SPEECH_SAMPLE_RATE // VAD_FRAME_SAMPLES
 WAKE_SOURCE = "wake"
 FOLLOW_UP_SOURCE = "followUp"
@@ -155,8 +155,7 @@ class VoiceEngine:
         self.wake_listening = False
         self._awaiting_request_until = 0.0
         self._push_to_talk: _PushToTalk | None = None
-        self._audio = np.zeros(0, dtype=np.int16)
-        self._audio_first_sample = 0
+        self._audio = KeptAudio()
         self._received_samples = 0
         self._last_arrival = clock()
         self._pending = np.zeros(0, dtype=np.int16)
@@ -228,17 +227,8 @@ class VoiceEngine:
     def sample_time(self, sample: int) -> float:
         return self._last_arrival - (self._received_samples - sample) / SPEECH_SAMPLE_RATE
 
-    def _keep(self, samples: np.ndarray) -> None:
-        self._audio = np.concatenate([self._audio, samples])
-        excess = len(self._audio) - KEPT_AUDIO_SECONDS * SPEECH_SAMPLE_RATE
-        if excess > 0:
-            self._audio = self._audio[excess:]
-            self._audio_first_sample += excess
-
     def _slice(self, start: int, end: int) -> Pcm:
-        first = max(0, start - self._audio_first_sample)
-        last = max(first, end - self._audio_first_sample)
-        return Pcm(self._audio[first:last].copy(), SPEECH_SAMPLE_RATE)
+        return self._audio.between(start, end)
 
     def _evidence_between(self, start: int, end: int) -> SpeechEvidence:
         return evidence_between(
@@ -247,7 +237,7 @@ class VoiceEngine:
 
     def on_audio(self, samples: np.ndarray, arrival: float) -> None:
         with self._lock:
-            self._keep(samples)
+            self._audio.keep(samples)
             self._received_samples += len(samples)
             self._last_arrival = arrival
             self._pending = np.concatenate([self._pending, samples])

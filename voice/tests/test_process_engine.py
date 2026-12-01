@@ -402,6 +402,16 @@ def test_closing_a_hold_mid_speech_still_sends_everything_since_the_press():
     assert rig.large.seconds == [pytest.approx(2.0, abs=0.05)]
 
 
+def test_a_hold_longer_than_two_minutes_is_transcribed_from_its_press():
+    rig = Rig(large=["Abre o painel e revisa a fila inteira."])
+    rig.engine.open_push_to_talk(PushToTalkRequest("long-hold", ()))
+    rig.feed(150.0, silence_seconds=1.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    assert rig.data("utterance")["text"] == "Abre o painel e revisa a fila inteira."
+    assert rig.large.seconds == [pytest.approx(151.0, abs=0.05)]
+
+
 def test_a_hold_with_almost_no_voice_is_dropped_before_the_whisper():
     rig = Rig()
     rig.engine.open_push_to_talk(PushToTalkRequest("hold-n", ()))
