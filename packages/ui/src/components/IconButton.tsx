@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import {
-  CONTROL_SQUARES,
-  type ControlSize,
+  ICON_BUTTON_SQUARES,
+  type IconButtonSize,
   TOUCH_SQUARES,
   type TouchGrowth,
 } from '../controlSize.ts';
@@ -12,7 +12,7 @@ import { useTouchGrowth } from '../touchScope.ts';
 import { Tooltip } from './Tooltip.tsx';
 
 export type IconButtonVariant = 'ghost' | 'outline';
-export type IconButtonSize = ControlSize;
+export type { IconButtonSize };
 
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
   ghost:
@@ -50,7 +50,7 @@ export function IconButton({
         'transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60',
         FOCUS_RING,
         VARIANT_CLASSES[variant],
-        CONTROL_SQUARES[size],
+        ICON_BUTTON_SQUARES[size],
         TOUCH_SQUARES[useTouchGrowth(touch)],
         className,
       )}

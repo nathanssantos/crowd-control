@@ -15,7 +15,7 @@ export {
   type DialogSize,
 } from './components/Dialog.tsx';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState.tsx';
-export { IconButton, type IconButtonProps } from './components/IconButton.tsx';
+export { IconButton, type IconButtonProps, type IconButtonSize } from './components/IconButton.tsx';
 export {
   Menu,
   MenuItem,
