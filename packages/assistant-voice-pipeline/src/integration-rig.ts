@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  type AssistantRuntime,
   type Brain,
   createAssistantRuntime,
   type RuntimeClock,
@@ -324,6 +325,7 @@ export interface RuntimeOnRig {
 }
 
 export interface RuntimeWatch {
+  runtime: AssistantRuntime;
   conversationClosed: (timeoutMs: number) => Promise<true>;
 }
 
@@ -333,7 +335,7 @@ export function startRuntimeOn({
   conversationIdleSeconds,
 }: RuntimeOnRig): RuntimeWatch {
   let conversation: AssistantStatus['conversation'] = 'asleep';
-  createAssistantRuntime({
+  const runtime = createAssistantRuntime({
     voice: rig.running.pipeline,
     brain,
     settings: () => ({
@@ -352,8 +354,10 @@ export function startRuntimeOn({
     onLevels: () => undefined,
     changeSettings: () => undefined,
     onDictation: () => undefined,
-  }).start();
+  });
+  runtime.start();
   return {
+    runtime,
     conversationClosed: (timeoutMs) =>
       waitFor(() => conversation !== 'open', timeoutMs, 'the conversation to close'),
   };
