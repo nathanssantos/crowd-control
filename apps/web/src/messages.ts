@@ -672,7 +672,7 @@ export const messages = {
       on
         ? `Voz ligada, volume em ${String(percent)}%. Clique para desligar.`
         : 'Voz desligada: a resposta vem só em texto. Clique para ligar.',
-    stopHint: 'Calar a voz. O resto vai para a legenda.',
+    stopHint: 'Calar a voz.',
     stopWork: 'Parar',
     stopWorkHint: (name: string) => `Parar: cala a voz e interrompe o que ${name} está fazendo.`,
     modeLabel: (auto: boolean) => (auto ? 'Modo automático' : 'Modo manual'),

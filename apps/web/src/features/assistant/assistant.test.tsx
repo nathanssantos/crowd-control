@@ -1575,9 +1575,7 @@ describe('the native window of the helper', () => {
       const stop = screen.getByRole('button', { name: 'Calar' });
       expect(stop).toBeEnabled();
       stop.focus();
-      expect(await screen.findByRole('tooltip')).toHaveTextContent(
-        'Calar a voz. O resto vai para a legenda.',
-      );
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Calar a voz\.$/);
       await user.click(stop);
       expect(assistantStop).toHaveBeenCalledTimes(1);
     },
