@@ -487,6 +487,146 @@ test('the controls come with the pointer the window relays, leave with it, and s
   await expect.poll(opacity).toBe('1');
 });
 
+async function serviceStatus(page: Page) {
+  const answer = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+    headers: { origin: E2E_ORIGIN },
+  });
+  return ((await answer.json()) as { view: { status: { state: string; conversation: string } } })
+    .view.status;
+}
+
+async function speakAStory(page: Page) {
+  if ((await serviceStatus(page)).conversation !== 'open') {
+    await postToService(page, '/assistant/talk', { action: 'tap' });
+  }
+  await postToService(page, '/assistant/simulate', {
+    kind: 'say',
+    text: 'conta uma história',
+    durationMs: 150,
+  });
+  await expect.poll(async () => (await serviceStatus(page)).state).toBe('speaking');
+}
+
+async function tabTo(page: Page, widget: FrameLocator, label: string) {
+  const tab = test.info().project.name === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const focusedLabel = () =>
+    widget
+      .locator('html')
+      .evaluate((root) => root.ownerDocument.activeElement?.getAttribute('aria-label') ?? null);
+  await expect
+    .poll(
+      async () => {
+        if ((await focusedLabel()) === label) return label;
+        await page.keyboard.press(tab);
+        return focusedLabel();
+      },
+      { intervals: [0], timeout: 5000 },
+    )
+    .toBe(label);
+}
+
+for (const side of [168, 300]) {
+  test(`at ${String(side)} points the circle shows Calar between wake listening and the mode, off at rest, and it silences the voice by click and by keyboard`, async ({
+    page,
+  }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const engine = test.info().project.name;
+    await page.setViewportSize({ width: side, height: side });
+    await postToService(page, '/settings', { assistant: { voiceOn: true, speechVolume: 0.8 } });
+    for (const theme of ['dark', 'light'] as const) {
+      const widget = await openCircle(page, theme, BACKDROPS[theme]);
+      await relayPointer(widget, 'h1');
+      await expect.poll(opacityOf(widget)).toBe('1');
+      await waitUntilAnimationsEnd(widget.locator('html'));
+      const row = widget.locator('[data-controls]');
+      expect(
+        await row
+          .getByRole('button')
+          .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
+      ).toEqual(['Ligação', `Escutar o "Ei ${NAME}"`, 'Calar', 'Modo manual']);
+      const stop = row.getByRole('button', { name: 'Calar' });
+      await expect(stop).toBeDisabled();
+      const geometry = await widget.locator('[data-window-drag]').evaluate((circle) => {
+        const box = (element: Element) => {
+          const rect = element.getBoundingClientRect();
+          return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+        };
+        const heights = Array.from(
+          circle.querySelectorAll('[data-controls] button, [data-controls-top] button'),
+          (button) => button.getBoundingClientRect().height,
+        );
+        const bottomButtons = Array.from(circle.querySelectorAll('[data-controls] button'), box);
+        const top = circle.querySelector('[data-controls-top]');
+        return { heights, bottomButtons, top: top === null ? null : box(top) };
+      });
+      const centre = side / 2;
+      for (const button of geometry.bottomButtons) {
+        for (const [x, y] of [
+          [button.left, button.top],
+          [button.right, button.top],
+          [button.left, button.bottom],
+          [button.right, button.bottom],
+        ] as const) {
+          expect(Math.hypot(x - centre, y - centre)).toBeLessThanOrEqual(centre);
+        }
+      }
+      expect(new Set(geometry.heights).size).toBe(1);
+      if (geometry.top === null) throw new Error('the top row is missing');
+      expect(Math.abs((geometry.top.left + geometry.top.right) / 2 - centre)).toBeLessThanOrEqual(
+        1,
+      );
+      await page.screenshot({
+        path: join(SHOTS, `${engine}-circle-stop-${String(side)}-${theme}-rest.png`),
+      });
+
+      await speakAStory(page);
+      await expect(stop).toBeEnabled();
+      await page.screenshot({
+        path: join(SHOTS, `${engine}-circle-stop-${String(side)}-${theme}-speaking.png`),
+      });
+      await stop.click();
+      await expect(widget.getByRole('status')).toContainText(/Pronto|Em conversa, pode falar/);
+      expect((await serviceStatus(page)).state).not.toBe('speaking');
+      await expect(stop).toBeDisabled();
+
+      await speakAStory(page);
+      await openCircle(page, theme, BACKDROPS[theme]);
+      await tabTo(page, widget, 'Calar');
+      await expect.poll(opacityOf(widget)).toBe('1');
+      const ring = await stop.evaluate((button) => {
+        const style = getComputedStyle(button);
+        const rect = button.getBoundingClientRect();
+        const reach =
+          Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
+        return {
+          style: style.outlineStyle,
+          width: style.outlineWidth,
+          corners: [
+            [rect.left - reach, rect.top - reach],
+            [rect.right + reach, rect.top - reach],
+            [rect.left - reach, rect.bottom + reach],
+            [rect.right + reach, rect.bottom + reach],
+          ],
+        };
+      });
+      expect(ring.style).toBe('solid');
+      expect(ring.width).toBe('2px');
+      for (const [x = 0, y = 0] of ring.corners) {
+        expect(Math.hypot(x - centre, y - centre)).toBeLessThanOrEqual(centre);
+      }
+      await waitUntilAnimationsEnd(widget.locator('html'));
+      await page.screenshot({
+        path: join(SHOTS, `${engine}-circle-stop-${String(side)}-${theme}-focus.png`),
+      });
+      await page.keyboard.press('Enter');
+      await expect(widget.getByRole('status')).toContainText(/Pronto|Em conversa, pode falar/);
+      expect((await serviceStatus(page)).state).not.toBe('speaking');
+      await postToService(page, '/assistant/mute', { muted: true });
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+}
+
 test('the mode shows only with the other controls, and the button that comes back shows the mode chosen', async ({
   page,
 }) => {
