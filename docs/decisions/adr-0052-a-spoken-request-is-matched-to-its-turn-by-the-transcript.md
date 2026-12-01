@@ -1,4 +1,4 @@
-# ADR-0051: a spoken request is matched to its turn by the transcript
+# ADR-0052: a spoken request is matched to its turn by the transcript
 
 - **Status:** accepted
 - **Date:** 01/12/2026

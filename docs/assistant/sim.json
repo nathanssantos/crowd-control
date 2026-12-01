@@ -16,7 +16,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 30,
+  "nextId": 31,
   "aliases": {
 
   },
@@ -59,7 +59,7 @@
     },
     "apps/daemon/src/assistant-brain/terminal-prompts.ts": {
       "sha256": "b4190b9ec197b6f6d9108719e6cc1fb4c982485a82cc3ff4c3f4fbf76a219847",
-      "record": "P29.1"
+      "record": "P30.1"
     },
     "packages/assistant-brain/src/spoken-summary.ts": {
       "sha256": "fea91f05e9f90e5fd3ac16191c1b68ed6e673d25de12d5b6d6c2076cde8f6bcf",
@@ -667,11 +667,11 @@
       ]
     },
     {
-      "id": "P28",
+      "id": "P29",
       "rootCause": "Asked why it was silent, a voiced session ran say and saved a speak memory",
       "records": [
         {
-          "id": "P28.1",
+          "id": "P29.1",
           "rationale": "SessionStart context of managed sessions: the assistant speaks; no local speech or memory",
           "predicted": "0 say or speech commands and 0 speak-aloud memories in managed voiced sessions",
           "observed": null,
@@ -684,11 +684,11 @@
       ]
     },
     {
-      "id": "P29",
+      "id": "P30",
       "rootCause": "Owner: talk to the person in the language of the selected voice while voiced",
       "records": [
         {
-          "id": "P29.1",
+          "id": "P30.1",
           "rationale": "Start context names the voice language over other rules; one prompt note on a change",
           "predicted": "English voice: replies to the person in English; PRs, cards and commits keep pt-BR",
           "observed": null,
