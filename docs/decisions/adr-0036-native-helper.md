@@ -372,16 +372,20 @@ The owner asked on 01/12/2026: maximized, in full screen or dragged to any large
 the face, and the face must grow with it. Until then the large window (`widget-full`, from 640 × 480) kept the column of
 the side panel: 768 px wide at most, the face 188 px tall at the top, and the rest of the window empty. Decided:
 
-- **The face spans the window and keeps its shape.** It is 188 px tall (144 px with the status row) up to a 744 px
-  wide face, which is how it looked before. Wider than that, it keeps the proportion of 744 by 188, so it grows with
-  the width. A window too short for that proportion caps the face by its height, leaving 96 px (128 px with the status
-  row) for the controls. The size comes from CSS (`fullWindowFace.ts`): it follows a resize, a maximize and full
-  screen on the same frame, with nothing to measure.
-- **The line grows with the face.** The line, its glow and how far the glow reaches are drawn in a line unit: the
-  device pixel ratio times the face height over 188 px (`lineScaleOf`), never below 1. The canvas keeps the real
-  device resolution, so a large face stays sharp. Every other surface passes no reference and keeps a scale of 1.
-- **The controls do not grow.** The toolbar, the notices, the waiting items and the volume panel keep the width and
-  size of the other windows, centered. The face and the toolbar sit in the middle of the window, as one group.
+- **The face spans the window and grows in height.** It is as wide as the window, less the 12 px padding on each side.
+  Its height is the room the window leaves after the controls, 96 px (128 px with the status row), never below the
+  188 px of the other windows (144 px with the status row) and never past a square. The drawing is sized by the smaller
+  side of the face, so a face taller than wide would only stretch the waves. The size comes from CSS
+  (`fullWindowFace.ts`): it follows a resize, a maximize and full screen on the same frame, with nothing to measure. The
+  threshold of the large window does not change: under 640 × 480 the window is still the compact circle.
+- **The line grows with the drawing.** The line, its glow and how far the glow reaches are drawn in a line unit: the
+  device pixel ratio times the smaller side of the face over 188 px (`lineScaleOf`), never below 1. A face stretched
+  in one direction does not get a thicker line than its drawing. The canvas keeps the real device resolution, so a
+  large face stays sharp. Every other surface passes no reference and keeps a scale of 1.
+- **The controls do not grow.** The toolbar, the status row, the notices, the waiting items and the volume panel keep
+  the 744 px column of the other windows, centered.
+- **Only the face and the toolbar are centered, and the face stays still.** The status row sits above the face. The
+  notices, the waiting items and the panels open below the toolbar, laid over the rest of the window, so they never
+  move the face. When they do not fit under the toolbar, the window scrolls to them.
 - **The open button goes to the top-right corner of the window**, 20 px in, the inset it has in the side panel.
-- The side panel, the tab and the compact circle do not change. Their size also changes when the person resizes VS
-  Code's panel or the circle, and growing there is left for the owner to decide.
+- The side panel, the tab and the compact circle do not change, as decided by the owner.
