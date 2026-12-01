@@ -107,6 +107,12 @@ function renderFace(scene: Scene = {}) {
   };
 }
 
+function resizeTo(width: number, height: number) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+  window.dispatchEvent(new Event('resize'));
+}
+
 const WAKE_LISTENING = `Escutar o "Ei ${NAME}"`;
 const callButton = () => screen.getByRole('button', { name: 'Ligação' });
 
@@ -1523,12 +1529,6 @@ describe('the conversation in Claude Code', () => {
 });
 
 describe('the native window of the helper', () => {
-  function resizeTo(width: number, height: number) {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
-    window.dispatchEvent(new Event('resize'));
-  }
-
   beforeEach(() => {
     window.history.replaceState(null, '', '/assistant?surface=widget');
   });
@@ -1837,12 +1837,6 @@ describe('the face in a VS Code window', () => {
 });
 
 describe('holding the call button to speak one phrase', () => {
-  function resizeTo(width: number, height: number) {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
-    window.dispatchEvent(new Event('resize'));
-  }
-
   afterEach(() => {
     window.history.replaceState(null, '', '/');
     resizeTo(1024, 768);
