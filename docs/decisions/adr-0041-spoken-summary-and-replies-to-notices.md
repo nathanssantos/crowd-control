@@ -14,7 +14,9 @@ because ADR-0039 item 3 sends everything said to the attached conversation.
 
 ## Decision
 
-1. **The final answer of a project conversation is spoken as a summary**, in the voice language, made by a single
+1. **The final answer of a project conversation is spoken as a summary** (since 01/12/2026, only a long answer, one
+   made mostly of code or tables, or one in another language, with a word limit:
+   [ADR-0051](adr-0051-summarize-only-what-the-model-can-shorten.md)), in the voice language, made by a single
    model call outside any conversation (`createModelAnswerSummarizer` in `packages/assistant-brain`, the same one-shot
    path as the judge, the relay check and the project cards). It uses the fastest model alias (`haiku`), no tools, no
    session saved, and the answer goes as data, already masked. It asks for two to four short spoken sentences, with
@@ -34,7 +36,8 @@ because ADR-0039 item 3 sends everything said to the attached conversation.
    - list items lose a trailing semicolon or comma before they are joined, and each ends as a sentence;
    - the question to the owner at the end is always kept.
 3. **A short answer is spoken whole, with no model call:** one stretch of plain text, nothing left out, up to 240
-   characters.
+   characters. Since 01/12/2026, any answer with up to 600 characters of prose after the local cleanup
+   ([ADR-0051](adr-0051-summarize-only-what-the-model-can-shorten.md)).
 4. **Nothing is said about the rest** (changed on 29/11/2026 at the owner's request). The voice ends with the summary
    or the whole-thought cut; the full text stays in the terminal. Until then "O resto está na tela." was said when
    something was left out.
