@@ -547,6 +547,106 @@ describe('the model and effort of an attached conversation', () => {
   });
 });
 
+describe('the permission mode of an attached conversation', () => {
+  const modesRecorded = (events: DomainEvent[]) =>
+    events
+      .filter((event) => event.type === 'assistant.project_conversation_attached')
+      .map((event) => (event.payload as { permissionMode?: string | null }).permissionMode ?? null);
+
+  it('any hook of a running conversation that names its mode shows on it at once, a tool batch and a notice included', async () => {
+    const { projects, events } = bench({ sessions: [session({})] });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-running' }));
+    expect(projects.current('/dev/shop')?.conversation.permissionMode).toBeUndefined();
+    projects.observed({
+      hook_event_name: 'PostToolBatch',
+      session_id: 'session-running',
+      permission_mode: 'auto',
+    });
+    expect(projects.current('/dev/shop')?.conversation.permissionMode).toBe('auto');
+    projects.observed({
+      hook_event_name: 'Notification',
+      session_id: 'session-running',
+      permission_mode: 'default',
+    });
+    projects.observed({
+      hook_event_name: 'Notification',
+      session_id: 'session-running',
+      permission_mode: 'default',
+    });
+    projects.observed({
+      hook_event_name: 'PostToolBatch',
+      session_id: 'session-running',
+      agent_id: 'agent-1',
+      permission_mode: 'plan',
+    });
+    projects.observed({
+      hook_event_name: 'PostToolBatch',
+      session_id: 'someone-else',
+      permission_mode: 'bypassPermissions',
+    });
+    expect(projects.current('/dev/shop')?.conversation.permissionMode).toBe('default');
+    expect(modesRecorded(events)).toEqual([null, 'auto', 'default']);
+  });
+
+  it('a mode switched in its terminal shows from its transcript, with no hook', async () => {
+    const transcripts = mkdtempSync(join(tmpdir(), 'project-transcripts-'));
+    const transcript = join(transcripts, 'session-running.jsonl');
+    const modeLine = (permissionMode: string) =>
+      `${JSON.stringify({ type: 'permission-mode', permissionMode, sessionId: 'session-running' })}\n`;
+    writeFileSync(transcript, modeLine('auto'));
+    const { projects, watchTranscripts } = bench({ sessions: [session({})], transcripts });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-running' }));
+    expect(projects.current('/dev/shop')?.conversation.permissionMode).toBe('auto');
+    appendFileSync(transcript, modeLine('acceptEdits'));
+    watchTranscripts();
+    expect(projects.current('/dev/shop')?.conversation.permissionMode).toBe('acceptEdits');
+  });
+
+  it('a conversation it opens shows the mode its own hooks report', async () => {
+    const { projects } = bench();
+    await projects.attach('/dev/shop', { sessionId: null });
+    projects.hookTarget('token-1')?.modeSeen?.('plan');
+    expect(projects.current('/dev/shop')?.conversation.permissionMode).toBe('plan');
+  });
+
+  it('a new conversation starts with no mode, never the one of the conversation it replaces', async () => {
+    const { projects } = bench({
+      sessions: [session({}), session({ id: 'session-other', title: 'Outra' })],
+    });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-running' }));
+    projects.observed({
+      hook_event_name: 'PostToolBatch',
+      session_id: 'session-running',
+      permission_mode: 'auto',
+    });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-other' }));
+    expect(projects.current('/dev/shop')?.conversation.permissionMode).toBeUndefined();
+  });
+});
+
+describe('the title of an attached conversation', () => {
+  it('follows the title its session gets in the terminal, and an untitled sighting keeps the one it has', async () => {
+    const { projects, events } = bench({ sessions: [session({})] });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-running' }));
+    const seen = (title: string | null) => {
+      projects.watch(
+        envelope({ type: 'terminal.session_seen', payload: { session: session({ title }) } }),
+      );
+    };
+    seen('Corrige o frete e o cupom');
+    expect(projects.current('/dev/shop')?.conversation.title).toBe('Corrige o frete e o cupom');
+    expect(events.at(-1)).toMatchObject({
+      type: 'assistant.project_conversation_attached',
+      payload: { title: 'Corrige o frete e o cupom' },
+    });
+    const recorded = events.length;
+    seen(null);
+    seen('Corrige o frete e o cupom');
+    expect(projects.current('/dev/shop')?.conversation.title).toBe('Corrige o frete e o cupom');
+    expect(events).toHaveLength(recorded);
+  });
+});
+
 describe('reopening a conversation here', () => {
   it('is refused while its process is alive in a terminal outside VS Code, and nothing opens', async () => {
     const { projects, purposes, events } = bench({

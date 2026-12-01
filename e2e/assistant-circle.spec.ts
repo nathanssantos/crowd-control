@@ -681,3 +681,47 @@ test('attached to a project conversation, the folder name marks the bottom of th
     await postToService(page, '/assistant/conversation', { sessionId: null });
   }
 });
+
+test("attached to a project conversation, the mode button follows that conversation's Claude Code mode as it changes, and detached it shows the assistant's own again", async ({
+  page,
+}) => {
+  const readOnly = 'O modo muda no próprio Claude Code, com shift+tab.';
+  await postToService(page, '/assistant/conversation', {
+    project: { sessionId: 'scripted-vscode' },
+  });
+  try {
+    const widget = await openCircle(page, 'dark', BACKDROPS.dark);
+    await relayPointer(widget, 'h1');
+    await expect.poll(opacityOf(widget)).toBe('1');
+    const controls = widget.locator('[data-controls]');
+    await expect(
+      controls.getByRole('button', { name: `Modo do Claude Code: automático. ${readOnly}` }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await relayPointer(widget, '[data-controls] button[aria-label^="Modo do Claude Code"] svg');
+    await expect(widget.getByRole('tooltip')).toContainText(
+      'Claude Code no modo automático: faz, e só para no que é arriscado.',
+    );
+    await postToService(page, '/assistant/simulate', {
+      kind: 'conversation_mode',
+      permissionMode: 'plan',
+    });
+    const plan = controls.getByRole('button', { name: `Modo do Claude Code: plano. ${readOnly}` });
+    await expect(plan).toHaveAttribute('aria-pressed', 'false');
+    await expect(plan).toHaveAttribute('aria-disabled', 'true');
+    await relayPointer(widget, 'h1');
+    await relayPointer(widget, '[data-controls] button[aria-label^="Modo do Claude Code"] svg');
+    await expect(widget.getByRole('tooltip')).toContainText('Claude Code no modo de plano');
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, 'circle-conversation-mode-plan.png') });
+    await plan.click({ force: true });
+    await expect(plan).toBeVisible();
+    await postToService(page, '/assistant/conversation', { sessionId: null });
+    await expect(controls.getByRole('button', { name: 'Modo manual' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await postToService(page, '/assistant/conversation', { sessionId: null });
+  }
+});

@@ -655,6 +655,10 @@ export const simulateBodySchema = z.discriminatedUnion('kind', [
       .max(PHRASE_LENGTH * 4),
   }),
   z.object({ kind: z.literal('command'), command: assistantCommandSchema }),
+  z.object({
+    kind: z.literal('conversation_mode'),
+    permissionMode: z.string().trim().min(1).max(PHRASE_LENGTH),
+  }),
 ]);
 export type SimulateBody = z.infer<typeof simulateBodySchema>;
 

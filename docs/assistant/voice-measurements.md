@@ -142,6 +142,37 @@ The helper plays 16 kHz PCM. Kokoro generates at 24 kHz. Resampling to 16 kHz:
 - the helper already plays at 48 kHz internally. Accepting 24 kHz on `playback.sock` would keep that band at no cost.
   The suggestion: the helper accepts the speech's rate (16 or 24 kHz). Until then, 16 kHz works.
 
+### A question sounds like a statement (2026-12-01)
+
+**The question mark reaches Kokoro, and the Portuguese voices do not use it.** Nothing on the way drops it: the brain's
+sentence cutter, the spoken answer, `split_sentences` and `speakable_segments` keep it with its sentence, and the
+phonemizer (misaki over espeak, `preserve_punctuation=True`) passes it through as Kokoro's `?` token (id 6).
+`Posso rodar agora?` becomes `pˌɔsʊ xodˈaɾ ˌaɡˈɔɾæ?`, and the statement differs only in the last token. The test
+`test_a_question_reaches_the_engine_ending_in_its_question_mark` locks it, including an English term at the end.
+
+**Measurement** (`python -m assistant_voice.measurement.bench_question_tone`, about 40 s): six sentences, each said
+ending in `?` and in `.`, rendered to file, pitch tracked with YIN. "Final" is the pitch of the last 100 ms against
+the 150 to 350 ms before; "peak" is the highest pitch of the last 400 ms against the sentence's median. Both in
+semitones. A Brazilian yes/no question rises on the last stressed syllable; a statement falls there. The median, over
+the six sentences, of the question minus the statement:
+
+| Voice | Final | Peak |
+|---|---|---|
+| Kokoro `pm_alex` | +0.12 st | −0.07 st |
+| Kokoro `pm_santa` | +0.39 st | +1.01 st |
+| Kokoro `pf_dora` | +0.49 st | −0.07 st |
+| macOS Luciana | +8.71 st | +5.71 st |
+| macOS Eddy | +4.91 st | +2.89 st |
+| macOS Flo | +1.59 st | +3.87 st |
+
+- With Kokoro, the pitch of the last 200 ms of `?` and `.` matches point by point (e.g. `pm_alex`, "Quer que eu
+  continue", every 25 ms: 145 138 113 110 104 98 93 91 Hz against 145 137 113 110 105 98 94 91 Hz). The tool catches
+  the rise where it exists: Luciana's question ends higher than her statement on all six sentences.
+- Kokoro-82M offers no prosody control (see "English voices" below: speed and voice blending only), so there is no
+  setting to turn on. The intonation symbols in its vocabulary (`↗`, `↘`) are Mandarin tone marks from misaki, not a
+  question cue. A pitch bend on the rendered audio would be a hack, and it was not made.
+- An informal check of the British voices with English questions showed the same: no consistent rise.
+
 ## The wake word
 
 The flow in section 4.1, without the trained model. A 589 s (9.8 min) file joins 185 utterances with pauses of 0.6 to

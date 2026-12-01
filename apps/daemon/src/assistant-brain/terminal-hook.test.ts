@@ -345,3 +345,39 @@ describe('the hooks of a project conversation the service opened', () => {
     expect(ended.count).toBe(1);
   });
 });
+
+describe('the permission mode a project conversation hook reports', () => {
+  it('every hook that names the mode passes it on, a tool batch and a permission request included; a subagent hook does not', async () => {
+    const server = Fastify();
+    const modes: string[] = [];
+    registerProjectConversationHook(server, {
+      holdsSecret: (candidate) => candidate === SECRET,
+      targetOf: () => ({
+        brain: { prompted: () => Promise.resolve(null), stopped: () => undefined },
+        ended: () => undefined,
+        modeSeen: (permissionMode) => modes.push(permissionMode),
+      }),
+    });
+    const hook = (body: object) =>
+      server.inject({
+        method: 'POST',
+        url: `${PROJECT_CONVERSATION_HOOK_PATH}/token-1`,
+        headers: { authorization: `${TOKEN_SCHEME} ${SECRET}` },
+        payload: body,
+      });
+    await hook({ hook_event_name: 'PostToolBatch', session_id: 's', permission_mode: 'plan' });
+    await hook({
+      hook_event_name: 'PermissionRequest',
+      session_id: 's',
+      permission_mode: 'default',
+    });
+    await hook({ hook_event_name: 'PostToolBatch', session_id: 's' });
+    await hook({
+      hook_event_name: 'PostToolBatch',
+      session_id: 's',
+      agent_id: 'agent-1',
+      permission_mode: 'bypassPermissions',
+    });
+    expect(modes).toEqual(['plan', 'default']);
+  });
+});

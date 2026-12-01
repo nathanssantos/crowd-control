@@ -8,6 +8,8 @@ import {
   assistantBar,
   assistantNameOf,
   assistantStatusOf,
+  autonomyToggleOf,
+  CONVERSATION_MODE_CHANGES_IN_CLAUDE_CODE,
   faceButtonAction,
   modeNotice,
   restoredPersonaNotice,
@@ -237,19 +239,17 @@ function faceWindowCommands(options: FaceOptions): vscode.Disposable[] {
   ];
 }
 
-function nextAutonomy(workspace: WorkspaceState | null): 'auto' | 'manual' {
-  return workspace !== null && effectiveAssistantSettings(workspace).autonomy === 'auto'
-    ? 'manual'
-    : 'auto';
-}
-
 function faceSettingCommands(options: AssistantFaceOptions): vscode.Disposable[] {
   return [
     vscode.commands.registerCommand('crowdControl.assistant.toggleAutonomy', async () => {
-      const next = nextAutonomy(options.workspace());
+      const toggle = autonomyToggleOf(options.workspace());
+      if (toggle.kind === 'changes_in_claude_code') {
+        void vscode.window.showInformationMessage(CONVERSATION_MODE_CHANGES_IN_CLAUDE_CODE);
+        return;
+      }
       await options.withService(async (actions) => {
-        await actions.setAssistant({ autonomy: next });
-        void vscode.window.showInformationMessage(modeNotice(nameOf(options), next));
+        await actions.setAssistant({ autonomy: toggle.next });
+        void vscode.window.showInformationMessage(modeNotice(nameOf(options), toggle.next));
       });
     }),
     vscode.commands.registerCommand('crowdControl.assistant.toggleWakeByVoice', async () => {

@@ -62,3 +62,36 @@ was missing is the same for a conversation that is not the assistant's.
   attached.
 - Not built: showing a spoken request on the face for a few seconds before it is typed into a project conversation
   (section 15.1 marks it as decided). It needs a face control and a runtime delay.
+
+## The face's controls follow the attached conversation (01/12/2026)
+
+**Context.** The face showed "Manual" while the attached Claude Code conversation ran in auto mode. The mode button
+read the assistant's own `autonomy` setting, which governs the assistant's own tools. With a project conversation
+attached, the assistant's tools are not used: Claude Code's own permission mode governs. The service already heard
+that mode, but only as a single `terminalPermissionMode`, and only from the prompt and stop hooks.
+
+**Decision.**
+
+1. **The attached conversation carries its own permission mode** (`permissionMode` on the project conversation, next
+   to `model` and `effort`). It starts empty for every new attachment, so a mode never leaks from the conversation it
+   replaces.
+2. **Claude Code → face, three sources, the newest wins:**
+   - every hook of the conversation that names `permission_mode`, not only the prompt and the stop: a tool batch, a
+     permission request and a notice also update it, so a switch shows during a working turn;
+   - the transcript, read every second: Claude Code writes a `permission-mode` entry, and each typed prompt carries
+     `permissionMode`;
+   - the observed session also renames the attached conversation when its title changes.
+3. **The mode button shows the attached conversation's mode, in Claude Code's words** (padrão, aceitar edições,
+   plano, automático, sem permissões), with the hand for the first three and the double arrow for automático and sem
+   permissões. A mode the screen does not know shows by its raw name; a mode not seen yet says "ainda não lido". The
+   status bar of VS Code says the same.
+4. **The button is read-only while a conversation is attached** (`aria-disabled`, so its tooltip still shows). Claude
+   Code offers no command to set the mode of an open session: only its own key (shift+tab) cycles it, the cycle
+   depends on the account's settings, and the transcript does not reliably confirm a switch while the session is idle.
+   Typing the key from outside could pass through "sem permissões". The tooltip says where the mode changes. The VS Code command
+   that toggles the mode says the same and changes nothing.
+5. **Detached, the button is the assistant's own `autonomy` again**, as before.
+
+**Limits.** A switch made while the session is idle reaches the face at the next transcript write or hook: Claude
+Code reports no switch at the moment of the key. Model and effort keep their two-way sync (`/model`, `/effort`, or a
+restart with flags).

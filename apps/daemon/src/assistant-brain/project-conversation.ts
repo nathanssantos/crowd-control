@@ -330,8 +330,13 @@ function hold(core: Conversations, holding: Holding): Held {
     options.seen?.(current.folder, seen);
     const model = seen.model === undefined ? (current.model ?? null) : modelAlias(seen.model);
     const effort = seen.effort ?? current.effort ?? null;
-    if (model === (current.model ?? null) && effort === (current.effort ?? null)) return;
-    current = { ...current, model, effort };
+    const permissionMode = seen.permissionMode ?? current.permissionMode ?? null;
+    const unchanged =
+      model === (current.model ?? null) &&
+      effort === (current.effort ?? null) &&
+      permissionMode === (current.permissionMode ?? null);
+    if (unchanged) return;
+    current = { ...current, model, effort, permissionMode };
     core.record(current);
   };
   core.brainsMade += 1;
@@ -626,6 +631,9 @@ function hookTargetFor(core: Conversations, token: string): HookTarget | null {
     waiting: (waits) => {
       markWaiting(core, { entry, waits });
     },
+    modeSeen: (permissionMode) => {
+      entry.optionsSeen({ permissionMode });
+    },
     sessionSeen: (sessionId) => {
       if (entry.conversation.sessionId === sessionId) return;
       entry.conversation = {
@@ -675,6 +683,8 @@ function observeHook(core: Conversations, raw: unknown): void {
   const found = runningEntry(core, sessionId);
   if (!found) return;
   const [key, entry] = found;
+  const permissionMode = textOf(hook.permission_mode);
+  if (permissionMode !== null) entry.optionsSeen({ permissionMode });
   switch (hook.hook_event_name) {
     case 'UserPromptSubmit':
       void entry.brain.prompted(observedPrompt(hook));
@@ -690,11 +700,19 @@ function observeHook(core: Conversations, raw: unknown): void {
   }
 }
 
+function retitle(core: Conversations, { entry, title }: { entry: Held; title: string | null }) {
+  if (title === null || entry.conversation.title === title) return;
+  entry.conversation = { ...entry.conversation, title };
+  core.record(entry.conversation);
+}
+
 function watchTerminals(core: Conversations, event: EventEnvelope): void {
   if (event.type === 'terminal.session_seen') {
     const { session } = event.payload;
     for (const [, entry] of core.held) {
-      if (entry.conversation.origin === 'running' && entry.conversation.sessionId === session.id) {
+      if (entry.conversation.sessionId !== session.id) continue;
+      retitle(core, { entry, title: session.title });
+      if (entry.conversation.origin === 'running') {
         markWaiting(core, { entry, waits: session.waiting !== null });
       }
     }
