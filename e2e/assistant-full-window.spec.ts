@@ -11,25 +11,29 @@ const MAXIMIZED = { width: 1280, height: 800 };
 const LARGE_MAXIMIZED = { width: 1920, height: 1080 };
 const LAPTOP_FULL_SCREEN = { width: 1512, height: 982 };
 const SMALL_WINDOW = { width: 700, height: 520 };
+const TALL_NARROW = { width: 720, height: 1200 };
+const NARROWER_THAN_THE_LARGE_WINDOW = { width: 600, height: 1000 };
 const PANEL = { width: 384, height: 600 };
 const RESIZED = [
   MAXIMIZED,
   LARGE_MAXIMIZED,
+  TALL_NARROW,
   { width: 900, height: 700 },
   SMALL_WINDOW,
   LAPTOP_FULL_SCREEN,
   MAXIMIZED,
 ];
 const SMALLEST_FACE_PX = 188;
-const FACE_WIDTH_AT_SMALLEST_PX = 744;
+const CONTROLS_COLUMN_PX = 744;
 const WINDOW_PADDING_PX = 12;
 const ROOM_FOR_THE_REST_PX = 96;
 const CORNER_INSET_PX = 20;
 const SAME_PX = 1;
+const FULL_LIGHT = 255;
+const SAME_LINE_SHARE = 0.05;
 const LINE_SHARE_TOLERANCE = 0.25;
-const ARC_COLUMN_SHARE_OF_HEIGHT = 0.09;
+const ARC_COLUMN_SHARE_OF_SIDE = 0.09;
 
-test.use({ deviceScaleFactor: 2 });
 test.describe.configure({ timeout: 1000 * 90 }); // 90 s
 
 interface Box {
@@ -51,8 +55,12 @@ interface Placed {
 }
 
 function expectedFaceHeight({ width, height }: { width: number; height: number }): number {
-  const byWidth = ((width - WINDOW_PADDING_PX * 2) * SMALLEST_FACE_PX) / FACE_WIDTH_AT_SMALLEST_PX;
-  return Math.max(SMALLEST_FACE_PX, Math.min(byWidth, height - ROOM_FOR_THE_REST_PX));
+  const square = width - WINDOW_PADDING_PX * 2;
+  return Math.max(SMALLEST_FACE_PX, Math.min(square, height - ROOM_FOR_THE_REST_PX));
+}
+
+function smallerSideOf(box: Box): number {
+  return Math.min(box.width, box.height);
 }
 
 async function placedOf(page: Page): Promise<Placed> {
@@ -82,11 +90,13 @@ async function placedOf(page: Page): Promise<Placed> {
   });
 }
 
-async function lineThickness(page: Page, canvas: Locator): Promise<number> {
+async function lineLightAcross(page: Page, canvas: Locator): Promise<number> {
   const box = await canvas.boundingBox();
   if (box === null) throw new Error('no canvas');
   const clip = {
-    x: Math.round(box.x + box.width / 2 + box.height * ARC_COLUMN_SHARE_OF_HEIGHT),
+    x: Math.round(
+      box.x + box.width / 2 + Math.min(box.width, box.height) * ARC_COLUMN_SHARE_OF_SIDE,
+    ),
     y: box.y,
     width: 1,
     height: box.height,
@@ -97,9 +107,8 @@ async function lineThickness(page: Page, canvas: Locator): Promise<number> {
     const at = y * pixels.width * 4;
     column.push(Math.max(pixels.data[at] ?? 0, pixels.data[at + 1] ?? 0, pixels.data[at + 2] ?? 0));
   }
-  const brightest = Math.max(...column);
   const darkest = Math.min(...column);
-  return column.filter((light) => light > darkest + (brightest - darkest) / 2).length;
+  return column.reduce((total, light) => total + light - darkest, 0) / FULL_LIGHT;
 }
 
 async function openTheWindow(page: Page, size: { width: number; height: number }) {
@@ -151,6 +160,15 @@ test.beforeEach(async ({ page }) => {
   await answerEveryWaitingItem(page);
 });
 
+async function proposeAWaitingItem(page: Page): Promise<void> {
+  await postToService(page, '/assistant/simulate', {
+    kind: 'propose',
+    summary: 'Mudar o modelo para o Opus',
+    gateClass: 'authorize',
+    setting: { key: 'model', before: 'sonnet', after: 'opus' },
+  });
+}
+
 test('maximized or in full screen, the face grows with the screen, in the middle with the toolbar, and the open button goes to the top-right corner', async ({
   page,
 }) => {
@@ -160,6 +178,7 @@ test('maximized or in full screen, the face grows with the screen, in the middle
     await openTheWindow(page, size);
     const placed = await resized(page, size);
     expect(placed.face.width).toBeCloseTo(size.width - WINDOW_PADDING_PX * 2, 0);
+    expect(placed.face.height).toBeCloseTo(size.height - ROOM_FOR_THE_REST_PX, 0);
     expectCenteredWithTheOpenButtonInTheCorner(placed);
     faces.push(placed.face.height);
     await page.screenshot({
@@ -171,36 +190,94 @@ test('maximized or in full screen, the face grows with the screen, in the middle
   expect(largeMaximized).toBeGreaterThan(fullScreen ?? Number.POSITIVE_INFINITY);
 });
 
+test('a tall narrow window grows the face in height up to a square, and a window narrower than the large one stays compact', async ({
+  page,
+}) => {
+  await openTheWindow(page, TALL_NARROW);
+  const tall = await resized(page, TALL_NARROW);
+  const side = TALL_NARROW.width - WINDOW_PADDING_PX * 2;
+  expect(tall.face.width).toBeCloseTo(side, 0);
+  expect(tall.face.height).toBeCloseTo(side, 0);
+  expectCenteredWithTheOpenButtonInTheCorner(tall);
+  await page.screenshot({ path: join(SHOTS, 'full-window-720x1200.png') });
+  await page.setViewportSize(NARROWER_THAN_THE_LARGE_WINDOW);
+  await expect(page.locator('html')).toHaveAttribute('data-surface', 'widget-compact');
+});
+
 test('the toolbar keeps the size and text of the other windows, however large the window', async ({
   page,
 }) => {
   await openTheWindow(page, SMALL_WINDOW);
   const small = await resized(page, SMALL_WINDOW);
-  for (const size of [MAXIMIZED, LAPTOP_FULL_SCREEN, LARGE_MAXIMIZED]) {
+  for (const size of [MAXIMIZED, LAPTOP_FULL_SCREEN, LARGE_MAXIMIZED, TALL_NARROW]) {
     const large = await resized(page, size);
     expect(large.buttons).toEqual(small.buttons);
     expect(large.controls.height).toBe(small.controls.height);
   }
 });
 
-test('the line grows with the face, and a small window draws the face and the line of the side panel', async ({
+test('the status row sits in the centred column of the controls, above the face', async ({
+  page,
+}) => {
+  await page.setViewportSize(LAPTOP_FULL_SCREEN);
+  await page.goto(`${WINDOW_PAGE}&statusText=shown`);
+  await expect(page.getByRole('status')).toContainText('Pronto');
+  const row = await page.evaluate(() => {
+    const header = document.querySelector('header');
+    const column = document.querySelector('[data-controls]')?.parentElement;
+    const face = document.querySelector('[data-face]');
+    if (!header || !column || !face) throw new Error('status row not drawn');
+    const box = (element: Element) => element.getBoundingClientRect().toJSON() as Box;
+    return { header: box(header), column: box(column), face: box(face) };
+  });
+  expect(row.header.width).toBeCloseTo(CONTROLS_COLUMN_PX, 0);
+  expect(Math.abs(row.header.left - row.column.left)).toBeLessThanOrEqual(SAME_PX);
+  expect(row.header.bottom).toBeLessThanOrEqual(row.face.top);
+});
+
+test('a waiting item and the volume panel come below the toolbar and the face does not move', async ({
+  page,
+}) => {
+  await openTheWindow(page, MAXIMIZED);
+  const before = await resized(page, MAXIMIZED);
+  await proposeAWaitingItem(page);
+  const waiting = page.getByRole('region', { name: 'Esperando a sua autorização' });
+  await expect(waiting).toBeVisible();
+  await page.locator('main').hover();
+  await page.getByRole('button', { name: 'Volume e voz' }).click();
+  await expect(page.getByRole('button', { name: 'Volume e voz' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  const after = await placedOf(page);
+  expect(after.face).toEqual(before.face);
+  expect(after.controls).toEqual(before.controls);
+  const waitingTop = (await waiting.boundingBox())?.y ?? 0;
+  expect(waitingTop).toBeGreaterThanOrEqual(after.controls.bottom);
+  await page.screenshot({ path: join(SHOTS, 'full-window-waiting-1280x800.png') });
+  await answerEveryWaitingItem(page);
+});
+
+test('the line grows with the smaller side of the face, from the line of the side panel', async ({
   page,
 }) => {
   await page.setViewportSize(PANEL);
   await page.goto(PANEL_PAGE);
   const panelCanvas = page.locator('[data-face] canvas');
   await expect(panelCanvas).toHaveAttribute('data-renderer', 'webgl');
-  const panelLine = await lineThickness(page, panelCanvas);
-  const panelFace = (await placedOf(page)).face.height;
-  const canvas = await openTheWindow(page, SMALL_WINDOW);
-  const small = await resized(page, SMALL_WINDOW);
-  expect(small.face.height).toBe(panelFace);
-  expect(Math.abs((await lineThickness(page, canvas)) - panelLine)).toBeLessThanOrEqual(SAME_PX);
-  const large = await resized(page, LARGE_MAXIMIZED);
-  const growth = large.face.height / small.face.height;
-  const lineGrowth = (await lineThickness(page, canvas)) / panelLine;
-  expect(growth).toBeGreaterThan(2);
-  expect(Math.abs(lineGrowth / growth - 1)).toBeLessThanOrEqual(LINE_SHARE_TOLERANCE);
+  const panelLine = await lineLightAcross(page, panelCanvas);
+  const panelSide = smallerSideOf((await placedOf(page)).face);
+  expect(panelSide).toBe(SMALLEST_FACE_PX);
+  const canvas = await openTheWindow(page, LARGE_MAXIMIZED);
+  for (const size of [LARGE_MAXIMIZED, TALL_NARROW, SMALL_WINDOW]) {
+    const placed = await resized(page, size);
+    const growth = smallerSideOf(placed.face) / panelSide;
+    const lineGrowth = (await lineLightAcross(page, canvas)) / panelLine;
+    expect(growth, JSON.stringify(size)).toBeGreaterThan(2);
+    expect(Math.abs(lineGrowth / growth - 1), JSON.stringify(size)).toBeLessThanOrEqual(
+      LINE_SHARE_TOLERANCE,
+    );
+  }
 });
 
 test('resizing the window by hand, smaller and larger, the face and its line follow at every step', async ({
@@ -208,13 +285,13 @@ test('resizing the window by hand, smaller and larger, the face and its line fol
 }) => {
   const canvas = await openTheWindow(page, SMALL_WINDOW);
   const reference = await resized(page, SMALL_WINDOW);
-  const referenceLine = await lineThickness(page, canvas);
+  const referenceLine = await lineLightAcross(page, canvas);
   const steps: { face: number; line: number }[] = [];
   for (const size of RESIZED) {
     const placed = await resized(page, size);
     expectCenteredWithTheOpenButtonInTheCorner(placed);
-    const line = await lineThickness(page, canvas);
-    const growth = placed.face.height / reference.face.height;
+    const line = await lineLightAcross(page, canvas);
+    const growth = smallerSideOf(placed.face) / smallerSideOf(reference.face);
     expect(Math.abs(line / referenceLine / growth - 1), JSON.stringify(size)).toBeLessThanOrEqual(
       LINE_SHARE_TOLERANCE,
     );
@@ -224,5 +301,5 @@ test('resizing the window by hand, smaller and larger, the face and its line fol
   const [first] = steps;
   const last = steps.at(-1);
   expect(last?.face).toBe(first?.face);
-  expect(Math.abs((last?.line ?? 0) - (first?.line ?? 0))).toBeLessThanOrEqual(SAME_PX);
+  expect(Math.abs((last?.line ?? 0) / (first?.line ?? 1) - 1)).toBeLessThanOrEqual(SAME_LINE_SHARE);
 });
