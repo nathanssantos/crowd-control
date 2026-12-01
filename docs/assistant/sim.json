@@ -674,7 +674,7 @@
           "id": "P28.1",
           "rationale": "Model only past 600 prose chars or code-led; maxWords; refuse summary over 75% of prose",
           "predicted": "events: about half the summaries spoken whole at once; 0 long summaries refused",
-          "observed": null,
+          "observed": "events replay: 30/63 spoken whole, 149 s saved; 0/30 long refused; conversation untested",
           "model": "claude-haiku-5-5",
           "domain": "conversation",
           "files": ["brain:spoken-summary.ts", "daemon:spoken-answer.ts"],
