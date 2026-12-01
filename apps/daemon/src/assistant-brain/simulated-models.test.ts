@@ -42,6 +42,7 @@ describe('the simulated spoken summary', () => {
       models.summarizeAnswer?.({
         answer: 'Coloquei dois agentes:\n\n- um revisa\n- outro testa',
         language: 'pt-BR',
+        maxWords: 75,
       }),
     ).resolves.toEqual({
       spoken: 'Coloquei dois agentes: um revisa. outro testa.',

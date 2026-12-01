@@ -50,6 +50,7 @@ import { WAIT_BEFORE_CALLING_MS } from '../observation/terminal-watch.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import { RESTART_CHECK_MS } from './terminal-settings.ts';
 import { createAssistantBrainServices, pausableChecker } from './services.ts';
+import { summaryWordLimit } from './spoken-answer.ts';
 import type { AssistantDesktop } from './desktop.ts';
 import { createDesktop } from '@crowd-control/assistant-voice-pipeline';
 import type { WakeDiagnosticsControl } from '../assistant/wake-diagnostics.ts';
@@ -722,13 +723,19 @@ describe('the assistant brain, wired in the service', () => {
       '- O desconto agora vale só acima de 200 reais.',
       '- A tabela de São Paulo foi atualizada com os valores de dezembro e os testes cobrem os dois casos.',
       '',
+      'O erro vinha da regra antiga, que aplicava o desconto em qualquer pedido do estado, mesmo abaixo do valor mínimo combinado com a transportadora, e isso fazia o frete sair negativo em alguns carrinhos pequenos.',
+      '',
+      'Rodei os testes do módulo de pedidos e a prova do carrinho no navegador, e os dois passaram, inclusive o caso do carrinho com um item só que antes quebrava e o caso do cupom de frete grátis. A mudança está pronta para revisão desde agora há pouco.',
+      '',
       '```ts\nconst frete = 1;\n```',
       '',
       'Quer que eu abra o PR?',
     ].join('\n');
     brain?.stopped({ transcriptPath: transcript, lastMessage: answer });
     await settle();
-    expect(summariesAsked).toEqual([{ answer, language: 'pt-BR' }]);
+    expect(summariesAsked).toEqual([
+      { answer, language: 'pt-BR', maxWords: summaryWordLimit(answer, 'long') },
+    ]);
     expect(heard).toEqual([SPOKEN_SUMMARY]);
     services.stop();
   });

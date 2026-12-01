@@ -16,7 +16,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 28,
+  "nextId": 29,
   "aliases": {
 
   },
@@ -62,8 +62,8 @@
       "record": "P17.1"
     },
     "packages/assistant-brain/src/spoken-summary.ts": {
-      "sha256": "fea91f05e9f90e5fd3ac16191c1b68ed6e673d25de12d5b6d6c2076cde8f6bcf",
-      "record": "P25.1"
+      "sha256": "7c7e87f23d1b180df2620e8aaeef16bcd3769032bc506b02716377d41e142d6d",
+      "record": "P28.1"
     },
     "voice/src/assistant_voice/phantom_phrases.py": {
       "sha256": "2cbfd8dbf4b568de24acca391956c5f203367ff4f77375e47fe9704abc46d036",
@@ -661,6 +661,23 @@
           "model": "voice-pipeline",
           "domain": "voice",
           "files": ["voice:faint_speech.py", "voice:speech_evidence.py", "voice:process/engine.py"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P28",
+      "rootCause": "Model rewords short answers at their own length (01/12: 566 chars to 476)",
+      "records": [
+        {
+          "id": "P28.1",
+          "rationale": "Model only past 600 prose chars or code-led; maxWords; refuse summary over 75% of prose",
+          "predicted": "events: about half the summaries spoken whole at once; 0 long summaries refused",
+          "observed": null,
+          "model": "claude-haiku-5-5",
+          "domain": "conversation",
+          "files": ["brain:spoken-summary.ts", "daemon:spoken-answer.ts"],
           "commit": null,
           "kept": true
         }
