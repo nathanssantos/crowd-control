@@ -200,6 +200,46 @@ test('holding the call button listens while it is held and speaks one phrase wit
   await expect(talk).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('held, the call button takes the colour of the open call, and released it goes back', async ({
+  page,
+}) => {
+  mkdirSync(SHOTS, { recursive: true });
+  for (const theme of ['dark', 'light'] as const) {
+    await openFace(page, theme);
+    const talk = page.getByRole('button', { name: 'Ligação' });
+    await talk.hover();
+    const settledColor = () =>
+      talk.evaluate((button) =>
+        button.getAnimations().length === 0 ? getComputedStyle(button).color : '',
+      );
+    const colorOf = async () => {
+      await expect.poll(settledColor).not.toBe('');
+      return settledColor();
+    };
+    await expect(talk).toHaveAttribute('aria-pressed', 'false');
+    const resting = await colorOf();
+    await call(page, 'POST', '/assistant/talk', { action: 'tap' });
+    await expect(talk).toHaveAttribute('aria-pressed', 'true');
+    const openCall = await colorOf();
+    await call(page, 'POST', '/assistant/talk', { action: 'tap' });
+    await expect(talk).toHaveAttribute('aria-pressed', 'false');
+    expect(openCall).not.toBe(resting);
+
+    await page.mouse.down();
+    await expect(talk).toHaveAttribute('aria-pressed', 'true');
+    expect((await assistantOf(page)).view.status.talk).toBe('hold');
+    await expect.poll(colorOf).toBe(openCall);
+    await page.screenshot({ path: join(SHOTS, `panel-call-held-${theme}.png`) });
+    // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- holding longer than a tap is the behaviour under test
+    await page.waitForTimeout(HELD_LONGER_THAN_A_TAP_MS);
+    await page.mouse.up();
+    await expect(talk).toHaveAttribute('aria-pressed', 'false');
+    expect((await assistantOf(page)).view.status.conversation).toBe('asleep');
+    await expect.poll(colorOf).toBe(resting);
+    await calm(page);
+  }
+});
+
 test('"para" over the voice of a finished answer stops it, it rests, and the rest of the answer stays written', async ({
   page,
 }) => {

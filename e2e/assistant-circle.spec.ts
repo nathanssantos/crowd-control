@@ -15,6 +15,7 @@ const GLASS_ALPHA = 0.2;
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const FACE_FADE_CLEAR = 0.72;
 const LUMINANCE_WEIGHTS = [0.2126, 0.7152, 0.0722];
+const HELD_LONGER_THAN_A_TAP_MS = 400;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -622,6 +623,53 @@ for (const side of [168, 300]) {
       await expect(widget.getByRole('status')).toContainText(/Pronto|Em conversa, pode falar/);
       expect((await serviceStatus(page)).state).not.toBe('speaking');
       await postToService(page, '/assistant/mute', { muted: true });
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+}
+
+for (const side of [168, 300]) {
+  test(`at ${String(side)} points, the call button takes the colour of the open call while held, and goes back on release`, async ({
+    page,
+  }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const engine = test.info().project.name;
+    await page.setViewportSize({ width: side, height: side });
+    for (const theme of ['dark', 'light'] as const) {
+      const widget = await openCircle(page, theme, BACKDROPS[theme]);
+      await relayPointer(widget, 'h1');
+      await expect.poll(opacityOf(widget)).toBe('1');
+      const call = widget.locator('[data-controls]').getByRole('button', { name: 'Ligação' });
+      const settledColor = () =>
+        call.evaluate((button) =>
+          button.getAnimations().length === 0 ? getComputedStyle(button).color : '',
+        );
+      const colorOf = async () => {
+        await expect.poll(settledColor).not.toBe('');
+        return settledColor();
+      };
+      await expect(call).toHaveAttribute('aria-pressed', 'false');
+      const resting = await colorOf();
+      await postToService(page, '/assistant/talk', { action: 'tap' });
+      await expect(call).toHaveAttribute('aria-pressed', 'true');
+      const openCall = await colorOf();
+      await postToService(page, '/assistant/talk', { action: 'tap' });
+      await expect(call).toHaveAttribute('aria-pressed', 'false');
+      expect(openCall).not.toBe(resting);
+
+      await postToService(page, '/assistant/talk', { action: 'press' });
+      await expect(call).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(colorOf).toBe(openCall);
+      await waitUntilAnimationsEnd(widget.locator('html'));
+      await page.screenshot({
+        path: join(SHOTS, `${engine}-circle-call-held-${String(side)}-${theme}.png`),
+      });
+      // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- holding longer than a tap is the behaviour under test
+      await page.waitForTimeout(HELD_LONGER_THAN_A_TAP_MS);
+      await postToService(page, '/assistant/talk', { action: 'release' });
+      await expect.poll(async () => (await serviceStatus(page)).conversation).toBe('asleep');
+      await expect(call).toHaveAttribute('aria-pressed', 'false');
+      await expect.poll(colorOf).toBe(resting);
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
   });
