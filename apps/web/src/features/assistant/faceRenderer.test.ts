@@ -417,7 +417,7 @@ describe('the weight of the line in a window that grows', () => {
     { height: 120, weightReferenceHeight: 188, scale: 1 },
     { height: 188, weightReferenceHeight: 188, scale: 1 },
     { height: 376, weightReferenceHeight: 188, scale: 2 },
-    { height: 479, weightReferenceHeight: 188, scale: 479 / 188 },
+    { height: 470, weightReferenceHeight: 188, scale: 2.5 },
     { height: 300, weightReferenceHeight: 0, scale: 1 },
   ])(
     'a face $height px tall against $weightReferenceHeight px draws the line $scale times as thick',
