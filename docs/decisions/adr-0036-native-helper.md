@@ -384,8 +384,11 @@ the side panel: 768 px wide at most, the face 188 px tall at the top, and the re
   large face stays sharp. Every other surface passes no reference and keeps a scale of 1.
 - **The controls do not grow.** The toolbar, the status row, the notices, the waiting items and the volume panel keep
   the 744 px column of the other windows, centered.
-- **Only the face and the toolbar are centered, and the face stays still.** The status row sits above the face. The
-  notices, the waiting items and the panels open below the toolbar, laid over the rest of the window, so they never
-  move the face. When they do not fit under the toolbar, the window scrolls to them.
+- **The face makes room for what is shown below the controls.** The status row sits above the face. The notices, the
+  waiting items and the panels open below the toolbar. The page measures their height (`useMeasuredHeight`, settled
+  for 120 ms) and the face gives up that room, so all of it shows without scrolling. When they go away, the face grows
+  back. The change of height takes 200 ms, and none with reduced motion. The face never drops below 188 px (144 px with
+  the status row): past that, the window scrolls. The status row, the face, the toolbar and what is shown below it stay
+  centered as one group.
 - **The open button goes to the top-right corner of the window**, 20 px in, the inset it has in the side panel.
 - The side panel, the tab and the compact circle do not change, as decided by the owner.

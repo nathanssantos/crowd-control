@@ -340,7 +340,7 @@ button, the alerts and the face itself. The manifest only says "Assistente" ("As
   transparent;
 - maximized, in full screen or resized large, it shows the whole face, with the caption, on the theme background. The
   face spans the window and grows with it, its line too, centered with the toolbar. Notices and waiting items open
-  below the toolbar without moving the face ([ADR-0036](decisions/adr-0036-native-helper.md), round 14).
+  below the toolbar, and the face shrinks to make room for them ([ADR-0036](decisions/adr-0036-native-helper.md), round 14).
 
 The face's controls are small icons, with no text and no background, with the tooltip on mouse hover and on keyboard
 focus. The line has the same drawing everywhere. It keeps the same height everywhere except in the large native
