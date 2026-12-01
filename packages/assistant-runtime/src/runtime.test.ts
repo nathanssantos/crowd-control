@@ -3022,6 +3022,15 @@ describe('the voice follows the voice setting, never the call', () => {
     expect(answerOf(rig, first)?.cut).toBe(false);
   });
 
+  it('a closing phrase said while it thinks ends the call, and the answer is still spoken', () => {
+    const { raw, thinker, rig, first } = askedInTheCall();
+    raw.emit(heard('tchau'));
+    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', conversation: 'asleep' });
+    thinker.emit({ kind: 'piece', turnId: first, text: 'Abri o relatório.' });
+    expect(speechOf(rig, 'Abri o relatório.')).toBeDefined();
+    expect(thinker.sent.map((turn) => turn.text)).toEqual(['abre o relatório']);
+  });
+
   it('with the voice off, the answer after a hang-up is only on the screen', () => {
     const { thinker, rig, first } = askedInTheCall({ voiceOn: false });
     hangUpBy['a tap'](rig);
