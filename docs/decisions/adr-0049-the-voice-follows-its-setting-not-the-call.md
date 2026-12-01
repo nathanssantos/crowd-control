@@ -64,5 +64,6 @@ The owner decided:
 - A tap that hangs up while it speaks no longer silences it. To silence, Calar.
 - During the first 350 ms of a held press over the speech, the voice keeps playing, lowered.
 - A press that is a real hold over speech the person was already saying sends that speech as one message and the hold
-  as another: while a turn runs, both wait for it and go together.
+  as another. While a turn runs, both wait for it and go together; with no turn running, the first starts a turn and
+  the second waits for it.
 - The volume panel still has its own "Voz" button beside the slider, the same setting as the speaker.
