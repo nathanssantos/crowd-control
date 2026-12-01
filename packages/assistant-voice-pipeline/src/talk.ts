@@ -124,13 +124,17 @@ export function pauseFollowUpForSpeech(context: PipelineContext): void {
   if (state.pushToTalk === 'tap') endPushToTalk(context, 'ptt.cancel');
 }
 
+function tapEndKeepingSpeech({ state }: PipelineContext): 'ptt.close' | 'ptt.cancel' {
+  return state.pushToTalk === 'tap' && state.speechOpen ? 'ptt.close' : 'ptt.cancel';
+}
+
 function hangUp(context: PipelineContext): void {
   const { state } = context;
   const listening = (state.followUpTap || state.continuationTap) && state.pushToTalk === 'tap';
   state.hungUp = true;
   state.followUpTap = false;
   state.continuationTap = false;
-  if (listening) endPushToTalk(context, state.speechOpen ? 'ptt.close' : 'ptt.cancel');
+  if (listening) endPushToTalk(context, tapEndKeepingSpeech(context));
 }
 
 export function closeFollowUp(
@@ -170,7 +174,7 @@ function holdStarted(context: PipelineContext): void {
   const { state, options } = context;
   if (state.muted) return;
   state.continuationTap = false;
-  if (state.pushToTalk !== 'none') void context.callVoice('ptt.cancel');
+  if (state.pushToTalk !== 'none') void context.callVoice(tapEndKeepingSpeech(context));
   state.pressedAt = options.clock.now().getTime();
   openPushToTalk(context, { mode: 'hold' });
 }

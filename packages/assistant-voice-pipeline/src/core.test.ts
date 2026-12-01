@@ -715,6 +715,35 @@ describe('the talk and volume commands of the port', () => {
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
   });
 
+  it('a tap on the call while the person speaks over the thinking turn closes the listening tap so that speech is transcribed and delivered', async () => {
+    const { voice, helper, pipeline, clock, events } = await started();
+    await listenInTheCall(voice, pipeline, clock);
+    personStartsSpeaking(voice);
+    pipeline.send({ kind: 'talk', action: 'press' });
+    pipeline.send({ kind: 'cancel_hold' });
+    pipeline.send(hangUp);
+    pipeline.send({ kind: 'close_microphone' });
+    await settle();
+    expect(pushToTalkCommands(voice)).toEqual(['ptt.open', 'ptt.close', 'ptt.open', 'ptt.cancel']);
+    expect(pipeline.diagnostics().pushToTalk).toBe('none');
+    const capturesBefore = helper.names().filter((name) => name === 'capture.start').length;
+    voice.emit(utterance('pushToTalk', 'olha a carinha que eu fiz'));
+    clock.advance(LONGEST_TEXT_WAIT_MS);
+    await settle();
+    expect(events.filter((event) => event.kind === 'utterance')).toHaveLength(1);
+    expect(continuations(voice)).toBe(0);
+    expect(helper.names().filter((name) => name === 'capture.start')).toHaveLength(capturesBefore);
+  });
+
+  it('a press while the listening tap hears nobody drops that tap before the hold', async () => {
+    const { voice, pipeline, clock } = await started();
+    await listenInTheCall(voice, pipeline, clock);
+    pipeline.send({ kind: 'talk', action: 'press' });
+    await settle();
+    expect(pushToTalkCommands(voice)).toEqual(['ptt.open', 'ptt.cancel', 'ptt.open']);
+    expect(voice.last('ptt.open')).toMatchObject({ mode: 'hold' });
+  });
+
   it('after a hang-up, a wake phrase with its request in one breath still opens its continuation', async () => {
     const { voice, pipeline, clock } = await started();
     await listenInTheCall(voice, pipeline, clock);
