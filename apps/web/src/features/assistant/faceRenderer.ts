@@ -629,10 +629,10 @@ function watchedColors(canvas: HTMLCanvasElement, lineColor: string) {
   };
 }
 
-function stateAtStart(look: FaceLook): FaceState {
+function stateAtStart(weights: FaceWeights): FaceState {
   return {
     time: 0,
-    weights: weightsFor(look),
+    weights,
     hearing: 0,
     input: 0,
     output: 0,
@@ -684,9 +684,11 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
   const colors = watchedColors(canvas, inputs.lineColor);
   const pathOf = signPaths();
   const restingShapeOf = restingShapes();
-  let state = stateAtStart(inputs.look());
   let timeline = restingTimeline(restingShapeOf(inputs.rest()));
   let last = performance.now();
+  let state = stateAtStart(
+    lookWeightsOf({ look: inputs.look(), rest: inputs.rest(), timeline, nowMs: last }),
+  );
   let frameId = 0;
 
   const render = (now: number) => {

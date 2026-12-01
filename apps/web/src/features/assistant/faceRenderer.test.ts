@@ -366,16 +366,32 @@ describe('the face asleep', () => {
     stopAwake();
   });
 
-  it('the z z sign keeps the look it always had, and the line goes still once it folds back', () => {
+  it('opened asleep, the line is still from the first frame', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     const gl = fakeWebgl();
     const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    const stop = startFace(canvas, { ...ASLEEP_FACE, stillAt: () => null, sign: () => null });
+    vi.advanceTimersByTime(50);
+    expect(lookASet(gl).length).toBeGreaterThan(0);
+    expect(new Set(lookASet(gl).map(([idle]) => idle))).toEqual(new Set([0]));
+    stop();
+    vi.useRealTimers();
+  });
+
+  it('falling asleep, the z z sign keeps the look it always had, and the line goes still once it folds back', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    let asleep = false;
     const stop = startFace(canvas, {
-      ...ASLEEP_FACE,
+      ...STILL_FACE,
       reduced: () => false,
       stillAt: () => null,
-      sign: () => SLEEP,
+      sign: () => (asleep ? SLEEP : null),
+      rest: () => (asleep ? { kind: 'stillLine' as const } : { kind: 'line' as const }),
     });
+    vi.advanceTimersByTime(200);
+    asleep = true;
     vi.advanceTimersByTime(800);
     expect(canvas.dataset.showing).toBe('sleep');
     expect(lookASet(gl).map(([idle]) => idle)).toEqual(lookASet(gl).map(() => 1));
