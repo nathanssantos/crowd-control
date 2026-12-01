@@ -48,6 +48,7 @@ import type { WorkspaceManager } from '../workspace-manager.ts';
 import { registerAssistantBrainRoutes } from './routes.ts';
 import { WAIT_BEFORE_CALLING_MS } from '../observation/terminal-watch.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import { voicedSessionGuidance } from './terminal-prompts.ts';
 import { RESTART_CHECK_MS } from './terminal-settings.ts';
 import { createAssistantBrainServices, pausableChecker } from './services.ts';
 import type { AssistantDesktop } from './desktop.ts';
@@ -527,6 +528,33 @@ describe('the assistant brain, wired in the service', () => {
         'assistant.taken_back',
       ]),
     );
+  });
+
+  it('a session the service hands over learns once, at its start, that the assistant reads its replies aloud, under the assistant name', async () => {
+    const { services, sessions, server, settle, dataDirectory, manager } = setup();
+    manager.updateSettings({ assistant: { name: 'Vega' } });
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    sessions[0]!.options.handlers.onInit({
+      sessionId: 'claude-7',
+      model: 'm',
+      tools: [],
+      mcpServers: [],
+    });
+    await services.handOver.open();
+    const { hook } = terminalHookOf({ server, dataDirectory });
+    const started = await hook({ hook_event_name: 'SessionStart', source: 'startup' });
+    expect(started.json()).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'SessionStart',
+        additionalContext: voicedSessionGuidance('Vega'),
+      },
+    });
+    expect(voicedSessionGuidance('Vega')).toContain('read aloud by Vega');
+    const prompted = await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'e o deploy?' });
+    expect(prompted.body).not.toContain('read aloud');
+    expect(prompted.body).not.toContain('text-to-speech');
   });
 
   it('open in Claude Code, a spoken turn is typed there, and its answer and a typed prompt are spoken here', async () => {

@@ -144,6 +144,7 @@ export function registerAssistantBrainRoutes(
     registerProjectConversationHook(server, {
       holdsSecret: terminalHook.holdsSecret,
       targetOf: (token) => projects.hookTarget(token),
+      ...(terminalHook.sessionGuidance ? { sessionGuidance: terminalHook.sessionGuidance } : {}),
     });
   }
 }

@@ -119,6 +119,7 @@ describe('open in Claude Code', () => {
       typeof terminalHookSettings
     >;
     expect(Object.keys(settings.hooks)).toEqual([
+      'SessionStart',
       'UserPromptSubmit',
       'PermissionRequest',
       'PostToolBatch',
@@ -134,6 +135,11 @@ describe('open in Claude Code', () => {
       },
     ]);
     expect(settings.hooks.Stop?.[0]).toMatchObject({ hooks: [{ async: true }] });
+    expect(settings.hooks.SessionStart?.[0]).toEqual({
+      hooks: [
+        { type: 'command', command: expect.stringContaining('--config') as unknown, timeout: 5 },
+      ],
+    });
     const curlFile =
       /--config '([^']+)'/u.exec(JSON.stringify(settings).replaceAll('\\', ''))?.[1] ?? '';
     expect(readFileSync(curlFile, 'utf8')).toBe(

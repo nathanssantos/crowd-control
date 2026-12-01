@@ -196,6 +196,66 @@ describe('the hooks of the assistant terminal', () => {
   });
 });
 
+describe('the guidance a session the service manages gets at its start', () => {
+  const GUIDANCE = 'Your replies in this session are read aloud by Vega.';
+
+  function managed() {
+    const server = Fastify();
+    registerProjectConversationHook(server, {
+      holdsSecret: (candidate) => candidate === SECRET,
+      targetOf: (token) =>
+        token === 'token-1'
+          ? {
+              brain: {
+                prompted: () => Promise.resolve('Memória: nada.'),
+                stopped: () => undefined,
+              },
+              ended: () => undefined,
+            }
+          : null,
+      sessionGuidance: () => GUIDANCE,
+      contextWaitMs: 50,
+    });
+    return (token: string, body: object) =>
+      server.inject({
+        method: 'POST',
+        url: `${PROJECT_CONVERSATION_HOOK_PATH}/${token}`,
+        headers: { authorization: `${TOKEN_SCHEME} ${SECRET}` },
+        payload: { session_id: 'session-1', ...body },
+      });
+  }
+
+  it('comes back from the start of a managed session, on every start source, as additional context', async () => {
+    const hook = managed();
+    for (const source of ['startup', 'resume', 'compact']) {
+      const reply = await hook('token-1', { hook_event_name: 'SessionStart', source });
+      expect(reply.json()).toEqual({
+        hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: GUIDANCE },
+      });
+    }
+  });
+
+  it('never goes with a prompt, and a session that is not managed or a subagent gets nothing', async () => {
+    const hook = managed();
+    const prompted = await hook('token-1', { hook_event_name: 'UserPromptSubmit', prompt: 'oi' });
+    expect(prompted.json()).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'UserPromptSubmit',
+        additionalContext: 'Memória: nada.',
+      },
+    });
+    const elsewhere = await hook('token-2', { hook_event_name: 'SessionStart', source: 'startup' });
+    expect(elsewhere.statusCode).toBe(204);
+    expect(elsewhere.body).toBe('');
+    const subagent = await hook('token-1', {
+      hook_event_name: 'SessionStart',
+      source: 'startup',
+      agent_id: 'agent-1',
+    });
+    expect(subagent.statusCode).toBe(204);
+  });
+});
+
 describe('the hooks of a project conversation the service opened', () => {
   it('reach the conversation of their token, name its session, and end it; another token reaches nothing', async () => {
     const server = Fastify();

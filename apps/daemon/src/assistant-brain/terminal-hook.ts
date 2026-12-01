@@ -41,12 +41,14 @@ export interface TerminalHookOptions {
   active: () => boolean;
   ended: () => void;
   contextWaitMs?: number;
+  sessionGuidance?: () => string;
 }
 
 export interface ProjectConversationHookOptions {
   holdsSecret: (candidate: string | undefined) => boolean;
   targetOf: (token: string) => HookTarget | null;
   contextWaitMs?: number;
+  sessionGuidance?: () => string;
 }
 
 function secretOf(header: string | string[] | undefined): string | undefined {
@@ -82,6 +84,13 @@ interface HookRoute {
   holdsSecret: (candidate: string | undefined) => boolean;
   targetOf: (token: string) => HookTarget | null;
   contextWaitMs: number;
+  sessionGuidance: (() => string) | null;
+}
+
+interface HookAnswering {
+  target: HookTarget;
+  contextWaitMs: number;
+  sessionGuidance: (() => string) | null;
 }
 
 type ParsedHook = z.infer<typeof hookSchema>;
@@ -96,8 +105,18 @@ function noteHookState(target: HookTarget, hook: ParsedHook): void {
   if (MOVED_ON.has(hook.hook_event_name)) target.waiting?.(false);
 }
 
+function answerSessionStart({ sessionGuidance }: HookAnswering): HookAnswer {
+  if (sessionGuidance === null) return NO_CONTENT;
+  return {
+    status: 200,
+    body: {
+      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: sessionGuidance() },
+    },
+  };
+}
+
 async function answerPrompt(
-  { target, contextWaitMs }: { target: HookTarget; contextWaitMs: number },
+  { target, contextWaitMs }: HookAnswering,
   hook: ParsedHook,
 ): Promise<HookAnswer> {
   const context = await withinTime(
@@ -122,15 +141,15 @@ function reportedSettings(hook: ParsedHook) {
   return { permissionMode: hook.permission_mode ?? null, effort: hook.effort ?? null };
 }
 
-async function answerHook(
-  { target, contextWaitMs }: { target: HookTarget; contextWaitMs: number },
-  hook: ParsedHook,
-): Promise<HookAnswer> {
+async function answerHook(answering: HookAnswering, hook: ParsedHook): Promise<HookAnswer> {
+  const { target } = answering;
   if (hook.agent_id !== undefined) return NO_CONTENT;
   noteHookState(target, hook);
   switch (hook.hook_event_name) {
+    case 'SessionStart':
+      return answerSessionStart(answering);
     case 'UserPromptSubmit':
-      return answerPrompt({ target, contextWaitMs }, hook);
+      return answerPrompt(answering, hook);
     case 'Stop':
     case 'StopFailure':
       target.brain.stopped({
@@ -161,7 +180,10 @@ function registerHookRoute(server: FastifyInstance, route: HookRoute): void {
     if (!parsed.success) return reply.code(400).send({ error: 'not_a_hook' });
     const target = route.targetOf(request.params.token ?? '');
     if (target === null) return reply.code(204).send();
-    const answer = await answerHook({ target, contextWaitMs: route.contextWaitMs }, parsed.data);
+    const answer = await answerHook(
+      { target, contextWaitMs: route.contextWaitMs, sessionGuidance: route.sessionGuidance },
+      parsed.data,
+    );
     if (answer.status === 204) return reply.code(204).send();
     return reply.send(answer.body);
   });
@@ -173,6 +195,7 @@ export function registerTerminalHook(server: FastifyInstance, options: TerminalH
     holdsSecret: options.holdsSecret,
     targetOf: () => (options.active() ? { brain: options.brain, ended: options.ended } : null),
     contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
+    sessionGuidance: options.sessionGuidance ?? null,
   });
 }
 
@@ -185,5 +208,6 @@ export function registerProjectConversationHook(
     holdsSecret: options.holdsSecret,
     targetOf: options.targetOf,
     contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
+    sessionGuidance: options.sessionGuidance ?? null,
   });
 }

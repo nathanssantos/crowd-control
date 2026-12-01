@@ -76,6 +76,7 @@ export function terminalHookSettings(curlFile: string): { hooks: Record<string, 
   });
   return {
     hooks: {
+      SessionStart: [entry(STOP_TIMEOUT_SECONDS, false)],
       UserPromptSubmit: [entry(HOOK_TIMEOUT_SECONDS, false)],
       PermissionRequest: [entry(STOP_TIMEOUT_SECONDS, true)],
       PostToolBatch: [entry(STOP_TIMEOUT_SECONDS, true)],

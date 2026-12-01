@@ -91,7 +91,7 @@ import {
 } from './terminal-brain.ts';
 import { transcriptPathOf, transcriptShowsTurnEnded } from './transcript-tail.ts';
 import { createTypingHold, type TypingHold } from './typing-hold.ts';
-import { TERMINAL_RULES } from './terminal-prompts.ts';
+import { TERMINAL_RULES, voicedSessionGuidance } from './terminal-prompts.ts';
 import { isAlive } from '../observation/machine.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import {
@@ -1383,6 +1383,7 @@ interface RouteParts {
   toolsSecret: string;
   terminalBrain: TerminalBrain;
   projectOptions: (patch: ProjectOptionsBody) => ProjectOptionsOutcome;
+  sessionGuidance: () => string;
 }
 
 function routesOf(parts: RouteParts): AssistantBrainRoutes {
@@ -1412,6 +1413,7 @@ function routesOf(parts: RouteParts): AssistantBrainRoutes {
       ended: () => {
         handOver.takeBack('session_ended');
       },
+      sessionGuidance: parts.sessionGuidance,
     },
   };
 }
@@ -1491,6 +1493,7 @@ function createBrains(wiring: WiringParts, gate: AssistantGate) {
     ...tools,
     serviceBrain,
     terminalBrain,
+    sessionGuidance: () => voicedSessionGuidance(wiring.context.settings().name),
     terminalSettings,
     projects,
     projectSettings,

@@ -16,7 +16,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 28,
+  "nextId": 29,
   "aliases": {
 
   },
@@ -58,8 +58,8 @@
       "record": "P19.1"
     },
     "apps/daemon/src/assistant-brain/terminal-prompts.ts": {
-      "sha256": "59be727dc2888cd582d596daa3d112ea1d3c96070c32522dfe6b61b6fda562b1",
-      "record": "P17.1"
+      "sha256": "80abe03d018152ee8a76b9c02efcba541613e33da8ccd8f5c95ac6c821de147c",
+      "record": "P28.1"
     },
     "packages/assistant-brain/src/spoken-summary.ts": {
       "sha256": "fea91f05e9f90e5fd3ac16191c1b68ed6e673d25de12d5b6d6c2076cde8f6bcf",
@@ -661,6 +661,23 @@
           "model": "voice-pipeline",
           "domain": "voice",
           "files": ["voice:faint_speech.py", "voice:speech_evidence.py", "voice:process/engine.py"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P28",
+      "rootCause": "Asked why it was silent, a voiced session ran say and saved a speak memory",
+      "records": [
+        {
+          "id": "P28.1",
+          "rationale": "SessionStart context of managed sessions: the assistant speaks; no local speech or memory",
+          "predicted": "0 say or speech commands and 0 speak-aloud memories in managed voiced sessions",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "harness",
+          "files": ["daemon:terminal-prompts.ts", "daemon:terminal-hook.ts", "daemon:hand-over.ts"],
           "commit": null,
           "kept": true
         }
