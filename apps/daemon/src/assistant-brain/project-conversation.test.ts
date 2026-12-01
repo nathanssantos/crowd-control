@@ -1376,3 +1376,28 @@ describe('the start guidance of a session the face follows but the service did n
     expect(answer({ ...prompt, session_id: 'session-blog', cwd: '/dev/blog' })).toBeNull();
   });
 });
+
+describe('a conversation the service opened, seen by the observation hooks too', () => {
+  it('gets its start guidance only from its own hooks, never a second time from the observation hooks', async () => {
+    const sessionGuidance: SessionGuidance = {
+      atStart: () => 'Read aloud.',
+      languageOf: () => 'English',
+      languageChanged: (language) => `Now talk in ${language}.`,
+    };
+    const { projects } = bench({ sessionGuidance });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: null }));
+    projects.follow('/dev/shop');
+    const start = {
+      hook_event_name: 'SessionStart',
+      source: 'startup',
+      session_id: 'fake-1',
+      cwd: '/dev/shop',
+    };
+    expect(projects.answerObserved(start, { termProgram: 'vscode' })).toBeNull();
+    projects.hookTarget('token-1')?.sessionSeen?.('fake-1');
+    expect(projects.answerObserved(start, { termProgram: 'vscode' })).toBeNull();
+    expect(
+      projects.answerObserved({ ...start, session_id: 'another' }, { termProgram: 'vscode' }),
+    ).toMatchObject({ hookSpecificOutput: { hookEventName: 'SessionStart' } });
+  });
+});

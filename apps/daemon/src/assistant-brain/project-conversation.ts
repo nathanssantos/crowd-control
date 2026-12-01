@@ -733,7 +733,17 @@ function guidedSessionOf(
   if (attached !== undefined) return { sessionId, folder: attached[1].conversation.folder };
   if (place.termProgram !== VS_CODE) return null;
   const folder = followedFolderOf(core, textOf(hook.cwd));
-  return folder === null ? null : { sessionId, folder };
+  if (folder === null || openedByTheService(core, { folder, sessionId })) return null;
+  return { sessionId, folder };
+}
+
+function openedByTheService(
+  core: Conversations,
+  { folder, sessionId }: { folder: string; sessionId: string },
+): boolean {
+  const here = core.held.get(core.keyOf(folder))?.conversation;
+  if (here?.origin !== 'opened') return false;
+  return here.sessionId === null || here.sessionId === sessionId;
 }
 
 function answerObservedHook(

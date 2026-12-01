@@ -121,7 +121,7 @@ export async function sendStep(
       body: JSON.stringify(payloadOf(step, session)),
     },
   );
-  if (response.status !== 204) {
+  if (!response.ok) {
     throw new Error(`the service refused ${step}: ${String(response.status)}`);
   }
 }
