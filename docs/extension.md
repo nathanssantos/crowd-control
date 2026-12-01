@@ -338,11 +338,13 @@ button, the alerts and the face itself. The manifest only says "Assistente" ("As
 
 - small, it stays compact: a card with the line, the name, the state, the call and wake listening. Outside the card, the window is
   transparent;
-- maximized or full screen, it shows the whole face, with the caption, on the theme background.
+- maximized, in full screen or resized large, it shows the whole face, with the caption, on the theme background. The
+  face spans the window and grows with it, its line too, centered with the toolbar
+  ([ADR-0036](decisions/adr-0036-native-helper.md), round 14).
 
 The face's controls are small icons, with no text and no background, with the tooltip on mouse hover and on keyboard
-focus. The line is the same as in the tab, with the same drawing and the same height everywhere. Only what surrounds it
-changes. The line's color is a single parameter, which today comes from the theme.
+focus. The line has the same drawing everywhere. It keeps the same height everywhere except in the large native
+window, where it grows. Only what surrounds it changes. The line's color is a single parameter, which today comes from the theme.
 
 The VS Code floating window was removed, with the three `workbench.action.*` commands it used.
 

@@ -365,3 +365,23 @@ Decided:
 - **What is said during the turn does not interrupt it.** In TARS's own conversation the service keeps it for the end
   of the turn. In a project conversation it is typed at once into Claude Code's own queue, like typed text, and only an
   open question or permission holds it (`docs/assistant-plan.md`, section 11, with the known cost).
+
+## Round 14: the face fills the large window
+
+The owner asked on 01/12/2026: maximized, in full screen or dragged to any large size, the window must be filled by
+the face, and the face must grow with it. Until then the large window (`widget-full`, from 640 × 480) kept the column of
+the side panel: 768 px wide at most, the face 188 px tall at the top, and the rest of the window empty. Decided:
+
+- **The face spans the window and keeps its shape.** It is 188 px tall (144 px with the status row) up to a 744 px
+  wide face, which is how it looked before. Wider than that, it keeps the proportion of 744 by 188, so it grows with
+  the width. A window too short for that proportion caps the face by its height, leaving 96 px (128 px with the status
+  row) for the controls. The size comes from CSS (`fullWindowFace.ts`): it follows a resize, a maximize and full
+  screen on the same frame, with nothing to measure.
+- **The line grows with the face.** The line, its glow and how far the glow reaches are drawn in a line unit: the
+  device pixel ratio times the face height over 188 px (`lineScaleOf`), never below 1. The canvas keeps the real
+  device resolution, so a large face stays sharp. Every other surface passes no reference and keeps a scale of 1.
+- **The controls do not grow.** The toolbar, the notices, the waiting items and the volume panel keep the width and
+  size of the other windows, centered. The face and the toolbar sit in the middle of the window, as one group.
+- **The open button goes to the top-right corner of the window**, 20 px in, the inset it has in the side panel.
+- The side panel, the tab and the compact circle do not change. Their size also changes when the person resizes VS
+  Code's panel or the circle, and growing there is left for the owner to decide.
