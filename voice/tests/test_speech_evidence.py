@@ -19,7 +19,7 @@ SPEECH_LEVEL = 0.1
 
 
 def frames(*runs: tuple[int, float, float]) -> list[FrameMeasure]:
-    measured = []
+    measured: list[FrameMeasure] = []
     for count, probability, level in runs:
         for _ in range(count):
             measured.append(FrameMeasure(len(measured) * VAD_FRAME_SAMPLES, probability, level))
