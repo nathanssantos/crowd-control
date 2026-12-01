@@ -43,6 +43,14 @@ async function churnTheMicrophone(pipeline: ReturnType<typeof createPipelineCore
   await settle();
 }
 
+const FAINT_EVIDENCE = {
+  voicedFrames: 12,
+  speechProbability: 0.556,
+  levelDb: -42.3,
+  floorDb: -47.5,
+  snrDb: 5.2,
+};
+
 async function started(
   options: { captureConnected?: boolean; hotkey?: boolean; rates?: number[] } = {},
 ) {
@@ -50,6 +58,7 @@ async function started(
   const voice = new FakeVoice();
   const clock = new ManualClock();
   const warnings: string[] = [];
+  const infos: string[] = [];
   if (options.rates !== undefined) helper.playbackSampleRates = options.rates;
   voice.captureConnected = options.captureConnected ?? true;
   let settings = SETTINGS;
@@ -58,7 +67,7 @@ async function started(
     voice,
     clock,
     settings: () => settings,
-    logger: { warn: (message) => warnings.push(message) },
+    logger: { warn: (message) => warnings.push(message), info: (message) => infos.push(message) },
     ...(options.hotkey === false
       ? {}
       : { hotkey: { key: 'F19', modifiers: ['control', 'option'] } }),
@@ -73,6 +82,7 @@ async function started(
     pipeline,
     events,
     warnings,
+    infos,
     changeSettings: (next: Partial<PipelineSettings>) => {
       settings = { ...settings, ...next };
     },
@@ -595,6 +605,51 @@ describe('a capture the voice process drops', () => {
     voice.emit({ name: 'utterance.dropped', at: 1, data: { id: 'u', reason: 'wake_only' } });
     await settle();
     expect(events).toContainEqual({ kind: 'utterance_dropped', reason: 'wake_only' });
+  });
+
+  it('writes its reason, its text and its speech evidence to the service log', async () => {
+    const { voice, infos } = await started();
+    voice.emit({
+      name: 'utterance.dropped',
+      at: 1,
+      data: {
+        id: 'u',
+        reason: 'faintSpeech',
+        source: 'pushToTalk',
+        rawText: 'Obrigado.',
+        evidence: FAINT_EVIDENCE,
+      },
+    });
+    await settle();
+    expect(infos).toContain(
+      'voice dropped (faintSpeech, pushToTalk): "Obrigado.", voiced 12 frames, speech 0.56, ' +
+        'level -42.3 dBFS, floor -47.5 dBFS, snr 5.2 dB',
+    );
+  });
+});
+
+describe('a capture the voice process delivers', () => {
+  it('writes its length and its speech evidence to the service log, never its text', async () => {
+    const { voice, infos } = await started();
+    voice.emit({
+      name: 'utterance',
+      at: 1,
+      data: {
+        id: 'u',
+        text: 'Pode seguir.',
+        source: 'pushToTalk',
+        audioStartAt: 1,
+        audioEndAt: 2,
+        overlappedOwnSpeech: false,
+        evidence: FAINT_EVIDENCE,
+      },
+    });
+    await settle();
+    const heard = infos.filter((line) => line.startsWith('voice heard'));
+    expect(heard).toEqual([
+      'voice heard (pushToTalk): 12 characters, voiced 12 frames, speech 0.56, ' +
+        'level -42.3 dBFS, floor -47.5 dBFS, snr 5.2 dB',
+    ]);
   });
 });
 

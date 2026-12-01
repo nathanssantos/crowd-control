@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "harness": ["packages/assistant-brain/src/prompt.ts", "packages/assistant-runtime/src/default-persona.md", "packages/assistant-brain/src/checker.ts", "packages/assistant-brain/src/judge.ts", "packages/assistant-brain/src/tool-server.ts", "packages/assistant-gate/src/declarations.ts", "voice/src/assistant_voice/vad.py", "voice/src/assistant_voice/transcript_quality.py", "voice/src/assistant_voice/request_text.py", "apps/daemon/src/assistant-brain/terminal-prompts.ts", "packages/assistant-brain/src/spoken-summary.ts", "voice/src/assistant_voice/phantom_phrases.py"],
+  "harness": ["packages/assistant-brain/src/prompt.ts", "packages/assistant-runtime/src/default-persona.md", "packages/assistant-brain/src/checker.ts", "packages/assistant-brain/src/judge.ts", "packages/assistant-brain/src/tool-server.ts", "packages/assistant-gate/src/declarations.ts", "voice/src/assistant_voice/vad.py", "voice/src/assistant_voice/transcript_quality.py", "voice/src/assistant_voice/request_text.py", "apps/daemon/src/assistant-brain/terminal-prompts.ts", "packages/assistant-brain/src/spoken-summary.ts", "voice/src/assistant_voice/phantom_phrases.py", "voice/src/assistant_voice/faint_speech.py"],
   "sessions": {
     "A": "sessao-2026-11-28T22-53-02-001Z",
     "B": "sessao-2026-11-29T00-38-06-877Z",
@@ -16,7 +16,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 27,
+  "nextId": 28,
   "aliases": {
 
   },
@@ -68,6 +68,10 @@
     "voice/src/assistant_voice/phantom_phrases.py": {
       "sha256": "2cbfd8dbf4b568de24acca391956c5f203367ff4f77375e47fe9704abc46d036",
       "record": "P26.1"
+    },
+    "voice/src/assistant_voice/faint_speech.py": {
+      "sha256": "fcb2445083f5b3b61c8d99b382df82561321726b5770ec7dfc1a8934f769c9b9",
+      "record": "P27.1"
     }
   },
   "causes": [
@@ -640,6 +644,23 @@
           "model": "voice-pipeline",
           "domain": "voice",
           "files": ["voice:phantom_phrases.py", "voice:process/engine.py"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P27",
+      "rootCause": "Voice-like room sounds just above the floor become text (fan room, 30/11-01/12)",
+      "records": [
+        {
+          "id": "P27.1",
+          "rationale": "Short transcript needs 7 dB over the 3 s room floor; any transcript 4 dB",
+          "predicted": "harness: 48/125 noise texts dropped; 0 normal-level speech lost on both mics",
+          "observed": "harness: noise texts 125->77; normal speech 0/347 lost (fan 1-3); 64/589 lost near fan",
+          "model": "voice-pipeline",
+          "domain": "voice",
+          "files": ["voice:faint_speech.py", "voice:speech_evidence.py", "voice:process/engine.py"],
           "commit": null,
           "kept": true
         }

@@ -88,6 +88,10 @@ class Rig:
         return next(data for event, data in self.events if event == name)
 
 
+def without_evidence(data: dict[str, object]) -> dict[str, object]:
+    return {key: value for key, value in data.items() if key != "evidence"}
+
+
 def test_phrase_and_request_in_one_breath_give_one_wake_and_one_stripped_utterance():
     rig = Rig(small=["Ei, Vega, abre o lobby da loja."], large=["Ei, Vega, abre o loop da loja."])
     rig.feed(1.0)
@@ -150,7 +154,7 @@ def test_push_to_talk_transcribes_everything_between_open_and_close_with_its_ter
     assert rig.engine.close_push_to_talk() == "ptt-1"
     rig.engine.process_pending()
     assert rig.names() == ["speech.started", "speech.ended", "utterance"]
-    assert rig.data("utterance") | {"audioStartAt": 0, "audioEndAt": 0} == {
+    assert without_evidence(rig.data("utterance")) | {"audioStartAt": 0, "audioEndAt": 0} == {
         "id": "ptt-1",
         "text": "Refatora o useEffect.",
         "rawText": "Refatora o useEffect.",
@@ -313,7 +317,7 @@ def test_the_phrase_alone_in_a_push_to_talk_is_a_wake_and_a_dropped_utterance():
         "utterance.dropped",
     ]
     assert rig.data("wake")["source"] == "pushToTalk"
-    assert rig.data("utterance.dropped") == {
+    assert without_evidence(rig.data("utterance.dropped")) == {
         "id": "ptt-9",
         "source": "pushToTalk",
         "reason": "wakePhraseOnly",
@@ -404,7 +408,7 @@ def test_a_hold_with_almost_no_voice_is_dropped_before_the_whisper():
     rig.feed(0.064, silence_seconds=2.0)
     rig.engine.close_push_to_talk()
     rig.engine.process_pending()
-    assert rig.data("utterance.dropped") == {
+    assert without_evidence(rig.data("utterance.dropped")) == {
         "id": "hold-n",
         "source": "pushToTalk",
         "reason": "littleVoice",
@@ -530,7 +534,7 @@ def test_a_continuation_tap_drops_a_lone_filler_and_a_plain_tap_keeps_it():
     rig.engine.open_push_to_talk(PushToTalkRequest("plain", (), mode="tap"))
     rig.feed(0.5, silence_seconds=0.6)
     rig.engine.process_pending()
-    assert rig.data("utterance.dropped") == {
+    assert without_evidence(rig.data("utterance.dropped")) == {
         "id": "cont",
         "source": "pushToTalk",
         "reason": "fillerOnly",
@@ -660,7 +664,7 @@ def test_a_phantom_thanks_on_the_least_voice_the_detector_lets_through_never_rea
     rig.feed(0.2)
     rig.engine.process_pending()
     assert "utterance" not in rig.names()
-    assert rig.data("utterance.dropped") == {
+    assert without_evidence(rig.data("utterance.dropped")) == {
         "id": "tap-phantom",
         "source": "pushToTalk",
         "reason": "phantomPhrase",
@@ -729,3 +733,73 @@ def test_a_phantom_in_the_window_that_opens_right_after_the_assistant_spoke_is_d
     rig.engine.process_pending()
     assert "utterance" not in rig.names()
     assert rig.data("utterance.dropped")["reason"] == "phantomPhrase"
+
+
+def test_a_delivered_utterance_and_a_dropped_one_carry_the_evidence_of_their_own_audio():
+    rig = Rig(large=["Abre o loop.", "Obrigado."])
+    rig.feed(0.0, silence_seconds=1.0)
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-full", (), mode="tap"))
+    rig.feed(0.5)
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-thin", (), mode="tap"))
+    rig.feed(0.2)
+    rig.engine.process_pending()
+    delivered = rig.data("utterance")["evidence"]
+    dropped = rig.data("utterance.dropped")["evidence"]
+    assert delivered == {
+        "voicedFrames": 16,
+        "speechProbability": 0.9,
+        "levelDb": pytest.approx(-30.3, abs=0.1),
+        "floorDb": -120.0,
+        "snrDb": pytest.approx(89.7, abs=0.1),
+    }
+    assert isinstance(dropped, dict)
+    assert dropped["voicedFrames"] == 6
+
+
+FAN_LEVEL = 600
+FAINT_SPEECH_LEVEL = 1000
+CLEAR_SPEECH_LEVEL = 3000
+
+
+def feed_level(rig: Rig, seconds: float, level: int) -> None:
+    for _ in range(round(seconds * SPEECH_SAMPLE_RATE / VAD_FRAME_SAMPLES)):
+        rig.received += VAD_FRAME_SAMPLES
+        rig.engine.on_audio(
+            np.full(VAD_FRAME_SAMPLES, level, dtype=np.int16),
+            START + rig.received / SPEECH_SAMPLE_RATE,
+        )
+
+
+def speak_over_the_fan(rig: Rig, level: int) -> None:
+    feed_level(rig, 3.0, FAN_LEVEL)
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-fan", (), mode="tap"))
+    feed_level(rig, 0.8, level)
+    feed_level(rig, 0.6, FAN_LEVEL)
+    rig.engine.process_pending()
+
+
+def test_a_thanks_that_barely_rises_above_the_fan_never_reaches_the_brain():
+    rig = Rig(large=["Obrigado."])
+    speak_over_the_fan(rig, FAINT_SPEECH_LEVEL)
+    assert "utterance" not in rig.names()
+    dropped = rig.data("utterance.dropped")
+    assert (dropped["reason"], dropped["rawText"]) == ("faintSpeech", "Obrigado.")
+    assert dropped["evidence"] == {
+        "voicedFrames": 25,
+        "speechProbability": 0.9,
+        "levelDb": pytest.approx(-30.3, abs=0.1),
+        "floorDb": pytest.approx(-34.7, abs=0.1),
+        "snrDb": pytest.approx(4.4, abs=0.1),
+    }
+
+
+def test_a_thanks_said_clearly_over_the_same_fan_is_delivered():
+    rig = Rig(large=["Obrigado."])
+    speak_over_the_fan(rig, CLEAR_SPEECH_LEVEL)
+    assert rig.data("utterance")["text"] == "Obrigado."
+
+
+def test_a_long_mixed_request_at_the_same_faint_level_is_delivered():
+    rig = Rig(large=["Faz o merge do PR e o deploy no Claude Code."])
+    speak_over_the_fan(rig, FAINT_SPEECH_LEVEL)
+    assert rig.data("utterance")["text"] == "Faz o merge do PR e o deploy no Claude Code."
