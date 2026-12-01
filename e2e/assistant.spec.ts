@@ -317,7 +317,7 @@ test('the face has no mute and no switch of the call by voice; wake listening tu
   );
 });
 
-test('the speaker button opens the volume in percent, moved by keyboard, and the voice switch next to it', async ({
+test('the arrow beside the speaker opens the volume in percent, moved by keyboard', async ({
   page,
 }) => {
   await openFace(page);
@@ -330,6 +330,58 @@ test('the speaker button opens the volume in percent, moved by keyboard, and the
   await page.keyboard.press('ArrowRight');
   await expect.poll(async () => (await assistantOf(page)).settings.speechVolume).toBe(0.81);
   await expect(slider).toHaveAttribute('aria-valuetext', '81%');
+});
+
+test('the speaker switches the voice in one click, keeps the volume, survives a reload, and the arrow opens the panel', async ({
+  page,
+}) => {
+  await openFace(page);
+  const speaker = page.getByRole('switch', { name: 'Voz' });
+  const arrow = page.getByRole('button', { name: 'Volume e voz' });
+  const drawingOf = async () => speaker.locator('svg').innerHTML();
+  await expect(speaker).toHaveAttribute('aria-checked', 'true');
+  const voiceOnDrawing = await drawingOf();
+  await speaker.click();
+  await expect.poll(async () => (await assistantOf(page)).settings.voiceOn).toBe(false);
+  expect((await assistantOf(page)).settings.speechVolume).toBe(0.8);
+  await expect(speaker).toHaveAttribute('aria-checked', 'false');
+  expect(await drawingOf()).not.toBe(voiceOnDrawing);
+  await expect(arrow).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
+  await page.reload();
+  await expect(speaker).toHaveAttribute('aria-checked', 'false');
+  await speaker.focus();
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await assistantOf(page)).settings.voiceOn).toBe(true);
+  expect((await assistantOf(page)).settings.speechVolume).toBe(0.8);
+  await expect(speaker).toHaveAttribute('aria-checked', 'true');
+  await expect(speaker).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(arrow).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(arrow).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('slider', { name: 'Volume da voz' })).toHaveAttribute(
+    'aria-valuetext',
+    '80%',
+  );
+  await page.keyboard.press('Space');
+  await expect(arrow).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('switching the voice off while it speaks stops that speech, and the rest stays written', async ({
+  page,
+}) => {
+  await openFace(page);
+  await ask(page, 'conta uma história');
+  await expect(stateLine(page)).toContainText('Falando');
+  await page.getByRole('switch', { name: 'Voz' }).click();
+  await expect(stateLine(page)).not.toContainText('Falando');
+  await expect
+    .poll(async () => (await assistantOf(page)).view.captions.some((caption) => caption.cut))
+    .toBe(true);
+  await expect
+    .poll(() => captionText(page), { timeout: 10_000 })
+    .toContain('O resto da história ficava escrito na tela');
 });
 
 test('with the voice off, nothing is spoken and the answer comes only as text', async ({
