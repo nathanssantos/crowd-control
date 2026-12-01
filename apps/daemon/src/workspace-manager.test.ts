@@ -193,6 +193,21 @@ describe('the settings', () => {
     });
   });
 
+  it('the voice switched off keeps the volume, survives a restart, and back on brings the same volume', () => {
+    const bench = createTestBench();
+    bench.newManager().updateSettings({ assistant: { voiceOn: true, speechVolume: 0.6 } });
+    bench.newManager().updateSettings({ assistant: { voiceOn: false } });
+    expect(bench.newManager().snapshot().settings.assistant).toMatchObject({
+      voiceOn: false,
+      speechVolume: 0.6,
+    });
+    bench.newManager().updateSettings({ assistant: { voiceOn: true } });
+    expect(bench.newManager().snapshot().settings.assistant).toMatchObject({
+      voiceOn: true,
+      speechVolume: 0.6,
+    });
+  });
+
   it('the test alert rings even with nothing waiting', () => {
     const bench = createTestBench();
     bench.newManager().testAlert();
