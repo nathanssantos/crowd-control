@@ -16,10 +16,13 @@ import {
 export const TERMINAL_CLOSED = 'O terminal da conversa fechou no meio da resposta.';
 export const NOT_TYPED = 'A fala não chegou ao terminal da conversa.';
 export const NOT_TAKEN = 'A fala ficou na fila da conversa e não foi respondida.';
+export const NOT_SEEN = 'A fala foi digitada, mas a conversa não a recebeu como pedido.';
 export const SERVICE_MARK = '[Aviso do serviço]';
 export const NO_ANSWER_TEXT = 'Não achei o texto da resposta. Ela está no terminal da conversa.';
 export const STOP_TEXT_WAIT_MS = 2000;
 export const QUEUED_TAKE_WAIT_MS = 5000;
+export const PROMPT_SEEN_WAIT_MS = 15_000;
+const PASTE_MARK = /<\/?pasted_content(?:\s[^>]*)?>/gu;
 const SENTENCES_PER_BLOCK = 2;
 const POLL_MS = 100;
 const ENGINE_MESSAGE = '<';
@@ -55,6 +58,10 @@ export function scheduledPromptsOf(sessionCrons: unknown): string[] | null {
     const prompt = (cron as { prompt?: unknown } | null)?.prompt;
     return typeof prompt === 'string' ? [prompt] : [];
   });
+}
+
+function withoutPasteMarks(text: string): string {
+  return text.replace(PASTE_MARK, '');
 }
 
 function typedByThePerson(prompt: Pick<TerminalPrompt, 'prompt' | 'source'>): boolean {
@@ -193,7 +200,7 @@ function holdsAToolResult(content: unknown): boolean {
 function promptIn(entry: TranscriptLine): string | null {
   if (!onTheMainThread(entry, 'user') || entry.isMeta === true) return null;
   if (entry.isCompactSummary === true || holdsAToolResult(entry.message?.content)) return null;
-  const text = textsOf(entry.message?.content).join('\n');
+  const text = withoutPasteMarks(textsOf(entry.message?.content).join('\n'));
   return text.trim() === '' || interruptIn(entry) ? null : text;
 }
 
@@ -201,7 +208,7 @@ function personPromptAbsorbedIn(entry: TranscriptLine): string | null {
   if (!onTheMainThread(entry, 'attachment')) return null;
   const { attachment } = entry;
   if (attachment?.type !== QUEUED_COMMAND || typeof attachment.prompt !== 'string') return null;
-  return attachment.origin?.kind === PERSON_ORIGIN ? attachment.prompt : null;
+  return attachment.origin?.kind === PERSON_ORIGIN ? withoutPasteMarks(attachment.prompt) : null;
 }
 
 function turnEndIn(entry: TranscriptLine): boolean {
@@ -330,6 +337,7 @@ function startsAsLoopBookkeeping(text: string): boolean {
 interface TypedVoice {
   turnId: string;
   text: string;
+  typedFor: number | null;
 }
 
 interface TerminalState {
@@ -564,7 +572,26 @@ function createPolling(parts: TerminalParts) {
 }
 
 function idle(state: TerminalState): boolean {
-  return state.turn === null && state.waiting.length === 0 && state.finishingWaited === null;
+  return (
+    state.turn === null &&
+    state.waiting.length === 0 &&
+    state.finishingWaited === null &&
+    state.typedVoice.every((each) => each.typedFor === null)
+  );
+}
+
+function failTheNeverSeen(
+  state: TerminalState,
+  fail: (turnId: string, reason: string) => void,
+): void {
+  for (const typed of state.typedVoice) {
+    if (typed.typedFor !== null) typed.typedFor += POLL_MS;
+  }
+  const neverSeen = state.typedVoice.filter(
+    (each) => each.typedFor !== null && each.typedFor >= PROMPT_SEEN_WAIT_MS,
+  );
+  state.typedVoice = state.typedVoice.filter((each) => !neverSeen.includes(each));
+  for (const typed of neverSeen) fail(typed.turnId, NOT_SEEN);
 }
 
 function turnRunning(state: TerminalState): boolean {
@@ -685,6 +712,7 @@ function createTick(
       state.takeWaited = 0;
       for (const never of state.waiting.splice(0)) steps.fail(never.id, NOT_TAKEN);
     }
+    failTheNeverSeen(state, steps.fail);
     steps.quietIfIdle();
   };
 }
@@ -713,6 +741,11 @@ function typedInto(
 function createTyping({ options, state }: TerminalParts, speech: TurnSpeech) {
   return async (text: string, turnId: string | null) => {
     const result = await typedInto(options.commands, { target: options.target(), text });
+    const typed = state.typedVoice.find((each) => each.turnId === turnId);
+    if (result.outcome === 'done' && typed !== undefined) {
+      typed.typedFor = 0;
+      speech.follow();
+    }
     if (result.outcome !== 'done' && turnId !== null) {
       state.typedVoice = state.typedVoice.filter((each) => each.turnId !== turnId);
       state.waiting = state.waiting.filter((each) => each.id !== turnId);
@@ -957,7 +990,8 @@ function createPrompted(
 ): TerminalBrain['prompted'] {
   const { options, state } = parts;
   const turnIdPrefix = options.turnIdPrefix ?? DEFAULT_TURN_ID_PREFIX;
-  return async ({ prompt, transcriptPath, source, ...reported }) => {
+  return async ({ prompt: submitted, transcriptPath, source, ...reported }) => {
+    const prompt = withoutPasteMarks(submitted);
     reportSeen(options, reported);
     useTranscript(state, transcriptPath);
     speech.readNew();
@@ -1062,7 +1096,7 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
     send: (brainTurn: BrainTurn) => {
       const utterance = options.utteranceFor(brainTurn.text);
       options.gate.startTurn(utterance, utterance === null ? brainTurn.text : null);
-      state.typedVoice.push({ turnId: brainTurn.turnId, text: brainTurn.text });
+      state.typedVoice.push({ turnId: brainTurn.turnId, text: brainTurn.text, typedFor: null });
       void typeIn(brainTurn.text, brainTurn.turnId);
     },
     interrupt: createInterrupt(parts, speech),

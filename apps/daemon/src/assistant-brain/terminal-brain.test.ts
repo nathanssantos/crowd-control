@@ -12,7 +12,9 @@ import {
   mainThreadModel,
   mainThreadTexts,
   NO_ANSWER_TEXT,
+  NOT_SEEN,
   NOT_TAKEN,
+  PROMPT_SEEN_WAIT_MS,
   QUEUED_TAKE_WAIT_MS,
   NOT_TYPED,
   STOP_TEXT_WAIT_MS,
@@ -1400,6 +1402,88 @@ describe('a spoken request and the loop ticks of the same session', () => {
     });
     expect(piecesOf(events)).toEqual(['voice-1:Ele já existia.']);
     expect(turnsOf(events)).toEqual(['started:voice-1', 'piece:voice-1', 'done:voice-1']);
+    expect(brain.busy()).toBe(false);
+  });
+});
+
+const LONG_SPOKEN_REQUEST = [
+  'Eu notei agora. A gente tem ali provavelmente um Haiku fazendo o resumo do que você está falando para mim, né?',
+  'Mas você agora falou um texto diferente do que está na tela, porém do mesmo tamanho do texto que está na tela.',
+  'Ou seja, passar para o Haiku resumir não ajudou em nada nesse caso. Dá uma olhada nisso.',
+].join(' ');
+
+function pasted(text: string): string {
+  return `\n\n<pasted_content id="a1db">\n${text}\n</pasted_content id="a1db">\n`;
+}
+
+function backgroundAgent(uuid: string): string {
+  return [
+    entry(`${uuid}-thinking`, 'tool_use', [
+      { type: 'thinking', thinking: 'abrir uma frente', signature: 's' },
+    ]),
+    entry(`${uuid}-agent`, 'tool_use', [
+      { type: 'tool_use', id: `${uuid}-call`, name: 'Agent', input: { run_in_background: true } },
+    ]),
+    line({
+      type: 'user',
+      uuid: `${uuid}-result`,
+      isSidechain: false,
+      message: {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: `${uuid}-call`, content: 'Async agent launched.' },
+        ],
+      },
+    }),
+  ].join('');
+}
+
+describe('a spoken request Claude Code receives in another shape', () => {
+  it('a long one typed as pasted content is still the request of the person, and an answer after a background agent is spoken', async () => {
+    const { brain, transcript, events, settle, write } = rig({ speech: 'final_answer' });
+    brain.send({ ...TURN, turnId: 'voice-1', text: LONG_SPOKEN_REQUEST });
+    await settle();
+    await brain.prompted({ prompt: pasted(LONG_SPOKEN_REQUEST), transcriptPath: transcript });
+    write(humanPrompt('pasted', pasted(LONG_SPOKEN_REQUEST)));
+    write(backgroundAgent('front'));
+    write(
+      finalAnswer('final', 'Boa observação. Abri uma frente para decidir quando vale resumir.'),
+    );
+    brain.stopped({
+      transcriptPath: transcript,
+      lastMessage: 'Boa observação. Abri uma frente para decidir quando vale resumir.',
+      backgroundWork: true,
+    });
+    expect(turnsOf(events)).toEqual(['started:voice-1', 'piece:voice-1', 'done:voice-1']);
+    expect(events[0]).toMatchObject({ source: 'voice' });
+    expect(events[0]?.kind === 'started' ? events[0].text.trim() : '').toBe(LONG_SPOKEN_REQUEST);
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('folded into a running turn as pasted content, it is still found', async () => {
+    const { brain, transcript, events, settle, poll, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'roda o loop', transcriptPath: transcript });
+    brain.send({ ...TURN, turnId: 'voice-1', text: LONG_SPOKEN_REQUEST });
+    await settle();
+    await brain.prompted({ prompt: pasted(LONG_SPOKEN_REQUEST), transcriptPath: transcript });
+    write(queuedCommand(pasted(LONG_SPOKEN_REQUEST)));
+    poll();
+    expect(turnsOf(events)).toEqual([
+      'started:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:voice-1',
+    ]);
+  });
+
+  it('one typed but never received as a prompt fails with the reason after the bound, and never stays open', async () => {
+    const { brain, events, settle, poll } = rig({ speech: 'final_answer' });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'qual o status do build?' });
+    await settle();
+    for (let waited = 0; waited < PROMPT_SEEN_WAIT_MS - 100; waited += 100) poll();
+    expect(events).toEqual([]);
+    expect(brain.busy()).toBe(true);
+    poll();
+    expect(events).toEqual([{ kind: 'failed', turnId: 'voice-1', reason: NOT_SEEN }]);
     expect(brain.busy()).toBe(false);
   });
 });

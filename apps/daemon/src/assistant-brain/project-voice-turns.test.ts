@@ -94,6 +94,42 @@ function finalAnswer(uuid: string, text: string): string {
   ].join('');
 }
 
+const LONG_REQUEST = [
+  'Eu notei agora. A gente tem ali provavelmente um Haiku fazendo o resumo do que você fala para mim.',
+  'Mas você agora falou um texto diferente do que está na tela, porém do mesmo tamanho.',
+  'Ou seja, passar para o Haiku resumir não ajudou. Dá uma olhada nisso.',
+].join(' ');
+
+function pasted(text: string): string {
+  return `\n\n<pasted_content id="a1db">\n${text}\n</pasted_content id="a1db">\n`;
+}
+
+function backgroundAgent(uuid: string): string {
+  return [
+    line({
+      type: 'assistant',
+      isSidechain: false,
+      uuid: `${uuid}-agent`,
+      message: {
+        model: 'claude-opus-5-5',
+        stop_reason: 'tool_use',
+        content: [{ type: 'tool_use', id: `${uuid}-call`, name: 'Agent', input: {} }],
+      },
+    }),
+    line({
+      type: 'user',
+      isSidechain: false,
+      uuid: `${uuid}-result`,
+      message: {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: `${uuid}-call`, content: 'Async agent launched.' },
+        ],
+      },
+    }),
+  ].join('');
+}
+
 function runningSession(): TerminalSession {
   return {
     id: SESSION_ID,
@@ -245,10 +281,11 @@ function liveSession() {
     prompted: (prompt: string) => {
       hook({ hook_event_name: 'UserPromptSubmit', prompt });
     },
-    stopped: (lastMessage: string) => {
+    stopped: (lastMessage: string, background = false) => {
       hook({
         hook_event_name: 'Stop',
         last_assistant_message: lastMessage,
+        ...(background ? { background_tasks: [{ id: 'a9e10412bc4e46b02', type: 'agent' }] } : {}),
         session_crons: [{ id: '0c867ec7', cron: '*/3 * * * *', prompt: LOOP_TICK }],
       });
     },
@@ -259,6 +296,11 @@ function liveSession() {
       summaries.shift()?.(spoken);
       await settle();
     },
+    hangUp: () => {
+      runtime.talk('tap');
+    },
+    spokenTexts: () =>
+      voice.sent.flatMap((command) => (command.kind === 'speak' ? [command.text] : [])),
     finishSpeaking: () => {
       for (const command of voice.sent.splice(0)) {
         if (command.kind === 'speak') {
@@ -338,6 +380,51 @@ describe('voice requests to a running project conversation, from the face to the
     expect(live.replies().map((caption) => caption.text)).toEqual([
       'Ele já existia; só pus três campos a mais.',
     ]);
+    expect(live.state()).not.toBe('thinking');
+  });
+
+  it('with the voice on, an answer that arrives after the person hung up is still shown and spoken', async () => {
+    const live = liveSession();
+    await live.say('Uma coisa que falta no modo compacto é o botão de calar.');
+    live.prompted('Uma coisa que falta no modo compacto é o botão de calar.');
+    live.write(humanPrompt('Uma coisa que falta no modo compacto é o botão de calar.'));
+    live.hangUp();
+    expect(live.runtime.status().conversation).toBe('asleep');
+    live.write(backgroundAgent('compact'));
+    live.write(
+      finalAnswer('compact-final', 'Abri uma frente para pôr o botão de calar no círculo.'),
+    );
+    live.stopped('Abri uma frente para pôr o botão de calar no círculo.', true);
+    expect(live.reply('Abri uma frente para pôr o botão de calar no círculo.')).toMatchObject({
+      outcome: 'done',
+    });
+    expect(live.spokenTexts()).toEqual(['Abri uma frente para pôr o botão de calar no círculo.']);
+    live.finishSpeaking();
+    expect(live.state()).not.toBe('thinking');
+  });
+
+  it('a long request typed as pasted content, answered after a background agent, is spoken, and the next one is too', async () => {
+    const live = liveSession();
+    await live.say(LONG_REQUEST);
+    live.prompted(pasted(LONG_REQUEST));
+    live.write(humanPrompt(pasted(LONG_REQUEST)));
+    live.write(backgroundAgent('summary-front'));
+    live.write(
+      finalAnswer('summary-final', 'Boa observação. Abri uma frente para decidir quando resumir.'),
+    );
+    live.stopped('Boa observação. Abri uma frente para decidir quando resumir.', true);
+    expect(live.spokenTexts()).toEqual([
+      'Boa observação. Abri uma frente para decidir quando resumir.',
+    ]);
+    live.finishSpeaking();
+    await live.say('E o botão de calar no modo compacto?');
+    live.prompted('E o botão de calar no modo compacto?');
+    live.write(humanPrompt('E o botão de calar no modo compacto?'));
+    live.write(finalAnswer('compact-final', 'Abri outra frente para o botão.'));
+    live.stopped('Abri outra frente para o botão.');
+    expect(live.spokenTexts()).toEqual(['Abri outra frente para o botão.']);
+    live.finishSpeaking();
+    expect([...live.captions.values()].filter((caption) => caption.outcome === 'open')).toEqual([]);
     expect(live.state()).not.toBe('thinking');
   });
 });
