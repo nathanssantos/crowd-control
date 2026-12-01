@@ -982,7 +982,6 @@ interface VolumeToggle {
 
 function SpeakerSplitButton({
   settings,
-  saver,
   save,
   volumeId,
   volumeOpen,
@@ -997,7 +996,6 @@ function SpeakerSplitButton({
         size="sm"
         role="switch"
         aria-checked={on}
-        disabled={saver.saving}
         onClick={() => {
           save({ voiceOn: !on });
         }}

@@ -1021,11 +1021,17 @@ describe('the volume and the voice', () => {
     expect(updateSettings).not.toHaveBeenCalled();
   });
 
-  it('the keyboard reaches both halves: Space switches the voice, and Enter on the arrow opens the panel', async () => {
-    const { updateSettings, user } = renderFace({ settings: { voiceOn: true } });
-    screen.getByRole('switch', { name: 'Voz' }).focus();
+  it('the keyboard reaches both halves: Space switches the voice and keeps the focus while it saves, and Enter on the arrow opens the panel', async () => {
+    const updateSettings = vi
+      .fn<ApiClient['updateSettings']>()
+      .mockReturnValue(new Promise(() => undefined));
+    const { user } = renderFace({ settings: { voiceOn: true }, client: { updateSettings } });
+    const speaker = screen.getByRole('switch', { name: 'Voz' });
+    speaker.focus();
     await user.keyboard(' ');
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+    expect(speaker).toBeEnabled();
+    expect(speaker).toHaveFocus();
     await user.tab();
     const arrow = screen.getByRole('button', { name: 'Volume e voz' });
     expect(arrow).toHaveFocus();
