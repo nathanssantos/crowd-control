@@ -107,7 +107,7 @@ describe('height of the controls', () => {
     expect(screen.getByRole('switch', { name: 'Loud' })).toHaveClass('h-5', 'w-9');
   });
 
-  it('an extra small icon button is 26 px with a 14 px icon, and the small and normal ones keep the 16 px icon', () => {
+  it('an extra small icon button is 26 px and keeps the same 16 px icon as the small and normal ones', () => {
     render(
       <>
         <IconButton size="xs" label="Tiny">
@@ -126,7 +126,7 @@ describe('height of the controls', () => {
     expect(ICON_BUTTON_SQUARES).toEqual({ xs: 'size-6.5', ...CONTROL_SQUARES });
     expect(screen.getByRole('button', { name: 'Tiny' })).toHaveClass('size-6.5');
     expect(screen.getByRole('button', { name: 'Normal' })).toHaveClass(CONTROL_SQUARES.md);
-    expect(iconWidthOf('Tiny')).toBe('14');
+    expect(iconWidthOf('Tiny')).toBe('16');
     expect(iconWidthOf('Small')).toBe('16');
     expect(iconWidthOf('Normal')).toBe('16');
   });

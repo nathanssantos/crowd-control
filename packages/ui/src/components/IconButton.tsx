@@ -7,7 +7,7 @@ import {
 } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
-import { IconScope, type IconSize } from '../icons.ts';
+import { IconScope } from '../icons.ts';
 import { useTouchGrowth } from '../touchScope.ts';
 import { Tooltip } from './Tooltip.tsx';
 
@@ -20,8 +20,6 @@ const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
   outline:
     'border-line-strong bg-surface hover:bg-raised active:bg-line [&:has([data-window-hover])]:bg-raised',
 };
-
-const ICON_SIZES: Partial<Record<IconButtonSize, IconSize>> = { xs: 'small' };
 
 export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-label' | 'children'> {
   label: string;
@@ -58,9 +56,7 @@ export function IconButton({
       )}
       {...rest}
     >
-      <IconScope size={ICON_SIZES[size]} selected={rest['aria-pressed'] === true}>
-        {children}
-      </IconScope>
+      <IconScope selected={rest['aria-pressed'] === true}>{children}</IconScope>
     </button>
   );
   if (tooltip === false) return button;
