@@ -346,16 +346,16 @@ function maskOf(widget: FrameLocator) {
 const NARROW = /30%.*72%/;
 const WIDE = /75%.*100%/;
 
-test('the mask follows what the canvas draws: wide for the closed eye, narrow for the open line', async ({
+test('the mask follows what the canvas draws: narrow for the line, asleep and in the open conversation', async ({
   page,
 }) => {
   const widget = await openCircle(page, 'dark', BACKDROPS.dark);
   await expect
     .poll(async () => {
       const now = await maskOf(widget);
-      return now.settled && now.sign === 'drawing' && WIDE.test(now.mask) ? now.rest : '';
+      return now.settled && now.sign === 'none' && NARROW.test(now.mask) ? now.rest : '';
     })
-    .toBe('figure:asleep');
+    .toBe('line:still');
   await postToService(page, '/assistant/talk', { action: 'tap' });
   await postToService(page, '/assistant/simulate', {
     kind: 'say',

@@ -8,6 +8,7 @@ interface StillFrame {
   size: string;
   theme: 'dark' | 'light';
   reduced?: boolean;
+  asleep?: boolean;
 }
 
 const STILL_AT = 2.5;
@@ -27,6 +28,10 @@ const FRAMES: StillFrame[] = [
   { name: 'idle-tab-light', look: 'idle', size: 'tab', theme: 'light' },
   { name: 'speaking-tab-light', look: 'speaking', size: 'tab', theme: 'light' },
   { name: 'thinking-tab-reduced', look: 'thinking', size: 'tab', theme: 'dark', reduced: true },
+  { name: 'asleep-tab-dark', look: 'idle', size: 'tab', theme: 'dark', asleep: true },
+  { name: 'asleep-compact-dark', look: 'idle', size: 'compact', theme: 'dark', asleep: true },
+  { name: 'asleep-wide-dark', look: 'idle', size: 'wide', theme: 'dark', asleep: true },
+  { name: 'asleep-tab-light', look: 'idle', size: 'tab', theme: 'light', asleep: true },
 ];
 
 function largestDifference(actual: Pixels, reference: Pixels): number {
@@ -63,7 +68,7 @@ for (const frame of FRAMES) {
       level: String(LEVEL),
       still: String(STILL_AT),
       theme: frame.theme,
-      shapes: '0',
+      ...(frame.asleep === true ? { shapes: '1', conversation: 'asleep' } : { shapes: '0' }),
       ...(frame.reduced === true ? { reduced: '1' } : {}),
     });
     await page.goto(`/assistant/signs?${query.toString()}`);

@@ -15,6 +15,7 @@ const WINDOW = [1, 1.35, 1.7, 2.05];
 const GRID = 28;
 const LIT = 70;
 const FARTHEST_APART = 0.25;
+const BOTH_THE_LINE = new Set(['asleep|awake']);
 const SIGN_IS_OVER_MS = 1000 * 3; // 3 s
 
 type Mask = boolean[];
@@ -118,7 +119,7 @@ async function masksOverTheWindow(page: Page, query: Record<string, string>) {
 
 for (const reduced of [false, true]) {
   for (const level of ['0', '0.5']) {
-    test(`every pair of states draws a different shape, level ${level}${reduced ? ', reduced motion' : ''}`, async ({
+    test(`every pair of states draws a different shape, but asleep and awake, both the line, level ${level}${reduced ? ', reduced motion' : ''}`, async ({
       page,
     }) => {
       await signIn(page);
@@ -131,6 +132,7 @@ for (const reduced of [false, true]) {
       }
       for (const [index, first] of GUESSES.entries()) {
         for (const second of GUESSES.slice(index + 1)) {
+          if (BOTH_THE_LINE.has(`${first}|${second}`)) continue;
           const distance = apart(masks.get(first) ?? [], masks.get(second) ?? []);
           expect(distance, `${first} and ${second}`).toBeGreaterThanOrEqual(FARTHEST_APART);
         }
@@ -166,5 +168,5 @@ test('muting and falling asleep each open with a short sign, then the line keeps
   await page.getByRole('radio', { name: 'Dormindo' }).click();
   await expect(face).toHaveAttribute('data-showing', 'sleep');
   await expect(face).toHaveAttribute('data-showing', '', { timeout: SIGN_IS_OVER_MS });
-  await expect(face).toHaveAttribute('data-rest', 'figure:asleep');
+  await expect(face).toHaveAttribute('data-rest', 'line:still');
 });

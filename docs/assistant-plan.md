@@ -560,7 +560,7 @@ accessibility and automation (apps and windows), screen recording (only if it ne
 - The sign sits in the center and takes 66% of the screen's shorter side. Every sign fits in the circle of the compact
   window.
 - **Each state has a shape, which stays while the state lasts:**
-  - asleep (only answers to its name): a closed eye, with lashes;
+  - asleep (only answers to its name): the line, straight and still, with no wave at all;
   - in conversation, with nobody speaking: the flat line;
   - listening: a loop in the middle of the line, which trembles with the microphone;
   - thinking: three dots that rise and fall in sequence. While you speak during the turn, the dots stay and a line
@@ -576,7 +576,8 @@ accessibility and automation (apps and windows), screen recording (only if it ne
 - **On entering a state:** mute starts with the x; the conversation that closes starts with the "z z". The other states
   change shape directly, and the bend itself is the transition.
 - The shape does not depend on the color: a test compares the shapes of every pair of states, in silence and with
-  voice, with and without reduced motion.
+  voice, with and without reduced motion. Asleep and in conversation are both the line, so that pair is told apart by
+  motion only: asleep the line is still, in conversation it breathes.
 - **Where the sign comes from:**
   - from the state: it already exists, it is the shape and the entry sign above;
   - from the result of an action: done, refused, waiting for authorization. The service fires it, without the model
