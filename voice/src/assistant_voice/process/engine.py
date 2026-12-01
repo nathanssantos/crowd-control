@@ -10,6 +10,7 @@ from typing import Protocol
 import numpy as np
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm
+from assistant_voice.faint_speech import screen_faint
 from assistant_voice.lone_phrase import may_be_a_lone_phrase
 from assistant_voice.phantom_phrases import screen_phantom
 from assistant_voice.phrases import WakeMatch
@@ -573,6 +574,9 @@ class VoiceEngine:
         if phantom := screen_phantom(request.text, text, job.voiced_frames):
             self._drop(job, text, phantom)
             return
+        if faint := screen_faint(text, job.evidence):
+            self._drop(job, text, faint)
+            return
         self._deliver(job, request.text)
 
     def _run_spoken_request(self, job: TranscriptionJob) -> None:
@@ -591,6 +595,9 @@ class VoiceEngine:
             return
         if phantom := screen_phantom(request.text, text, job.voiced_frames):
             self._drop(job, text, phantom)
+            return
+        if faint := screen_faint(text, job.evidence):
+            self._drop(job, text, faint)
             return
         if job.source == FOLLOW_UP_SOURCE:
             with self._lock:

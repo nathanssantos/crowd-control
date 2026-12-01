@@ -754,3 +754,52 @@ def test_a_delivered_utterance_and_a_dropped_one_carry_the_evidence_of_their_own
     }
     assert isinstance(dropped, dict)
     assert dropped["voicedFrames"] == 6
+
+
+FAN_LEVEL = 600
+FAINT_SPEECH_LEVEL = 1000
+CLEAR_SPEECH_LEVEL = 3000
+
+
+def feed_level(rig: Rig, seconds: float, level: int) -> None:
+    for _ in range(round(seconds * SPEECH_SAMPLE_RATE / VAD_FRAME_SAMPLES)):
+        rig.received += VAD_FRAME_SAMPLES
+        rig.engine.on_audio(
+            np.full(VAD_FRAME_SAMPLES, level, dtype=np.int16),
+            START + rig.received / SPEECH_SAMPLE_RATE,
+        )
+
+
+def speak_over_the_fan(rig: Rig, level: int) -> None:
+    feed_level(rig, 3.0, FAN_LEVEL)
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-fan", (), mode="tap"))
+    feed_level(rig, 0.8, level)
+    feed_level(rig, 0.6, FAN_LEVEL)
+    rig.engine.process_pending()
+
+
+def test_a_thanks_that_barely_rises_above_the_fan_never_reaches_the_brain():
+    rig = Rig(large=["Obrigado."])
+    speak_over_the_fan(rig, FAINT_SPEECH_LEVEL)
+    assert "utterance" not in rig.names()
+    dropped = rig.data("utterance.dropped")
+    assert (dropped["reason"], dropped["rawText"]) == ("faintSpeech", "Obrigado.")
+    assert dropped["evidence"] == {
+        "voicedFrames": 25,
+        "speechProbability": 0.9,
+        "levelDb": pytest.approx(-30.3, abs=0.1),
+        "floorDb": pytest.approx(-34.7, abs=0.1),
+        "snrDb": pytest.approx(4.4, abs=0.1),
+    }
+
+
+def test_a_thanks_said_clearly_over_the_same_fan_is_delivered():
+    rig = Rig(large=["Obrigado."])
+    speak_over_the_fan(rig, CLEAR_SPEECH_LEVEL)
+    assert rig.data("utterance")["text"] == "Obrigado."
+
+
+def test_a_long_mixed_request_at_the_same_faint_level_is_delivered():
+    rig = Rig(large=["Faz o merge do PR e o deploy no Claude Code."])
+    speak_over_the_fan(rig, FAINT_SPEECH_LEVEL)
+    assert rig.data("utterance")["text"] == "Faz o merge do PR e o deploy no Claude Code."
