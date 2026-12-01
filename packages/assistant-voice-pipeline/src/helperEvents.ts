@@ -1,4 +1,9 @@
-import { audioDevicesChanged, sendPreferredDevices } from './audioDevices.ts';
+import {
+  audioDevicesChanged,
+  audioEngineFailed,
+  audioEngineStarted,
+  sendPreferredDevices,
+} from './audioDevices.ts';
 import { captureLevel, reconcileCapture, setMicrophone, setOutput } from './capture.ts';
 import { holderOf } from './mapping.ts';
 import { type PipelineContext, VOICE_PROCESSING } from './pipelineContext.ts';
@@ -72,6 +77,12 @@ function windowAndInputSubscriptions(context: PipelineContext): (() => void)[] {
     }),
     helper.on('audio.devicesChanged', (devices) => {
       audioDevicesChanged(context, devices);
+    }),
+    helper.on('audio.engineStarted', (engine) => {
+      audioEngineStarted(context, engine);
+    }),
+    helper.on('audio.engineFailed', (failure) => {
+      audioEngineFailed(context, failure);
     }),
     helper.on('hotkey.pressed', () => {
       pressed(context);

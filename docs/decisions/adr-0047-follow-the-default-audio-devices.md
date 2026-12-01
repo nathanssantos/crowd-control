@@ -1,7 +1,8 @@
 # ADR-0047: the helper follows the macOS default audio devices
 
-- **Status:** accepted. The check with a real Bluetooth headset is left for the attended session. ADR-0048 adds a
-  choice of the assistant's own devices on top of this decision; "Automático" keeps this behaviour
+- **Status:** accepted. A real Bluetooth headset was measured on 01/12/2026 (item 8); whether its sound is audible is
+  for the attended session. ADR-0048 adds a choice of the assistant's own devices on top of this decision;
+  "Automático" keeps this behaviour
 - **Date:** 30/11/2026
 
 ## Context
@@ -63,6 +64,21 @@ microphone. In automatic mode it preferred the built-in microphone to a Bluetoot
    Voice processing stays on with a Bluetooth headset: the voice unit takes the headset's call profile on both sides,
    as calls do on macOS. Test mode simulates the slow headset (`inputFirstAudioAfterMs`, `inputProfileSwitchAfterMs`,
    `inputSilent`).
+8. **Each engine names its device and format, and a failed one is reported** (added on 01/12/2026). With a headset as
+   the default, a speech the person did not hear left no trace: the service log had no line about where it went, and
+   a speech output that failed to start was dropped in silence. Measured on the real headset (round 12 of
+   `docs/assistant/helper-measurements.md`), the helper did play on it in its music profile. Now:
+   - every engine the helper starts sends `audio.engineStarted` with each side's device, the format the device
+     negotiated and, for Bluetooth, its profile: music (44.1 kHz or more) or call (below). A rebuild after a profile
+     switch sends a new one, so the switch shows;
+   - an engine that does not start sends `audio.engineFailed` with the reason. A failed speech output marks the output
+     failed; a capture engine that fails while the microphone is open marks the microphone failed with the reason. A
+     capture start still fails as before, and its message now has the format too;
+   - `capture.start` reports the input format in `firstAudio`;
+   - the voice pipeline writes each engine to the service log once until it changes, and each failure as a warning;
+   - `pnpm helper:headset:probe` runs the helper's own engines on the current defaults, outside the service, plays
+     short quiet tones and reports the device, the format, the frames that arrive and the devices that ran. It is not
+     part of any gate.
 
 ## Alternatives
 
@@ -87,3 +103,7 @@ microphone. In automatic mode it preferred the built-in microphone to a Bluetoot
 - The device names reach no screen yet. The face and the diagnostics view would need a design for that.
 - Whether the voice unit cancels the echo as well on a Bluetooth headset as on the built-in devices is for the attended
   session to measure.
+- With voice processing on, the voice unit puts a Bluetooth headset in its call profile even when the input is the
+  Mac's microphone, so the speech is heard at call quality while the microphone is open (measured on 01/12/2026).
+  Headphones without a microphone have no call profile, so they should keep their music profile; no such headphones
+  were measured.

@@ -91,6 +91,8 @@ public enum EventName {
     public static let levels = "levels"
     public static let micUsersChanged = "mic.usersChanged"
     public static let audioDevicesChanged = "audio.devicesChanged"
+    public static let audioEngineStarted = "audio.engineStarted"
+    public static let audioEngineFailed = "audio.engineFailed"
     public static let hotkeyPressed = "hotkey.pressed"
     public static let hotkeyReleased = "hotkey.released"
     public static let windowChanged = "window.changed"
@@ -99,7 +101,8 @@ public enum EventName {
 
     public static let all = [
         captureStarted, captureStopped, captureClock, playStarted, playFinished, playStopped, playRefused, levels,
-        micUsersChanged, audioDevicesChanged, hotkeyPressed, hotkeyReleased, windowChanged, windowMenuSelected,
+        micUsersChanged, audioDevicesChanged, audioEngineStarted, audioEngineFailed, hotkeyPressed, hotkeyReleased,
+        windowChanged, windowMenuSelected,
         windowLoaded,
     ]
 }

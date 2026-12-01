@@ -12,6 +12,8 @@ final class LiveAudioBackend: AudioBackend {
     let speech = SpeechSource()
     var onSpeechMarks: (([SpeechMark]) -> Void)?
     var onEngineInterrupted: (() -> Void)?
+    var onEngineStarted: ((AudioEngineReport) -> Void)?
+    var onEngineFailed: ((AudioEngineFailure) -> Void)?
     var currentChoice: () -> AudioDeviceChoice = { .none }
     let queue: DispatchQueue
     private let setupQueue = DispatchQueue(label: "crowd-control.helper.audio-setup")
@@ -198,7 +200,7 @@ final class LiveAudioBackend: AudioBackend {
         }
         guard run.target.output else { return nil }
         if let running = run.current.output { return running }
-        return try startWithRetries { try self.buildOutput(volume: run.volume, pinned: run.choice.pinned.output) }
+        return try startWithRetries { try self.buildOutput(volume: run.volume, choice: run.choice) }
     }
 
     private func adopt(_ run: ReconcileRun) -> ReconcileRun {
@@ -251,6 +253,7 @@ final class LiveAudioBackend: AudioBackend {
     }
 
     private func finish(_ run: ReconcileRun) {
+        announce(run)
         if let newInput = run.newInput { input = newInput }
         if run.failure != nil, run.target.plainInput, run.newInput == nil {
             let current = run.current
@@ -261,6 +264,19 @@ final class LiveAudioBackend: AudioBackend {
         } else {
             stopMarkTimer()
         }
+    }
+
+    private func announce(_ run: ReconcileRun) {
+        if let failure = run.failure {
+            let role: AudioEngineRole = run.target.voice != nil ? .voice : run.target.plainInput ? .input : .output
+            onEngineFailed?(AudioEngineFailure(role: role, message: failure.message))
+            return
+        }
+        let current = run.current
+        let started = [run.speaking, run.newInput].compactMap { $0 }.filter { engine in
+            engine !== current.voice && engine !== current.output && engine !== current.input
+        }
+        started.compactMap(\.report).forEach { onEngineStarted?($0) }
     }
 }
 

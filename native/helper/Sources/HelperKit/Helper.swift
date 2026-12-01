@@ -94,6 +94,14 @@ public final class Helper {
                     }
                 ))
             backend.onSpeechMarks = { [weak self] marks in self?.handleSpeechMarks(marks) }
+            backend.onEngineStarted = { [weak self] report in
+                Helper.logAudio(report.logLine)
+                self?.broadcast(EventName.audioEngineStarted, report.json)
+            }
+            backend.onEngineFailed = { [weak self] failure in
+                Helper.logAudio(failure.logLine)
+                self?.broadcast(EventName.audioEngineFailed, failure.json)
+            }
             routeFollower.onDevicesChanged = { [weak self] view in
                 self?.broadcast(EventName.audioDevicesChanged, view.json)
             }

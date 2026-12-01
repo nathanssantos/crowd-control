@@ -379,6 +379,35 @@ frames had a band above zero.
 - `personSpeaking`: a `say` voice, at the level of someone speaking close to the microphone, through the capture file.
 - `quietRoom`: 3 s of open microphone in a quiet room.
 
+## Round 12: a Bluetooth headset as the Mac default (01/12/2026)
+
+The report: with a JBL Live 780NC headset as the macOS default input and output, and both choices on "Automático",
+the assistant was never heard in the headset and never captured from it.
+
+**What the running service did** (the unified log of the helper process and of `bluetoothd`, read only):
+
+- With the microphone muted, each speech built an output engine on the headset in its music profile (A2DP, 2 ch
+  44.1 kHz). `bluetoothd` logged "Starting A2DP audio streaming" for each one, and the headset sent its volume
+  buttons to the Mac during the speech. Routing was "Unmanaged": macOS did not arbitrate the headset.
+- No error came from the helper. Its standard error stayed empty since the service started.
+- The microphone was muted for the whole time the headset was the default, so no capture ran on it. The capture
+  failure of ADR-0047 item 7 was from before that fix.
+- Nothing in the service log said where a speech went or in which format.
+
+**`pnpm helper:headset:probe`** (a new helper process with its own data folder, the headset as both defaults):
+
+| Step | Result |
+|---|---|
+| Speech, microphone closed | output engine on the headset, music profile, 2 ch 44.1 kHz; the headset output ran |
+| Capture with voice processing | first audio after 1.7 to 2.6 s, 1 engine restart (the switch to the call profile); input 2 ch 16 kHz, output 1 ch 16 kHz, call profile on both sides |
+| Speech during that capture | played in the call profile, 16 kHz |
+| Speech right after the capture stopped | still 16 kHz: the headset keeps its call profile for a few seconds |
+| Capture without voice processing | first audio after 1.4 to 2.8 s, no restart; input 1 ch 16 kHz |
+| Capture with voice processing and the Mac microphone chosen | first audio after 3.4 to 5.3 s; the engine reported the Mac microphone at 16 kHz, and the headset microphone ran too: the voice unit put the headset in its call profile even with the Mac microphone chosen |
+
+So the helper plays and captures on the headset with "Automático" when it starts with the headset as the default. The
+probe cannot hear: whether the sound was audible in the headset is for the person to say.
+
 ## The microphone grant and the ad hoc signature
 
 Read from the build script and the code, not measured on this Mac yet.

@@ -92,6 +92,10 @@
               "id": "headset-1",
               "name": "Office Headset",
               "transport": "bluetooth"
+            },
+            "inputFormat": {
+              "sampleRate": 16000,
+              "channels": 1
             }
           },
           "format": {
@@ -148,6 +152,10 @@
               "id": "headset-1",
               "name": "Office Headset",
               "transport": "bluetooth"
+            },
+            "inputFormat": {
+              "sampleRate": 16000,
+              "channels": 1
             }
           },
           "format": {
@@ -1446,6 +1454,10 @@
               "id": "headset-1",
               "name": "Office Headset",
               "transport": "bluetooth"
+            },
+            "inputFormat": {
+              "sampleRate": 16000,
+              "channels": 1
             }
           },
           "format": {
@@ -1631,6 +1643,51 @@
           ],
           "preferredInput": null,
           "preferredOutput": "00-11-22-33-44-55:output"
+        }
+      }
+    },
+    "audio.engineStarted": {
+      "realInTestMode": false,
+      "line": {
+        "event": "audio.engineStarted",
+        "uptimeNs": 123456789012,
+        "data": {
+          "role": "voice",
+          "input": {
+            "device": {
+              "id": "00-11-22-33-44-55:input",
+              "name": "Office Headset",
+              "transport": "bluetooth"
+            },
+            "format": {
+              "sampleRate": 16000,
+              "channels": 2
+            },
+            "profile": "call"
+          },
+          "output": {
+            "device": {
+              "id": "00-11-22-33-44-55:output",
+              "name": "Office Headset",
+              "transport": "bluetooth"
+            },
+            "format": {
+              "sampleRate": 16000,
+              "channels": 1
+            },
+            "profile": "call"
+          }
+        }
+      }
+    },
+    "audio.engineFailed": {
+      "realInTestMode": false,
+      "line": {
+        "event": "audio.engineFailed",
+        "uptimeNs": 123456789012,
+        "data": {
+          "role": "output",
+          "message": "The audio engine did not start: busy"
         }
       }
     },

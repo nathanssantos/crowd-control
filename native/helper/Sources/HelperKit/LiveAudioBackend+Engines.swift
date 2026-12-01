@@ -10,13 +10,7 @@ struct VoiceEngineRequest {
 }
 
 final class RunningEngine {
-    enum Role {
-        case output
-        case input
-        case voice
-    }
-
-    let role: Role
+    let role: AudioEngineRole
     let engine: AVAudioEngine
     let sourceNode: AVAudioSourceNode?
     let generation: Int?
@@ -26,7 +20,12 @@ final class RunningEngine {
     var startAttempts = 1
     var firstSound: FirstSoundReport?
 
-    init(role: Role, engine: AVAudioEngine, sourceNode: AVAudioSourceNode?, generation: Int?, hasInputTap: Bool) {
+    var report: AudioEngineReport?
+
+    init(
+        role: AudioEngineRole, engine: AVAudioEngine, sourceNode: AVAudioSourceNode?, generation: Int?,
+        hasInputTap: Bool
+    ) {
         self.role = role
         self.engine = engine
         self.sourceNode = sourceNode
@@ -37,7 +36,22 @@ final class RunningEngine {
     func firstAudio(requestedAt: UInt64) -> CaptureFirstAudio {
         CaptureFirstAudio(
             afterNanoseconds: uptimeNanoseconds() - requestedAt, attempts: startAttempts,
-            engineRestarts: firstSound?.engineRestarts ?? 0, input: route.input)
+            engineRestarts: firstSound?.engineRestarts ?? 0, input: route.input, inputFormat: report?.input?.format)
+    }
+
+    var inputFormat: AudioStreamFormat? {
+        role == .output ? nil : LiveAudioBackend.streamFormat(engine.inputNode.inputFormat(forBus: 0))
+    }
+
+    func describe() -> AudioEngineReport {
+        AudioEngineReport(
+            role: role,
+            input: role == .output ? nil : AudioEndpoint(device: route.input, format: inputFormat),
+            output: role == .input
+                ? nil
+                : AudioEndpoint(
+                    device: route.output,
+                    format: LiveAudioBackend.streamFormat(engine.outputNode.outputFormat(forBus: 0))))
     }
 
     func stop() {
@@ -50,6 +64,11 @@ final class RunningEngine {
 }
 
 extension LiveAudioBackend {
+    static func streamFormat(_ format: AVAudioFormat) -> AudioStreamFormat? {
+        let described = AudioStreamFormat(sampleRate: format.sampleRate, channels: Int(format.channelCount))
+        return described.isUsable ? described : nil
+    }
+
     static func failure(_ error: Error) -> ControlFailure {
         error as? ControlFailure
             ?? ControlFailure(code: ErrorCode.captureFailed, message: "The audio engine did not start: \(error)")
@@ -181,6 +200,7 @@ extension LiveAudioBackend {
     private func awaitSound(_ running: RunningEngine, input: InputTap) throws -> FirstSoundReport {
         let engine = running.engine
         return try FirstSoundWait(route: running.route, opensOutput: running.role == .voice).run(
+            inputFormat: { running.inputFormat },
             signals: {
                 FirstSoundSignals(
                     soundArrived: input.firstBuffer.hasArrived, anyBuffer: input.firstBuffer.anyBuffer,
@@ -207,6 +227,7 @@ extension LiveAudioBackend {
             _ = observeConfiguration(of: running)
             try engine.start()
             running.firstSound = try awaitSound(running, input: input)
+            running.report = running.describe()
         } catch {
             running.stop()
             throw error
@@ -214,9 +235,9 @@ extension LiveAudioBackend {
         return running
     }
 
-    func buildOutput(volume: Float, pinned: AudioDevice?) throws -> RunningEngine {
+    func buildOutput(volume: Float, choice: AudioDeviceChoice) throws -> RunningEngine {
         let engine = AVAudioEngine()
-        try LiveAudioBackend.pin(engine.outputNode, to: pinned)
+        try LiveAudioBackend.pin(engine.outputNode, to: choice.pinned.output)
         let (node, generation) = attachSpeech(to: engine, volume: volume)
         engine.prepare()
         do {
@@ -225,9 +246,11 @@ extension LiveAudioBackend {
             engine.mainMixerNode.removeTap(onBus: 0)
             throw error
         }
-        return observeConfiguration(
-            of: RunningEngine(
-                role: .output, engine: engine, sourceNode: node, generation: generation, hasInputTap: false))
+        let running = RunningEngine(
+            role: .output, engine: engine, sourceNode: node, generation: generation, hasInputTap: false)
+        running.route = choice.route
+        running.report = running.describe()
+        return observeConfiguration(of: running)
     }
 
     func buildVoice(_ request: VoiceEngineRequest) throws -> RunningEngine {
@@ -247,6 +270,7 @@ extension LiveAudioBackend {
             _ = observeConfiguration(of: running)
             try engine.start()
             running.firstSound = try awaitSound(running, input: input)
+            running.report = running.describe()
         } catch {
             running.stop()
             lastVoiceStopUptime = uptimeNanoseconds()

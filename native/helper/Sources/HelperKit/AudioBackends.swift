@@ -34,6 +34,8 @@ protocol AudioBackend: AnyObject {
     var speech: SpeechSource { get }
     var onSpeechMarks: (([SpeechMark]) -> Void)? { get set }
     var onEngineInterrupted: (() -> Void)? { get set }
+    var onEngineStarted: ((AudioEngineReport) -> Void)? { get set }
+    var onEngineFailed: ((AudioEngineFailure) -> Void)? { get set }
     var engineUse: EngineUse { get }
     func startCapture(_ request: CaptureRequest, completion: @escaping (ControlFailure?) -> Void)
     func applyVoiceProcessing(_ settings: VoiceProcessingSettings, completion: @escaping (ControlFailure?) -> Void)

@@ -5,6 +5,7 @@ import Testing
 private let builtIn = AudioDevice(id: "built-in", name: "MacBook Microphone", transport: .builtIn)
 private let headset = AudioDevice(id: "headset", name: "Office Headset", transport: .bluetooth)
 private let speakers = AudioDevice(id: "speakers", name: "MacBook Speakers", transport: .builtIn)
+private let callProfile = AudioStreamFormat(sampleRate: 16_000, channels: 1)
 
 private let millisecond: UInt64 = 1_000_000
 private let nothing = FirstSoundSignals(soundArrived: false, anyBuffer: false, engineStopped: false)
@@ -85,16 +86,16 @@ private func report(waited milliseconds: UInt64, restarts: Int = 0, anyBuffer: B
                 == .failed(report(waited: 1_000, restarts: 3)))
     }
 
-    @Test func theFailureNamesTheDeviceTheWaitAndTheRestarts() {
+    @Test func theFailureNamesTheDeviceItsNegotiatedFormatTheWaitAndTheRestarts() {
         #expect(
-            report(waited: 6_000, restarts: 1).failureMessage(device: headset)
-                == "The microphone (Office Headset, bluetooth) started but delivered no audio in 6.0 s, "
+            report(waited: 6_000, restarts: 1).failureMessage(device: headset, format: callProfile)
+                == "The microphone (Office Headset, bluetooth, 16000 Hz x1) started but delivered no audio in 6.0 s, "
                 + "after 1 engine restart.")
         #expect(
-            report(waited: 800, anyBuffer: true).failureMessage(device: builtIn)
+            report(waited: 800, anyBuffer: true).failureMessage(device: builtIn, format: nil)
                 == "The microphone (MacBook Microphone, builtIn) started but delivered only silence for 0.8 s.")
         #expect(
-            report(waited: 1_000, restarts: 3).failureMessage(device: nil)
+            report(waited: 1_000, restarts: 3).failureMessage(device: nil, format: nil)
                 == "The microphone started but delivered no audio in 1.0 s, after 3 engine restarts.")
     }
 
@@ -103,14 +104,18 @@ private func report(waited milliseconds: UInt64, restarts: Int = 0, anyBuffer: B
         #expect(!EngineStartAttempts.mayBegin(firstAttemptAtNanoseconds: 0, nowNanoseconds: 10_000 * millisecond))
     }
 
-    @Test func theFirstAudioReportCarriesTheTimeInMillisecondsAndTheDevice() {
+    @Test func theFirstAudioReportCarriesTheTimeTheDeviceAndItsNegotiatedFormat() {
         let first = CaptureFirstAudio(
-            afterNanoseconds: 1_834_400_000, attempts: 2, engineRestarts: 1, input: headset)
+            afterNanoseconds: 1_834_400_000, attempts: 2, engineRestarts: 1, input: headset, inputFormat: callProfile)
         #expect(first.json["afterMs"] == 1_834)
         #expect(first.json["attempts"] == 2)
         #expect(first.json["engineRestarts"] == 1)
         #expect(first.json["input"]?["transport"] == "bluetooth")
-        #expect(
-            CaptureFirstAudio(afterNanoseconds: 0, attempts: 1, engineRestarts: 0, input: nil).json["input"] == .null)
+        #expect(first.json["inputFormat"]?["sampleRate"] == 16_000)
+        #expect(first.json["inputFormat"]?["channels"] == 1)
+        let unknown = CaptureFirstAudio(
+            afterNanoseconds: 0, attempts: 1, engineRestarts: 0, input: nil, inputFormat: nil)
+        #expect(unknown.json["input"] == .null)
+        #expect(unknown.json["inputFormat"] == .null)
     }
 }

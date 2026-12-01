@@ -6,16 +6,31 @@ import type {
 
 export type AudioDevices = CommandResult<'audio.devices'>;
 type FirstAudio = CommandResult<'capture.start'>['firstAudio'];
+type DeviceFormat = NonNullable<NonNullable<FirstAudio>['inputFormat']>;
 
 export function describeDevice(device: AudioDevices['input']): string {
   return device === null ? 'none' : `${device.name} (${device.transport})`;
 }
 
+export function describeFormat({ sampleRate, channels }: DeviceFormat): string {
+  return `${String(Math.round(sampleRate))} Hz x${String(channels)}`;
+}
+
+function describeDeviceAndFormat(
+  device: AudioDevices['input'],
+  format: DeviceFormat | null,
+): string {
+  if (format === null) return describeDevice(device);
+  if (device === null) return `none (${describeFormat(format)})`;
+  return `${device.name} (${device.transport}, ${describeFormat(format)})`;
+}
+
 export function describeFirstAudio(firstAudio: FirstAudio): string | null {
   if (firstAudio == null) return null;
-  const { afterMs, attempts, engineRestarts, input } = firstAudio;
+  const { afterMs, attempts, engineRestarts, input, inputFormat } = firstAudio;
   return (
-    `capture started: first audio after ${String(afterMs)} ms, input ${describeDevice(input)}, ` +
+    `capture started: first audio after ${String(afterMs)} ms, ` +
+    `input ${describeDeviceAndFormat(input, inputFormat)}, ` +
     `attempts ${String(attempts)}, engine restarts ${String(engineRestarts)}`
   );
 }
@@ -78,6 +93,7 @@ export interface PipelineState {
   holder: string | null;
   audioDevices: AudioDevices | null;
   preferredDevicesSent: string;
+  audioEngineLines: Map<'output' | 'input' | 'voice', string>;
   playbackSampleRate: number;
   configured: string;
   captureChain: Promise<void>;
@@ -146,6 +162,7 @@ function initialState(): PipelineState {
     holder: null,
     audioDevices: null,
     preferredDevicesSent: '',
+    audioEngineLines: new Map(),
     playbackSampleRate: 16_000,
     configured: '',
     captureChain: Promise.resolve(),
