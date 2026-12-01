@@ -18,7 +18,8 @@ microphone. The event store holds person captions he never said, from 30/11 to 0
   built-in microphone took it: the headset was off.
 
 All of them came in with the call open, through the `tap` that listens between turns, while the assistant thought or
-waited. On 30/11 the input was the built-in microphone (`audio devices` lines of the service log).
+waited. From 16:53Z on 30/11, each one came through the built-in microphone: it is the input of the last
+`audio_devices_changed` event before it. The two earlier ones have no such event before them.
 
 What was already there:
 
