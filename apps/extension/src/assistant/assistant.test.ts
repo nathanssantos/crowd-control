@@ -11,6 +11,8 @@ import {
   assistantBar,
   attachedSessionOf,
   UNTITLED_PROJECT_CONVERSATION,
+  autonomyToggleOf,
+  conversationModeWords,
   modeNotice,
   modeWords,
   assistantNameOf,
@@ -131,7 +133,7 @@ describe('the assistant in the editor', () => {
     };
     const bar = assistantBar(workspaceWith({ projectConversation: connected }));
     expect(bar.tooltip).toBe(
-      'Case: pronto. Modo automático. Conversa ligada: Fila de PRs do web-port. Clique para abrir a cara.',
+      'Case: pronto. Modo do Claude Code ainda não lido. Conversa ligada: Fila de PRs do web-port. Clique para abrir a cara.',
     );
     expect(bar.accessibleLabel).toBe(
       'Case, pronto. Conversa ligada: Fila de PRs do web-port. Abrir a cara.',
@@ -206,6 +208,52 @@ describe('the mode of the assistant', () => {
     expect(modeWords('auto')).toBe('Modo automático');
     expect(modeNotice('Case', 'manual')).toBe('Case no modo manual: cada ação pede o seu sim.');
     expect(modeNotice('Case', 'auto')).toContain('modo automático');
+  });
+
+  it("with a conversation attached, the status bar tooltip carries that conversation's Claude Code mode, not the assistant's", () => {
+    const workspace = workspaceWith({
+      projectConversation: {
+        folder: '/dev/web-port',
+        sessionId: 'main-thread',
+        terminalId: null,
+        origin: 'running',
+        title: 'Fila de PRs',
+        canType: true,
+        permissionMode: 'auto',
+      },
+    });
+    const manual = {
+      ...workspace,
+      settings: {
+        ...workspace.settings,
+        assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name: 'Case', autonomy: 'manual' as const },
+      },
+    };
+    expect(assistantBar(manual).tooltip).toBe(
+      'Case: pronto. Modo do Claude Code: automático. Conversa ligada: Fila de PRs. Clique para abrir a cara.',
+    );
+    expect(conversationModeWords('plan')).toBe('Modo do Claude Code: plano');
+    expect(conversationModeWords('dontAsk')).toBe('Modo do Claude Code: dontAsk');
+  });
+
+  it("the mode command switches the assistant's own mode, and with a conversation attached it changes nothing and points to Claude Code", () => {
+    expect(autonomyToggleOf(null)).toEqual({ kind: 'switch', next: 'auto' });
+    expect(autonomyToggleOf(workspaceWith({}))).toEqual({ kind: 'switch', next: 'manual' });
+    expect(
+      autonomyToggleOf(
+        workspaceWith({
+          projectConversation: {
+            folder: '/dev/web-port',
+            sessionId: 'main-thread',
+            terminalId: null,
+            origin: 'running',
+            title: null,
+            canType: true,
+            permissionMode: 'auto',
+          },
+        }),
+      ),
+    ).toEqual({ kind: 'changes_in_claude_code' });
   });
 
   it('the status bar tooltip carries the manual mode when the person chose it', () => {
