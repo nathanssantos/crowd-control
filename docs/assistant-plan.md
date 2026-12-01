@@ -726,7 +726,12 @@ How it works **(proposed)**:
   not spoken, and the face does not change. The same command with more words is yours. Once the task is gone, the bare
   command is yours again. The first alarm after the service starts or attaches is not recognized yet, because no stop
   has listed the tasks. The answer of a loop's alarm starts with "⏳", so an answer whose first text starts with "⏳"
-  is never spoken, even to a typed prompt. The questions the session asks you still become notices as before.
+  is never spoken to a typed prompt. The questions the session asks you still become notices as before.
+- **A spoken request is always answered aloud (built, [ADR-0051](decisions/adr-0051-a-spoken-request-is-matched-to-its-turn-by-the-transcript.md)).**
+  A request said while Claude Code works waits until the transcript shows what happened to it: folded into the running
+  turn, whose final answer then becomes its reply, or taken as the next turn. A tick never silences it, even when the
+  answer starts with "⏳". A summary on the way is never dropped by the next request. A request never taken, or never
+  received, fails with its reason instead of leaving the face thinking.
 
 **The first word (measured, section 13.1).** The text arrives bit by bit, so it speaks the first sentence as soon as it
 closes. From the end of your utterance to its first word, the math gives 2.5 to 3 seconds with Sonnet and 4 to 5 with
