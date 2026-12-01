@@ -46,6 +46,11 @@ function viewOf({ input, output, inputs, outputs, preferredInput = null }: ViewP
   };
 }
 
+const CALL_PROFILE_MONO = { sampleRate: 16_000, channels: 1 };
+const CALL_PROFILE_TAP = { sampleRate: 16_000, channels: 2 };
+const MUSIC_PROFILE = { sampleRate: 44_100, channels: 2 };
+const BUILT_IN_MONO = { sampleRate: 48_000, channels: 1 };
+
 const LAPTOP = viewOf({ input: BUILT_IN_MIC, output: SPEAKERS });
 const HEADSET = viewOf({ input: HEADSET_IN, output: HEADSET_OUT });
 
@@ -98,14 +103,20 @@ describe('the audio devices the helper follows', () => {
     ]);
   });
 
-  it('each capture start logs how long the microphone took to deliver its first audio, on which device', async () => {
+  it('each capture start logs how long the microphone took to deliver its first audio, on which device and format', async () => {
     const infos: string[] = [];
     const { helper, pipeline } = await started({
       warn: () => undefined,
       info: (line) => infos.push(line),
     });
     helper.results.set('capture.start', {
-      firstAudio: { afterMs: 1834, attempts: 1, engineRestarts: 1, input: HEADSET_IN },
+      firstAudio: {
+        afterMs: 1834,
+        attempts: 1,
+        engineRestarts: 1,
+        input: HEADSET_IN,
+        inputFormat: CALL_PROFILE_MONO,
+      },
     });
     pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
@@ -115,7 +126,7 @@ describe('the audio devices the helper follows', () => {
     pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(infos.slice(1)).toEqual([
-      'capture started: first audio after 1834 ms, input Office Headset (bluetooth), attempts 1, engine restarts 1',
+      'capture started: first audio after 1834 ms, input Office Headset (bluetooth, 16000 Hz x1), attempts 1, engine restarts 1',
     ]);
   });
 
@@ -217,5 +228,107 @@ describe('the devices the person chose for the assistant', () => {
       logger: QUIET,
     });
     expect(pipeline.audioDevices()).toBeNull();
+  });
+});
+
+describe('the audio engines the helper starts', () => {
+  async function logged() {
+    const infos: string[] = [];
+    const warnings: string[] = [];
+    const { helper, pipeline } = await started({
+      warn: (line) => warnings.push(line),
+      info: (line) => infos.push(line),
+    });
+    infos.length = 0;
+    return { helper, pipeline, infos, warnings };
+  }
+
+  it('log the device, the Bluetooth profile and the negotiated format, once until they change', async () => {
+    const { helper, infos } = await logged();
+    const speechOnMusic = {
+      role: 'output' as const,
+      input: null,
+      output: { device: HEADSET_OUT, format: MUSIC_PROFILE, profile: 'music' as const },
+    };
+    helper.emit('audio.engineStarted', speechOnMusic);
+    helper.emit('audio.engineStarted', speechOnMusic);
+    helper.emit('audio.engineStarted', {
+      role: 'voice',
+      input: { device: HEADSET_IN, format: CALL_PROFILE_TAP, profile: 'call' },
+      output: { device: HEADSET_OUT, format: CALL_PROFILE_MONO, profile: 'call' },
+    });
+    helper.emit('audio.engineStarted', {
+      role: 'output',
+      input: null,
+      output: { device: HEADSET_OUT, format: CALL_PROFILE_MONO, profile: 'call' },
+    });
+    expect(infos).toEqual([
+      'audio engine: output on output Office Headset (bluetooth, music profile, 44100 Hz x2)',
+      'audio engine: voice on input Office Headset (bluetooth, call profile, 16000 Hz x2), ' +
+        'output Office Headset (bluetooth, call profile, 16000 Hz x1)',
+      'audio engine: output on output Office Headset (bluetooth, call profile, 16000 Hz x1)',
+    ]);
+  });
+
+  it('name the Mac microphone and the headphones apart when the headphones have no microphone', async () => {
+    const { helper, infos } = await logged();
+    helper.emit('audio.engineStarted', {
+      role: 'voice',
+      input: { device: BUILT_IN_MIC, format: BUILT_IN_MONO, profile: null },
+      output: { device: HEADSET_OUT, format: MUSIC_PROFILE, profile: 'music' },
+    });
+    expect(infos).toEqual([
+      'audio engine: voice on input MacBook Microphone (builtIn, 48000 Hz x1), ' +
+        'output Office Headset (bluetooth, music profile, 44100 Hz x2)',
+    ]);
+  });
+
+  it('a speech output that fails to start is a warning and a failed output, and the next start is logged again', async () => {
+    const { helper, pipeline, infos, warnings } = await logged();
+    const outputs: string[] = [];
+    pipeline.listenHealth((event) => {
+      if (event.kind === 'output') outputs.push(`${event.state}:${String(event.reason)}`);
+    });
+    const speechOnMusic = {
+      role: 'output' as const,
+      input: null,
+      output: { device: HEADSET_OUT, format: MUSIC_PROFILE, profile: 'music' as const },
+    };
+    helper.emit('audio.engineStarted', speechOnMusic);
+    helper.emit('audio.engineFailed', {
+      role: 'output',
+      message: 'The audio engine did not start',
+    });
+    helper.emit('audio.engineStarted', speechOnMusic);
+    expect(warnings).toEqual(['audio engine failed: output: The audio engine did not start']);
+    expect(outputs).toEqual(['failed:The audio engine did not start']);
+    expect(infos).toHaveLength(2);
+  });
+
+  it('a capture engine that fails while the microphone is open shows the microphone failed', async () => {
+    const { helper, pipeline, warnings } = await logged();
+    helper.results.set('capture.start', { firstAudio: null });
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    helper.emit('audio.engineFailed', {
+      role: 'voice',
+      message:
+        'The microphone (Office Headset, bluetooth, 16000 Hz x1) started but delivered no audio in 6.0 s.',
+    });
+    expect(warnings).toContain(
+      'audio engine failed: voice: The microphone (Office Headset, bluetooth, 16000 Hz x1) started but delivered no audio in 6.0 s.',
+    );
+    expect(pipeline.health()).toMatchObject({
+      microphone: 'failed',
+      microphoneReason:
+        'The microphone (Office Headset, bluetooth, 16000 Hz x1) started but delivered no audio in 6.0 s.',
+    });
+  });
+
+  it('a capture engine failure before the microphone opened is only logged, the capture start reports it', async () => {
+    const { helper, pipeline, warnings } = await logged();
+    helper.emit('audio.engineFailed', { role: 'input', message: 'There is no input device.' });
+    expect(warnings).toEqual(['audio engine failed: input: There is no input device.']);
+    expect(pipeline.health().microphone).toBe('off');
   });
 });
