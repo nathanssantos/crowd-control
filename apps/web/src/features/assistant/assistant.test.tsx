@@ -116,7 +116,9 @@ function resizeTo(width: number, height: number) {
 const WAKE_LISTENING = `Escutar o "Ei ${NAME}"`;
 const callButton = () => screen.getByRole('button', { name: 'Ligação' });
 
-async function renderWithItsOwnTurnRunning() {
+const STOP_WORK_HINT = `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`;
+
+async function renderWithItsOwnTurnRunning(stopWorkHint: string | RegExp = STOP_WORK_HINT) {
   const assistantInterrupt = vi.fn<ApiClient['assistantInterrupt']>().mockResolvedValue(undefined);
   const rendered = renderFace({
     status: { state: 'thinking', rootTurnRunning: true },
@@ -126,9 +128,7 @@ async function renderWithItsOwnTurnRunning() {
   const stopWork = screen.getByRole('button', { name: 'Parar' });
   expect(stopWork).toBeEnabled();
   stopWork.focus();
-  expect(await screen.findByRole('tooltip')).toHaveTextContent(
-    `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`,
-  );
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(stopWorkHint);
   return { ...rendered, assistantInterrupt, stopWork };
 }
 const wakeListeningButton = () => screen.getByRole('button', { name: WAKE_LISTENING });
@@ -193,6 +193,13 @@ describe('the face of the assistant', () => {
     await vi.waitFor(() => {
       expect(assistantTalk.mock.calls).toEqual([['tap'], ['press'], ['release']]);
     });
+  });
+
+  it('Calar says only that it silences the voice', async () => {
+    renderFace({ status: { state: 'speaking' } });
+    const stop = screen.getByRole('button', { name: 'Calar' });
+    stop.focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Calar a voz\.$/);
   });
 
   it('with no call the call button is not pressed and says how to call or speak one phrase', async () => {
@@ -1593,6 +1600,59 @@ describe('the native window of the helper', () => {
     expect(screen.queryByRole('textbox', { name: `Escrever para ${NAME}` })).toBeNull();
   });
 
+  async function tooltipOf(button: HTMLElement) {
+    act(() => {
+      button.focus();
+    });
+    const tooltip = await screen.findByRole('tooltip');
+    const shown = {
+      text: tooltip.textContent,
+      side: tooltip.closest('[data-side]')?.getAttribute('data-side'),
+    };
+    act(() => {
+      button.blur();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+    return shown;
+  }
+
+  it.each([168, 300])(
+    'in the circle at %i points, the tooltips are short; the top row opens below and the bottom row above',
+    async (side) => {
+      resizeTo(side, side);
+      renderFace({ status: { state: 'idle', conversation: 'asleep' } });
+      const model = screen.getByRole('button', { name: /^Modelo/ });
+      expect(await tooltipOf(model)).toEqual({
+        text: model.getAttribute('aria-label'),
+        side: 'bottom',
+      });
+      const effort = await tooltipOf(screen.getByRole('button', { name: /^Esforço/ }));
+      expect(effort.side).toBe('bottom');
+      expect(effort.text).toMatch(/^(Esforço: [\p{Ll} ]+|Sem nível de esforço)$/u);
+      expect(await tooltipOf(screen.getByRole('button', { name: 'Abrir no Claude Code' }))).toEqual(
+        { text: 'Abrir no Claude Code', side: 'bottom' },
+      );
+      expect(await tooltipOf(callButton())).toEqual({ text: 'Ligar', side: 'top' });
+      expect(await tooltipOf(wakeListeningButton())).toEqual({ text: 'Escutar', side: 'top' });
+      expect(await tooltipOf(screen.getByRole('button', { name: 'Modo automático' }))).toEqual({
+        text: 'Modo: automático',
+        side: 'top',
+      });
+    },
+  );
+
+  it('in the circle, the call and wake listening tooltips follow their state', async () => {
+    resizeTo(168, 168);
+    renderFace({ status: { state: 'idle', conversation: 'open' }, wakeByVoice: true });
+    expect(await tooltipOf(callButton())).toEqual({ text: 'Desligar', side: 'top' });
+    expect(await tooltipOf(screen.getByRole('button', { name: /^Escutar o/ }))).toEqual({
+      text: 'Parar de escutar',
+      side: 'top',
+    });
+  });
+
   const circleRowNames = () =>
     within(document.querySelector<HTMLElement>('[data-controls]') ?? document.body)
       .getAllByRole('button')
@@ -1616,7 +1676,7 @@ describe('the native window of the helper', () => {
       const stop = screen.getByRole('button', { name: 'Calar' });
       expect(stop).toBeEnabled();
       stop.focus();
-      expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Calar a voz\.$/);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Calar$/);
       await user.click(stop);
       expect(assistantStop).toHaveBeenCalledTimes(1);
     },
@@ -1625,7 +1685,7 @@ describe('the native window of the helper', () => {
   it('in the circle, while its own turn runs, the stop button becomes Parar and a click interrupts', async () => {
     resizeTo(168, 168);
     const { assistantInterrupt, assistantStop, stopWork, user } =
-      await renderWithItsOwnTurnRunning();
+      await renderWithItsOwnTurnRunning(/^Parar$/);
     expect(stopWork).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(assistantInterrupt).toHaveBeenCalledTimes(1);

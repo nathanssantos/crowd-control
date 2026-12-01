@@ -3,6 +3,7 @@ import { CommandToCopy } from '../../components/CommandToCopy.tsx';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { messages } from '../../messages.ts';
 import type { Opening } from './useOpenInClaudeCode.ts';
+import { type CircleRowPlace, tooltipPropsOf } from './circleRow.ts';
 import { askToShowTerminal, embedderOf } from '../terminal/terminalMessage.ts';
 
 const words = messages.assistant;
@@ -12,7 +13,22 @@ interface OpenInClaudeCodeButtonProps {
   waiting?: boolean;
   offWhileHandedOver?: boolean;
   size?: IconButtonSize;
+  circleRow?: CircleRowPlace;
   handedOverTo: { terminalId: string; showCommand: (terminalId: string) => void } | null;
+}
+
+function handedOverTooltipOf(circleRow: CircleRowPlace | undefined) {
+  return tooltipPropsOf(circleRow, {
+    long: words.handedOver,
+    short: words.circleHints.handedOver,
+  });
+}
+
+function openTooltipOf(circleRow: CircleRowPlace | undefined, waiting: boolean) {
+  return tooltipPropsOf(circleRow, {
+    long: waiting ? words.openingInClaudeCode : true,
+    short: waiting ? words.circleHints.openingInClaudeCode : words.circleHints.openInClaudeCode,
+  });
 }
 
 export function OpenInClaudeCodeButton({
@@ -21,10 +37,12 @@ export function OpenInClaudeCodeButton({
   handedOverTo,
   offWhileHandedOver = false,
   size = 'sm',
+  circleRow,
 }: OpenInClaudeCodeButtonProps) {
+  const handedOverTooltip = handedOverTooltipOf(circleRow);
   if (handedOverTo !== null && offWhileHandedOver) {
     return (
-      <IconButton label={words.openInClaudeCode} tooltip={words.handedOver} size={size} disabled>
+      <IconButton label={words.openInClaudeCode} {...handedOverTooltip} size={size} disabled>
         <CommandIcon />
       </IconButton>
     );
@@ -33,7 +51,7 @@ export function OpenInClaudeCodeButton({
     return (
       <IconButton
         label={words.showTerminal}
-        tooltip={words.handedOver}
+        {...handedOverTooltip}
         size={size}
         onClick={() => {
           const embedder = embedderOf(window);
@@ -48,7 +66,7 @@ export function OpenInClaudeCodeButton({
   return (
     <IconButton
       label={words.openInClaudeCode}
-      tooltip={waiting ? words.openingInClaudeCode : true}
+      {...openTooltipOf(circleRow, waiting)}
       size={size}
       disabled={waiting}
       aria-busy={waiting}

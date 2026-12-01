@@ -9,6 +9,7 @@ export interface ModeShown {
   automatic: boolean;
   label: string;
   tooltip: string;
+  circleTooltip: string;
   heard: string;
   next: Autonomy | null;
 }
@@ -19,6 +20,7 @@ function assistantModeShown(autonomy: Autonomy): ModeShown {
     automatic,
     label: words.modeLabel(automatic),
     tooltip: words.modeHint(automatic),
+    circleTooltip: words.circleHints.mode(automatic),
     heard: words.modeChanged(automatic),
     next: automatic ? 'manual' : 'auto',
   };
@@ -39,6 +41,7 @@ function conversationModeShown(permissionMode: string | null): ModeShown {
     automatic: permissionMode !== null && AUTOMATIC_PERMISSION_MODES.has(permissionMode),
     label: words.readOnlyControl(control, words.conversationModeReadOnly),
     tooltip: `${conversationModeHintOf(permissionMode)} ${words.conversationModeReadOnly}`,
+    circleTooltip: words.circleHints.conversationMode(name),
     heard: `${control}.`,
     next: null,
   };

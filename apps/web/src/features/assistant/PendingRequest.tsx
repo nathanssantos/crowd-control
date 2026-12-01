@@ -8,7 +8,13 @@ import {
 } from '@crowd-control/ui';
 import { type CSSProperties, useEffect, useState } from 'react';
 import { messages } from '../../messages.ts';
-import { CIRCLE_BOTTOM_ROW, CIRCLE_ROW, ICON_HALO } from './circleRow.ts';
+import {
+  CIRCLE_BOTTOM_ROW,
+  CIRCLE_ROW,
+  type CircleRowPlace,
+  ICON_HALO,
+  tooltipPropsOf,
+} from './circleRow.ts';
 import { useCircleControlSize } from './useCircleControlSize.ts';
 
 const words = messages.assistant;
@@ -152,17 +158,29 @@ interface PendingButtonsProps {
   onSend: () => void;
   onCancel: () => void;
   size?: IconButtonSize;
+  circleRow?: CircleRowPlace;
 }
 
-function PendingRequestButtons({ onSend, onCancel, size = 'sm' }: PendingButtonsProps) {
+function PendingRequestButtons({ onSend, onCancel, size = 'sm', circleRow }: PendingButtonsProps) {
   return (
     <>
-      <IconButton label={words.sendNow} tooltip={words.sendNowHint} size={size} onClick={onSend}>
+      <IconButton
+        label={words.sendNow}
+        {...tooltipPropsOf(circleRow, {
+          long: words.sendNowHint,
+          short: words.circleHints.sendNow,
+        })}
+        size={size}
+        onClick={onSend}
+      >
         <SendNowIcon />
       </IconButton>
       <IconButton
         label={words.cancelRequest}
-        tooltip={words.cancelRequestHint}
+        {...tooltipPropsOf(circleRow, {
+          long: words.cancelRequestHint,
+          short: words.circleHints.cancelRequest,
+        })}
         size={size}
         onClick={onCancel}
       >
@@ -172,7 +190,7 @@ function PendingRequestButtons({ onSend, onCancel, size = 'sm' }: PendingButtons
   );
 }
 
-function CircleRowOfPendingButtons(props: Omit<PendingButtonsProps, 'size'>) {
+function CircleRowOfPendingButtons(props: Omit<PendingButtonsProps, 'size' | 'circleRow'>) {
   const size = useCircleControlSize();
   return (
     <div
@@ -180,7 +198,7 @@ function CircleRowOfPendingButtons(props: Omit<PendingButtonsProps, 'size'>) {
       data-pending-controls=""
       className={cx(CIRCLE_ROW, CIRCLE_BOTTOM_ROW, ICON_HALO)}
     >
-      <PendingRequestButtons {...props} size={size} />
+      <PendingRequestButtons {...props} size={size} circleRow="bottom" />
     </div>
   );
 }

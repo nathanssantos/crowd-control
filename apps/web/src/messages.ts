@@ -666,6 +666,22 @@ export const messages = {
         ? `Escutando o "${sentenceStart(wakePhrase)}". Clique para parar de escutar.`
         : `Não está escutando: o microfone fica fechado. Clique para escutar o "${sentenceStart(wakePhrase)}".`,
     stop: 'Calar',
+    circleHints: {
+      call: (open: boolean) => (open ? 'Desligar' : 'Ligar'),
+      wakeListening: (on: boolean) => (on ? 'Parar de escutar' : 'Escutar'),
+      stop: 'Calar',
+      stopWork: 'Parar',
+      mode: (auto: boolean) => (auto ? 'Modo: automático' : 'Modo: manual'),
+      conversationMode: (mode: string) => `Modo do Claude Code: ${mode}`,
+      model: (model: string) => `Modelo: ${model}`,
+      effort: (effort: string) => `Esforço: ${effort.toLocaleLowerCase('pt-BR')}`,
+      noEffort: 'Sem nível de esforço',
+      openInClaudeCode: 'Abrir no Claude Code',
+      openingInClaudeCode: 'Abrindo no Claude Code',
+      handedOver: 'Aberta no Claude Code',
+      sendNow: 'Mandar agora',
+      cancelRequest: 'Cancelar',
+    },
     volume: 'Volume da voz',
     volumeButton: 'Volume e voz',
     voiceSwitchHint: (on: boolean, percent: number) =>

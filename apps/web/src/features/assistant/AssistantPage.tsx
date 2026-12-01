@@ -63,7 +63,13 @@ import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { useCircleControlSize } from './useCircleControlSize.ts';
-import { CIRCLE_BOTTOM_ROW, CIRCLE_ROW, ICON_HALO } from './circleRow.ts';
+import {
+  CIRCLE_BOTTOM_ROW,
+  CIRCLE_ROW,
+  type CircleRowPlace,
+  ICON_HALO,
+  tooltipPropsOf,
+} from './circleRow.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
 import { faceFolderOf } from './faceFolder.ts';
 import {
@@ -315,6 +321,7 @@ interface SettingControlProps {
   saving: boolean;
   save: Save;
   size?: IconButtonSize;
+  circleRow?: CircleRowPlace;
 }
 
 function VoiceOnButton({ settings, saving, save }: SettingControlProps) {
@@ -448,6 +455,11 @@ function effortTooltipOf(choice: ModelChoice): string {
   return choice.effortAccepted ? hint : `${hint} ${words.effortNotAccepted(modelLabel)}`;
 }
 
+function effortCircleTooltipOf(choice: ModelChoice): string {
+  if (choice.currentModel?.effortLevels.length === 0) return words.circleHints.noEffort;
+  return words.circleHints.effort(effortLabelOf(choice));
+}
+
 interface ShownChoice {
   modeHeard: string;
   model: string;
@@ -528,14 +540,18 @@ interface CallButtonProps {
   talkPress: TalkPress;
   talk: (action: TalkAction) => void;
   size?: IconButtonSize;
+  circleRow?: CircleRowPlace;
 }
 
-function CallButton({ status, blocked, talkPress, talk, size = 'sm' }: CallButtonProps) {
+function CallButton({ status, blocked, talkPress, talk, size = 'sm', circleRow }: CallButtonProps) {
   const open = status.conversation === 'open';
   return (
     <IconButton
       label={words.call}
-      tooltip={words.callHint(open)}
+      {...tooltipPropsOf(circleRow, {
+        long: words.callHint(open),
+        short: words.circleHints.call(open),
+      })}
       size={size}
       className={cx('touch-none select-none', RECORDING)}
       aria-pressed={open || status.talk === 'hold'}
@@ -552,13 +568,22 @@ function CallButton({ status, blocked, talkPress, talk, size = 'sm' }: CallButto
   );
 }
 
-function WakeListeningButton({ settings, saving, save, size = 'sm' }: SettingControlProps) {
+function WakeListeningButton({
+  settings,
+  saving,
+  save,
+  size = 'sm',
+  circleRow,
+}: SettingControlProps) {
   const on = settings.wakeByVoice;
   const wakePhrase = wakePhrasesOf(settings)[0] ?? settings.name;
   return (
     <IconButton
       label={words.wakeListening(wakePhrase)}
-      tooltip={words.wakeListeningHint({ on, wakePhrase })}
+      {...tooltipPropsOf(circleRow, {
+        long: words.wakeListeningHint({ on, wakePhrase }),
+        short: words.circleHints.wakeListening(on),
+      })}
       size={size}
       className={PRESSED}
       aria-pressed={on}
@@ -577,14 +602,15 @@ interface ModeButtonProps {
   saving: boolean;
   save: Save;
   size?: IconButtonSize;
+  circleRow?: CircleRowPlace;
 }
 
-function ModeButton({ mode, saving, save, size = 'sm' }: ModeButtonProps) {
+function ModeButton({ mode, saving, save, size = 'sm', circleRow }: ModeButtonProps) {
   const { next } = mode;
   return (
     <IconButton
       label={mode.label}
-      tooltip={mode.tooltip}
+      {...tooltipPropsOf(circleRow, { long: mode.tooltip, short: mode.circleTooltip })}
       size={size}
       className={cx(PRESSED, READ_ONLY)}
       aria-pressed={mode.automatic}
@@ -610,18 +636,22 @@ function ModeAnnouncement({ heard }: { heard: string }) {
 interface ChoiceControlProps {
   choice: ModelChoice;
   size?: IconButtonSize;
+  circleRow?: CircleRowPlace;
 }
 
 function choiceLocked(choice: ModelChoice): boolean {
   return choice.saving || choice.readOnlyReason !== null;
 }
 
-function ModelCycle({ choice, size = 'sm' }: ChoiceControlProps) {
+function ModelCycle({ choice, size = 'sm', circleRow }: ChoiceControlProps) {
   const { modelLabel, nextModel } = choice;
   return (
     <IconButton
       label={controlNameOf(choice, words.modelControl(modelLabel))}
-      tooltip={words.modelHint(modelLabel, nextModel?.label ?? modelLabel)}
+      {...tooltipPropsOf(circleRow, {
+        long: words.modelHint(modelLabel, nextModel?.label ?? modelLabel),
+        short: words.circleHints.model(modelLabel),
+      })}
       size={size}
       disabled={choiceLocked(choice)}
       onClick={() => {
@@ -633,11 +663,14 @@ function ModelCycle({ choice, size = 'sm' }: ChoiceControlProps) {
   );
 }
 
-function EffortCycle({ choice, size = 'sm' }: ChoiceControlProps) {
+function EffortCycle({ choice, size = 'sm', circleRow }: ChoiceControlProps) {
   return (
     <IconButton
       label={controlNameOf(choice, words.effortControl(effortLabelOf(choice)))}
-      tooltip={effortTooltipOf(choice)}
+      {...tooltipPropsOf(circleRow, {
+        long: effortTooltipOf(choice),
+        short: effortCircleTooltipOf(choice),
+      })}
       size={size}
       disabled={choiceLocked(choice) || choice.effortChoices.length < 2}
       onClick={() => {
@@ -766,8 +799,8 @@ function CircleTopRow({ view, pointerInside, actions, choice, handOver, size }: 
       data-controls-top=""
       className={cx(CIRCLE_ROW, 'top-[16%]', ICON_HALO, shownWhen(pointerInside))}
     >
-      <ModelCycle choice={choice} size={size} />
-      <EffortCycle choice={choice} size={size} />
+      <ModelCycle choice={choice} size={size} circleRow="top" />
+      <EffortCycle choice={choice} size={size} circleRow="top" />
       <OpenInClaudeCodeButton
         onOpen={() => {
           handOver.open(actions.openInTheLargerWindow);
@@ -776,6 +809,7 @@ function CircleTopRow({ view, pointerInside, actions, choice, handOver, size }: 
         handedOverTo={handedOverOf(view.status, handOver)}
         offWhileHandedOver
         size={size}
+        circleRow="top"
       />
     </div>
   );
@@ -785,7 +819,7 @@ function CircleBottomRow(props: CircleRowProps) {
   const { view, settings, pointerInside, blocked, talkPress, actions, saver, save, size, mode } =
     props;
   const { status } = view;
-  const control = { settings, saving: saver.saving, save, size };
+  const control = { settings, saving: saver.saving, save, size, circleRow: 'bottom' as const };
   return (
     <div
       data-window-no-drag=""
@@ -798,10 +832,17 @@ function CircleBottomRow(props: CircleRowProps) {
         talkPress={talkPress}
         talk={actions.talk}
         size={size}
+        circleRow="bottom"
       />
       <WakeListeningButton {...control} />
-      <StopButton status={status} name={settings.name} actions={actions} size={size} />
-      <ModeButton mode={mode} saving={saver.saving} save={save} size={size} />
+      <StopButton
+        status={status}
+        name={settings.name}
+        actions={actions}
+        size={size}
+        circleRow="bottom"
+      />
+      <ModeButton mode={mode} saving={saver.saving} save={save} size={size} circleRow="bottom" />
     </div>
   );
 }
@@ -1076,14 +1117,18 @@ interface StopButtonProps {
   name: string;
   actions: Actions;
   size?: IconButtonSize;
+  circleRow?: CircleRowPlace;
 }
 
-function StopButton({ status, name, actions, size = 'sm' }: StopButtonProps) {
+function StopButton({ status, name, actions, size = 'sm', circleRow }: StopButtonProps) {
   const stopsWork = status.rootTurnRunning;
   return (
     <IconButton
       label={stopsWork ? words.stopWork : words.stop}
-      tooltip={stopsWork ? words.stopWorkHint(name) : words.stopHint}
+      {...tooltipPropsOf(circleRow, {
+        long: stopsWork ? words.stopWorkHint(name) : words.stopHint,
+        short: stopsWork ? words.circleHints.stopWork : words.circleHints.stop,
+      })}
       size={size}
       disabled={!stopsWork && status.state !== 'speaking'}
       onClick={stopsWork ? actions.interrupt : actions.stop}
