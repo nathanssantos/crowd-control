@@ -620,8 +620,16 @@ function continuableNow(core: Core): boolean {
   return core.options.clock.now().getTime() - continuable.endedAt <= CONTINUE_WINDOW_MS;
 }
 
+function silenceAnnouncements(core: Core, { stopSent }: { stopSent: boolean }): void {
+  if (core.announcements.size === 0) return;
+  core.announcements.clear();
+  if (!stopSent) send(core, { kind: 'stop_speaking' });
+}
+
 function leaveConversation(core: Core): void {
+  const turnWasSpeaking = (core.turn?.pending.length ?? 0) > 0;
   silenceTurn(core);
+  silenceAnnouncements(core, { stopSent: turnWasSpeaking });
   core.phase = 'idle';
   core.talk = 'none';
   cancelTimer(core, 'listen');

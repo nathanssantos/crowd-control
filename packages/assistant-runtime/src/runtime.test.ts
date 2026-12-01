@@ -1828,6 +1828,35 @@ describe('an announcement spoken through the assistant', () => {
     ).toEqual([0.85, 1.25]);
   });
 
+  const SAMPLE = 'Olá, eu sou Case. É assim que eu falo.';
+  const silencers = {
+    mute: (rig: Bench) => {
+      rig.runtime.setMuted(true);
+    },
+    'the stop button': (rig: Bench) => {
+      rig.runtime.stopSpeaking();
+    },
+    'the voice switched off': (rig: Bench) => {
+      rig.change({ voiceOn: false });
+    },
+  };
+
+  it.each(Object.entries(silencers))(
+    '%s stops an announcement still being spoken, so the next phrase is not taken as its own voice',
+    (_silencer, silence) => {
+      const rig = bench();
+      rig.runtime.announce(SAMPLE);
+      expect(rig.state()).toBe('speaking');
+      silence(rig);
+      expect(rig.kinds()).toContain('stop_speaking');
+      expect(rig.state()).toBe('idle');
+      rig.change({ voiceOn: true });
+      rig.runtime.talk('tap');
+      expect(rig.say('qual o seu humor')).toBe(true);
+      expect(rig.heard()).toEqual(['qual o seu humor']);
+    },
+  );
+
   it('with the voice off or unavailable it says why and speaks nothing; a closed microphone does not stop it', () => {
     expect(bench({ voiceOn: false }).runtime.announce('oi')).toBe('voice_off');
     const closed = bench();
