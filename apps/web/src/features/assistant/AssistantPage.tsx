@@ -85,6 +85,7 @@ import {
   optionsChoiceOf,
 } from './conversationOptions.ts';
 import { WaitingItems } from './WaitingItems.tsx';
+import { type ModeShown, modeShownOf } from './conversationMode.ts';
 
 const words = messages.assistant;
 const WHOLE = 100;
@@ -105,6 +106,7 @@ const CIRCLE_LINE_HEIGHT = 'h-[86%]';
 const GLASS_TINT = 'bg-canvas/20';
 const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
+const READ_ONLY = 'aria-disabled:cursor-default';
 const COLUMN = 'mx-auto w-full max-w-186';
 const FACE_MAKES_ROOM = 'transition-[max-height] duration-200 motion-reduce:transition-none';
 const STATUS_TEXT: StatusText = 'hidden';
@@ -445,13 +447,13 @@ function effortTooltipOf(choice: ModelChoice): string {
 }
 
 interface ShownChoice {
-  autonomy: Settings['autonomy'];
+  modeHeard: string;
   model: string;
   effort: string | null;
 }
 
 function changeHeard(before: ShownChoice, now: ShownChoice): string | null {
-  if (before.autonomy !== now.autonomy) return words.modeChanged(now.autonomy === 'auto');
+  if (before.modeHeard !== now.modeHeard) return now.modeHeard;
   if (before.model !== now.model) return words.modelChanged(now.model);
   if (before.effort !== now.effort) {
     return words.effortChanged(words.efforts[now.effort ?? 'default'] ?? '');
@@ -459,15 +461,15 @@ function changeHeard(before: ShownChoice, now: ShownChoice): string | null {
   return null;
 }
 
-function useChoiceAnnouncement({ autonomy, model, effort }: ShownChoice): string {
+function useChoiceAnnouncement({ modeHeard, model, effort }: ShownChoice): string {
   const [heard, setHeard] = useState('');
-  const shown = useRef({ autonomy, model, effort });
+  const shown = useRef({ modeHeard, model, effort });
   useEffect(() => {
     const before = shown.current;
-    shown.current = { autonomy, model, effort };
+    shown.current = { modeHeard, model, effort };
     const change = changeHeard(before, shown.current);
     if (change !== null) setHeard(change);
-  }, [autonomy, model, effort]);
+  }, [modeHeard, model, effort]);
   return heard;
 }
 
@@ -567,21 +569,28 @@ function WakeListeningButton({ settings, saving, save }: SettingControlProps) {
   );
 }
 
-function ModeButton({ settings, saving, save }: SettingControlProps) {
-  const auto = settings.autonomy === 'auto';
+interface ModeButtonProps {
+  mode: ModeShown;
+  saving: boolean;
+  save: Save;
+}
+
+function ModeButton({ mode, saving, save }: ModeButtonProps) {
+  const { next } = mode;
   return (
     <IconButton
-      label={words.modeLabel(auto)}
-      tooltip={words.modeHint(auto)}
+      label={mode.label}
+      tooltip={mode.tooltip}
       size="sm"
-      className={PRESSED}
-      aria-pressed={auto}
+      className={cx(PRESSED, READ_ONLY)}
+      aria-pressed={mode.automatic}
+      {...(next === null ? { 'aria-disabled': true } : {})}
       disabled={saving}
       onClick={() => {
-        save({ autonomy: auto ? 'manual' : 'auto' });
+        if (next !== null) save({ autonomy: next });
       }}
     >
-      {auto ? <AutoModeIcon /> : <ManualModeIcon />}
+      {mode.automatic ? <AutoModeIcon /> : <ManualModeIcon />}
     </IconButton>
   );
 }
@@ -733,6 +742,7 @@ interface AssistantLayoutProps {
   saver: Saver;
   save: Save;
   choice: ModelChoice;
+  mode: ModeShown;
   handOver: HandOver;
   inTab: boolean;
   fillsWindow: boolean;
@@ -745,7 +755,7 @@ function shownWhen(visible: boolean): string {
 function CircleControls(props: AssistantLayoutProps) {
   const { view, settings, pointerInside, blocked, talkPress, actions, saver, save, choice } = props;
   const { status } = view;
-  const { handOver } = props;
+  const { handOver, mode } = props;
   return (
     <>
       <div
@@ -779,7 +789,7 @@ function CircleControls(props: AssistantLayoutProps) {
       >
         <CallButton status={status} blocked={blocked} talkPress={talkPress} talk={actions.talk} />
         <WakeListeningButton settings={settings} saving={saver.saving} save={save} />
-        <ModeButton settings={settings} saving={saver.saving} save={save} />
+        <ModeButton mode={mode} saving={saver.saving} save={save} />
       </div>
     </>
   );
@@ -1061,7 +1071,7 @@ function SpeechButtons(props: AssistantLayoutProps & VolumeToggle) {
 
 function FullControls(props: AssistantLayoutProps & VolumeToggle) {
   const { view, settings, pointerInside, blocked, talkPress, actions, saver, save, choice } = props;
-  const { inTab, handOver } = props;
+  const { inTab, handOver, mode } = props;
   const control = { settings, saving: saver.saving, save };
   return (
     <div
@@ -1080,7 +1090,7 @@ function FullControls(props: AssistantLayoutProps & VolumeToggle) {
       />
       <WakeListeningButton {...control} />
       <SpeechButtons {...props} />
-      <ModeButton {...control} />
+      <ModeButton mode={mode} saving={saver.saving} save={save} />
       {inTab ? <HandOverButton status={view.status} handOver={handOver} /> : null}
       <ModelAndEffort {...control} choice={choice} />
     </div>
@@ -1224,8 +1234,12 @@ function useAssistantInputs() {
     saver,
     actions,
   });
-  const heard = useChoiceAnnouncement({
+  const mode = modeShownOf({
     autonomy: settings.autonomy,
+    attached: view.status.projectConversation,
+  });
+  const heard = useChoiceAnnouncement({
+    modeHeard: mode.heard,
     model: choice.modelLabel,
     effort: choice.effortShown,
   });
@@ -1239,6 +1253,7 @@ function useAssistantInputs() {
     actions,
     handOver,
     choice,
+    mode,
     heard,
     statusText: statusTextOf(window.location.search),
   };
