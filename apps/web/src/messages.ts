@@ -668,8 +668,10 @@ export const messages = {
     stop: 'Calar',
     volume: 'Volume da voz',
     volumeButton: 'Volume e voz',
-    volumeHint: (aloud: boolean, percent: number) =>
-      aloud ? `Voz ligada, volume em ${String(percent)}%.` : 'Sem voz: a resposta vem só em texto.',
+    voiceSwitchHint: (on: boolean, percent: number) =>
+      on
+        ? `Voz ligada, volume em ${String(percent)}%. Clique para desligar.`
+        : 'Voz desligada: a resposta vem só em texto. Clique para ligar.',
     stopHint: 'Calar a voz. O resto vai para a legenda.',
     stopWork: 'Parar',
     stopWorkHint: (name: string) => `Parar: cala a voz e interrompe o que ${name} está fazendo.`,

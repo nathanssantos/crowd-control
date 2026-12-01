@@ -22,6 +22,7 @@ import {
   IconButton,
   CallIcon,
   CallOpenIcon,
+  ChevronIcon,
   AutoModeIcon,
   EffortIcon,
   ListeningIcon,
@@ -979,15 +980,51 @@ interface VolumeToggle {
   onVolumeOpen: (change: (open: boolean) => boolean) => void;
 }
 
-function SpeechButtons({
-  view,
+function SpeakerSplitButton({
   settings,
-  actions,
+  saver,
+  save,
   volumeId,
   volumeOpen,
   onVolumeOpen,
 }: AssistantLayoutProps & VolumeToggle) {
-  const silent = !speaksAloud(settings);
+  const on = settings.voiceOn;
+  return (
+    <div data-speaker="" className="inline-flex items-center">
+      <IconButton
+        label={words.voiceOn}
+        tooltip={words.voiceSwitchHint(on, Math.round(settings.speechVolume * WHOLE))}
+        size="sm"
+        role="switch"
+        aria-checked={on}
+        disabled={saver.saving}
+        onClick={() => {
+          save({ voiceOn: !on });
+        }}
+      >
+        {speaksAloud(settings) ? <VolumeIcon /> : <SilenceIcon />}
+      </IconButton>
+      <IconButton
+        label={words.volumeButton}
+        size="sm"
+        className={cx(
+          'w-6 aria-expanded:text-accent',
+          '[&_svg]:transition-transform [&_svg]:duration-150 aria-expanded:[&_svg]:rotate-90',
+        )}
+        aria-expanded={volumeOpen}
+        aria-controls={volumeId}
+        onClick={() => {
+          onVolumeOpen((open) => !open);
+        }}
+      >
+        <ChevronIcon size="small" />
+      </IconButton>
+    </div>
+  );
+}
+
+function SpeechButtons(props: AssistantLayoutProps & VolumeToggle) {
+  const { view, settings, actions } = props;
   const stopsWork = view.status.rootTurnRunning;
   return (
     <>
@@ -1000,19 +1037,7 @@ function SpeechButtons({
       >
         <StopSpeakingIcon />
       </IconButton>
-      <IconButton
-        label={words.volumeButton}
-        tooltip={words.volumeHint(!silent, Math.round(settings.speechVolume * WHOLE))}
-        size="sm"
-        className="aria-expanded:text-accent"
-        aria-expanded={volumeOpen}
-        aria-controls={volumeId}
-        onClick={() => {
-          onVolumeOpen((open) => !open);
-        }}
-      >
-        {silent ? <SilenceIcon /> : <VolumeIcon />}
-      </IconButton>
+      <SpeakerSplitButton {...props} />
     </>
   );
 }

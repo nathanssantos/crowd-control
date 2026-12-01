@@ -309,6 +309,7 @@ describe('the face of the assistant', () => {
       const control = screen.getByRole('button', { name });
       expect(control).toHaveTextContent('');
     }
+    expect(screen.getByRole('switch', { name: 'Voz' })).toHaveTextContent('');
   });
 
   it('a request the service refuses shows a notice', async () => {
@@ -375,11 +376,17 @@ describe('the mode of the assistant', () => {
   });
 
   it('each control has its own drawing, and the ear and the speaker change shape with their state', () => {
-    renderFace({ wakeByVoice: false, settings: { voiceOn: false } });
+    const drawingOf = (control: HTMLElement) => control.querySelector('svg')?.innerHTML ?? '';
+    const speaker = () => drawingOf(screen.getByRole('switch', { name: 'Voz' }));
+    const { unmount } = renderFace({ wakeByVoice: false, settings: { voiceOn: false } });
     const drawings = ['Ligação', WAKE_LISTENING, 'Calar', 'Volume e voz', 'Modo automático'].map(
-      (name) => screen.getByRole('button', { name }).querySelector('svg')?.innerHTML ?? '',
+      (name) => drawingOf(screen.getByRole('button', { name })),
     );
-    expect(new Set(drawings).size).toBe(drawings.length);
+    const muted = speaker();
+    expect(new Set([...drawings, muted]).size).toBe(drawings.length + 1);
+    unmount();
+    renderFace({ settings: { voiceOn: true, speechVolume: 0.8 } });
+    expect(speaker()).not.toBe(muted);
   });
 });
 
@@ -976,6 +983,54 @@ describe('the volume and the voice', () => {
     await user.click(screen.getByRole('button', { name: 'Volume e voz' }));
     await user.click(screen.getByRole('button', { name: 'Voz' }));
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+  });
+
+  it('one click on the speaker turns the voice off, keeps the volume, and leaves the panel closed', async () => {
+    const { updateSettings, user } = renderFace({ settings: { voiceOn: true, speechVolume: 0.6 } });
+    const speaker = screen.getByRole('switch', { name: 'Voz' });
+    expect(speaker).toHaveAttribute('aria-checked', 'true');
+    await user.click(speaker);
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+    expect(screen.getByRole('button', { name: 'Volume e voz' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('with the voice off the speaker shows it off, and one click turns it back on with the same volume', async () => {
+    const { updateSettings, user } = renderFace({
+      settings: { voiceOn: false, speechVolume: 0.6 },
+    });
+    const speaker = screen.getByRole('switch', { name: 'Voz' });
+    expect(speaker).toHaveAttribute('aria-checked', 'false');
+    await user.click(speaker);
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: true } });
+  });
+
+  it('the arrow next to the speaker opens and closes the volume and voice panel', async () => {
+    const { updateSettings, user } = renderFace();
+    const arrow = screen.getByRole('button', { name: 'Volume e voz' });
+    expect(arrow).toHaveAttribute('aria-controls');
+    await user.click(arrow);
+    expect(arrow).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('slider', { name: 'Volume da voz' })).toBeInTheDocument();
+    await user.click(arrow);
+    expect(arrow).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('the keyboard reaches both halves: Space switches the voice, and Enter on the arrow opens the panel', async () => {
+    const { updateSettings, user } = renderFace({ settings: { voiceOn: true } });
+    screen.getByRole('switch', { name: 'Voz' }).focus();
+    await user.keyboard(' ');
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+    await user.tab();
+    const arrow = screen.getByRole('button', { name: 'Volume e voz' });
+    expect(arrow).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(arrow).toHaveAttribute('aria-expanded', 'true');
   });
 
   it.each([[{ voiceOn: false }], [{ speechVolume: 0 }]])(
