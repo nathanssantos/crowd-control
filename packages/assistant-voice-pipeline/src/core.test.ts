@@ -311,8 +311,13 @@ describe('the wake phrase', () => {
     const { voice, events } = await started();
     voice.emit({ name: 'speak.started', at: 1, data: { id: 's1' } });
     voice.emit({ name: 'model.state', at: 1, data: { model: 'kokoro', state: 'ready' } });
-    voice.emit({ name: 'error', at: 1, data: { code: 'transcription.failed', message: 'x' } });
     expect(events).toEqual([]);
+  });
+
+  it('a transcription that fails reaches the port as a dropped capture, so a held sentence stops waiting', async () => {
+    const { voice, events } = await started();
+    voice.emit({ name: 'error', at: 1, data: { code: 'transcription.failed', message: 'x' } });
+    expect(events).toEqual([{ kind: 'utterance_dropped', reason: 'transcription.failed' }]);
   });
 });
 

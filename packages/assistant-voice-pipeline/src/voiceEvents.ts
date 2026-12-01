@@ -24,6 +24,7 @@ import {
 } from './wakeDiagnostics.ts';
 
 const INSTALL_FAILED_CODE = 'voice.installFailed';
+const TRANSCRIPTION_FAILED_CODE = 'transcription.failed';
 
 type VoiceEventName = VoiceProcessEvent['name'];
 type VoiceEventOf<E extends VoiceEventName> = Extract<VoiceProcessEvent, { name: E }>;
@@ -119,7 +120,10 @@ function voiceFailed(context: PipelineContext, event: VoiceEventOf<'error'>): vo
   if (data.speechId !== undefined) {
     finishSpeech(context, { speechId: data.speechId, completed: false });
   }
-  if (data.code === 'transcription.failed') releaseSpeechStart(context);
+  if (data.code === TRANSCRIPTION_FAILED_CODE) {
+    context.emit({ kind: 'utterance_dropped', reason: TRANSCRIPTION_FAILED_CODE });
+    releaseSpeechStart(context);
+  }
 }
 
 function speakingStarted(context: PipelineContext, event: VoiceEventOf<'speak.started'>): void {
