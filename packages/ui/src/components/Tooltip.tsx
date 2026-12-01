@@ -4,6 +4,9 @@ import { cx } from '../cx.ts';
 
 const OPEN_DELAY_MS = 300;
 const BESIDE_OFFSET_PX = 6;
+const COLLISION_PADDING_PX = 8;
+const WIDEST = 'max-w-xs';
+const WIDEST_INSIDE_THE_WINDOW = 'max-w-[min(var(--container-xs),calc(100vw-1rem))]';
 
 export type TooltipPlacement = 'beside' | 'over';
 
@@ -13,6 +16,7 @@ export interface TooltipProps {
   side?: 'top' | 'right' | 'bottom' | 'left';
   disabled?: boolean;
   placement?: TooltipPlacement;
+  fitsWindow?: boolean;
 }
 
 function halfHeightOf(element: HTMLElement | null): number {
@@ -54,6 +58,7 @@ export function Tooltip({
   side = 'top',
   disabled = false,
   placement = 'beside',
+  fitsWindow = false,
 }: TooltipProps) {
   const over = placement === 'over';
   const { open, show, trigger, triggerHalfHeight, relayedEnter, relayedLeave } =
@@ -73,10 +78,11 @@ export function Tooltip({
           <RadixTooltip.Content
             side={over ? 'top' : side}
             sideOffset={over ? -triggerHalfHeight : BESIDE_OFFSET_PX}
-            collisionPadding={8}
+            collisionPadding={COLLISION_PADDING_PX}
             data-tooltip-placement={placement}
             className={cx(
-              'z-80 max-w-xs rounded-sm bg-ink px-2 py-1 text-xs wrap-break-word text-canvas shadow-md motion-safe:animate-fade-in',
+              'z-80 rounded-sm bg-ink px-2 py-1 text-xs wrap-break-word text-canvas shadow-md motion-safe:animate-fade-in',
+              fitsWindow ? WIDEST_INSIDE_THE_WINDOW : WIDEST,
               over && 'pointer-events-none translate-y-1/2',
             )}
           >
