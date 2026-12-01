@@ -8,12 +8,15 @@ const COMMAND_OUTPUT = /^<local-command-stdout>([\s\S]*)<\/local-command-stdout>
 const MODEL_OUTPUT = /^(?:Set model to|Kept model as) `([^`]+)`(?:.* with `([^`]+)` effort)?/u;
 const EFFORT_OUTPUT = /^Set effort level to (\w+)/u;
 const LOCAL_COMMAND = 'local_command';
+const PERMISSION_MODE_ENTRY = 'permission-mode';
+const PERMISSION_MODE_LENGTH = 100;
 
-interface CommandEntry {
+interface TranscriptEntry {
   type?: unknown;
   subtype?: unknown;
   isSidechain?: unknown;
   content?: unknown;
+  permissionMode?: unknown;
   message?: { content?: unknown };
 }
 
@@ -21,28 +24,36 @@ function isEffort(value: string | undefined): value is EffortLevel {
   return value !== undefined && (EFFORT_LEVELS as readonly string[]).includes(value);
 }
 
-function contentOf(entry: CommandEntry): unknown {
+function contentOf(entry: TranscriptEntry): unknown {
   if (entry.type === 'system' && entry.subtype === LOCAL_COMMAND) return entry.content;
   return entry.type === 'user' ? entry.message?.content : undefined;
 }
 
-function commandOutputOf(line: string): string | null {
-  let entry: CommandEntry;
+function entryOf(line: string): TranscriptEntry | null {
   try {
-    entry = JSON.parse(line) as CommandEntry;
+    const entry = JSON.parse(line) as TranscriptEntry | null;
+    return typeof entry === 'object' && entry !== null ? entry : null;
   } catch {
     return null;
   }
+}
+
+function commandOutputOf(entry: TranscriptEntry): string | null {
   if (entry.isSidechain === true) return null;
   const content = contentOf(entry);
   if (typeof content !== 'string') return null;
   return COMMAND_OUTPUT.exec(content)?.[1] ?? null;
 }
 
-export function optionsSeenIn(line: string): TerminalSeen | null {
-  const model = mainThreadModel(line);
-  if (model !== null) return { model };
-  const output = commandOutputOf(line);
+function permissionModeOf(entry: TranscriptEntry): string | null {
+  const mode = entry.permissionMode;
+  if (typeof mode !== 'string' || mode === '' || mode.length > PERMISSION_MODE_LENGTH) return null;
+  if (entry.type === PERMISSION_MODE_ENTRY) return mode;
+  return entry.type === 'user' && entry.isSidechain !== true ? mode : null;
+}
+
+function commandSeenIn(entry: TranscriptEntry): TerminalSeen | null {
+  const output = commandOutputOf(entry);
   if (output === null) return null;
   const [, chosenModel, effortWithModel] = MODEL_OUTPUT.exec(output) ?? [];
   if (chosenModel !== undefined) {
@@ -53,6 +64,17 @@ export function optionsSeenIn(line: string): TerminalSeen | null {
   }
   const effort = EFFORT_OUTPUT.exec(output)?.[1];
   return isEffort(effort) ? { effort } : null;
+}
+
+export function optionsSeenIn(line: string): TerminalSeen | null {
+  const model = mainThreadModel(line);
+  if (model !== null) return { model };
+  const entry = entryOf(line);
+  if (entry === null) return null;
+  const permissionMode = permissionModeOf(entry);
+  const command = commandSeenIn(entry);
+  if (permissionMode === null) return command;
+  return { ...command, permissionMode };
 }
 
 export interface TranscriptOptionsWatch {
@@ -111,7 +133,7 @@ export function watchTranscriptOptions(watch: TranscriptOptionsWatch): () => voi
       (latest, line) => ({ ...latest, ...optionsSeenIn(line) }),
       {},
     );
-    if (found.model !== undefined || found.effort !== undefined) watch.seen(found);
+    if (Object.keys(found).length > 0) watch.seen(found);
   };
   check();
   return (watch.every ?? repeat)(OPTIONS_WATCH_MS, check);
