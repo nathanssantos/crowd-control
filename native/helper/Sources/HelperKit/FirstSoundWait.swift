@@ -13,7 +13,9 @@ struct FirstSoundWait {
         window = FirstSoundWindow.opening(opensOutput ? [route.input, route.output] : [route.input])
     }
 
-    func run(signals: () -> FirstSoundSignals, restartEngine: () throws -> Void) throws -> FirstSoundReport {
+    func run(
+        inputFormat: () -> AudioStreamFormat?, signals: () -> FirstSoundSignals, restartEngine: () throws -> Void
+    ) throws -> FirstSoundReport {
         var watch = FirstSoundWatch(window: window, startedAtNanoseconds: uptimeNanoseconds())
         while true {
             let now = uptimeNanoseconds()
@@ -26,7 +28,9 @@ struct FirstSoundWait {
             case .arrived(let report):
                 return report
             case .failed(let report):
-                throw ControlFailure(code: ErrorCode.captureFailed, message: report.failureMessage(device: route.input))
+                throw ControlFailure(
+                    code: ErrorCode.captureFailed,
+                    message: report.failureMessage(device: route.input, format: inputFormat()))
             }
         }
     }

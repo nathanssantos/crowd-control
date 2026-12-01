@@ -126,7 +126,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 |---|---|---|---|
 | `helper.hello` | — | — | `name` (`"Crowd Control"`), `version`, `protocolVersion`, `pid`, `mode` (`live` or `test`), `bundleIdentifier` (null outside the bundle), `executable`, `sockets` {`control`, `capture`, `playback`}, `audioFormat` {`encoding`, `sampleRate`, `channels`} (the capture format and the default playback format), `playbackSampleRates` (`[16000, 24000]`: a client checks it before sending the header), `commands` |
 | `helper.quit` | — | — | `{"quitting": true}`. The helper exits 0.1 s later and removes its sockets |
-| `capture.start` | `voiceProcessing` bool, `otherAudioDuckingLevel` `default`/`min`/`mid`/`max`, `advancedDucking` bool, all optional | microphone (live mode) | `source` (`microphone` or `file`), `voiceProcessing`, `startedAtUptimeNs`, `firstAudio`, `format`. `firstAudio` is {`afterMs` (from the command to the first sound), `attempts`, `engineRestarts`, `input` (the device, as in `audio.devices`)}, or null when no capture runs. See "Starting the capture". Fails with `capture.alreadyRunning`, `capture.noSource` (test mode without a file) or `capture.failed` |
+| `capture.start` | `voiceProcessing` bool, `otherAudioDuckingLevel` `default`/`min`/`mid`/`max`, `advancedDucking` bool, all optional | microphone (live mode) | `source` (`microphone` or `file`), `voiceProcessing`, `startedAtUptimeNs`, `firstAudio`, `format`. `firstAudio` is {`afterMs` (from the command to the first sound), `attempts`, `engineRestarts`, `input` (the device, as in `audio.devices`), `inputFormat` ({`sampleRate`, `channels`} the device negotiated, or null when unknown)}, or null when no capture runs. See "Starting the capture". Fails with `capture.alreadyRunning`, `capture.noSource` (test mode without a file) or `capture.failed` |
 | `capture.stop` | — | — | `wasCapturing`, `heldByThisProcess`, `released`. Releases the device completely: the system's orange indicator turns off. Waits up to 1 s for Core Audio to confirm |
 | `capture.status` | — | — | `capturing`, `source`, `voiceProcessing`, `startedAtUptimeNs`, `firstAudio`, `format`, `captureClients`, `engineRebuilds` (how many times the helper rebuilt its audio engines since it started, see "Audio devices"), `heldByThisProcess` (from Core Audio, not from the helper's own state) |
 | `capture.setVoiceProcessing` | same as `capture.start` | microphone | `voiceProcessing`, `appliedToRunningCapture`, `source`. Stored for the next `capture.start`; applied at once to a running microphone capture (the audio engine restarts, a short gap) |
@@ -256,6 +256,12 @@ while it runs (ADR-0047).
 - `audio.devicesChanged` comes after the move, so it names the devices in use. A move that fails is retried with the
   same waits, and the helper writes the reason to its standard error. It also comes when only the list of devices
   present or the preference changed.
+- **Each engine says where it plays and in which format.** Every engine the helper starts (for a speech, a capture, or
+  both with voice processing) sends `audio.engineStarted` with each side's device, the format the device negotiated
+  and, for a Bluetooth device, its profile: `music` (A2DP, 44.1 kHz or more) or `call` (HFP, below 44.1 kHz). The
+  voice unit puts a Bluetooth headset in its call profile on both sides, even when the input is the Mac's microphone.
+  An engine that does not start sends `audio.engineFailed` with the reason, including a speech output, which nothing
+  else reports. The helper writes both to its standard error too.
 
 ### Choosing the devices
 
@@ -283,11 +289,13 @@ A client can choose the input and the output the assistant uses, apart from the 
   format, and macOS stops the engine. The helper puts a new input tap on the same engine, in the new format, and starts
   it again at once, so the microphone stays claimed and the headset keeps its call profile. Each restart gives a fresh
   wait, up to 1.6 s in all (6 s with Bluetooth), and three restarts at most.
-- **A real failure fails with the device and the time.** For instance: "The microphone (Built-in Microphone, builtIn)
-  started but delivered no audio in 0.8 s." The helper then tries a new engine, as before, but starts no new attempt
+- **A real failure fails with the device, its format and the time.** For instance: "The microphone (Built-in
+  Microphone, builtIn, 48000 Hz x1) started but delivered no audio in 0.8 s." The helper then tries a new engine, as before, but starts no new attempt
   10 s after the first one, so the command answers well within the client's 20 s.
 - **`firstAudio` says how long it took.** The voice pipeline writes one line per capture start to the service log:
-  `capture started: first audio after 1834 ms, input Office Headset (bluetooth), attempts 1, engine restarts 1`.
+  `capture started: first audio after 1834 ms, input Office Headset (bluetooth, 16000 Hz x1), attempts 1, engine
+  restarts 1`. It also writes each engine the helper starts, once until it changes: `audio engine: output on output
+  Office Headset (bluetooth, music profile, 44100 Hz x2)`, and each `audio.engineFailed` as a warning.
 - The notices of the engine's own restarts reach the device follower while the capture starts; it waits for the start
   to end and then finds the engine running, so they cause no rebuild.
 
@@ -325,6 +333,8 @@ What the real devices showed (`pnpm helper:devices:test`, see `docs/assistant/he
 | `levels` | `input`, `output` (RMS, 0…1), `inputDbfs`, `outputDbfs` (−120 for silence), `inputBands`, `outputBands` (24 numbers each, 0…1; see "The spectrum") | About 30 times per second while capture or playback is active, and once more after both end |
 | `mic.usersChanged` | `processes`, as in `mic.users` | The set of other processes capturing audio input changed |
 | `audio.devicesChanged` | as the `audio.devices` result | The devices in use, the devices present or the preference changed. When a device in use changed, the capture and the output already moved to it |
+| `audio.engineStarted` | `role` (`output`, `input` or `voice`), `input`, `output`: each {`device` (as in `audio.devices`), `format` ({`sampleRate`, `channels`}), `profile` (`music`, `call` or null)} or null for a side the engine does not open | An engine started or was rebuilt. See "Audio devices" |
+| `audio.engineFailed` | `role`, `message` (names the device and its format when known) | An engine did not start. A capture start also fails with the same reason |
 | `hotkey.pressed`, `hotkey.released` | `hotkey` {`key`, `modifiers`} | The push-to-talk key went down or up, in any app |
 | `window.changed` | the window state | The window was shown, hidden, moved, resized, changed mode, entered or left full screen, or got a new menu |
 | `window.menuSelected` | `id` | The person chose a menu item. Sent for every id, built-in or not |

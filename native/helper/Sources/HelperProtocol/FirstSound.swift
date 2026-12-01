@@ -37,8 +37,9 @@ public struct FirstSoundReport: Equatable, Sendable {
         self.heardAnyBuffer = heardAnyBuffer
     }
 
-    public func failureMessage(device: AudioDevice?) -> String {
-        let microphone = device.map { "The microphone (\($0.name), \($0.transport.rawValue))" } ?? "The microphone"
+    public func failureMessage(device: AudioDevice?, format: AudioStreamFormat?) -> String {
+        let details = [device?.name, device?.transport.rawValue, format?.description].compactMap { $0 }
+        let microphone = details.isEmpty ? "The microphone" : "The microphone (\(details.joined(separator: ", ")))"
         let seconds = String(format: "%.1f", Double(waitedNanoseconds) / 1e9)
         let heard =
             heardAnyBuffer
@@ -106,12 +107,17 @@ public struct CaptureFirstAudio: Equatable, Sendable {
     public let attempts: Int
     public let engineRestarts: Int
     public let input: AudioDevice?
+    public let inputFormat: AudioStreamFormat?
 
-    public init(afterNanoseconds: UInt64, attempts: Int, engineRestarts: Int, input: AudioDevice?) {
+    public init(
+        afterNanoseconds: UInt64, attempts: Int, engineRestarts: Int, input: AudioDevice?,
+        inputFormat: AudioStreamFormat?
+    ) {
         self.afterNanoseconds = afterNanoseconds
         self.attempts = attempts
         self.engineRestarts = engineRestarts
         self.input = input
+        self.inputFormat = inputFormat
     }
 
     public var json: JSONValue {
@@ -120,6 +126,7 @@ public struct CaptureFirstAudio: Equatable, Sendable {
             "attempts": .number(Double(attempts)),
             "engineRestarts": .number(Double(engineRestarts)),
             "input": input?.json ?? .null,
+            "inputFormat": inputFormat?.json ?? .null,
         ]
     }
 }

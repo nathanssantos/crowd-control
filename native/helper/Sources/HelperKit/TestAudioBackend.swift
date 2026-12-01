@@ -12,6 +12,8 @@ final class TestAudioBackend: AudioBackend {
     let speech = SpeechSource()
     var onSpeechMarks: (([SpeechMark]) -> Void)?
     var onEngineInterrupted: (() -> Void)?
+    var onEngineStarted: ((AudioEngineReport) -> Void)?
+    var onEngineFailed: ((AudioEngineFailure) -> Void)?
     var currentChoice: () -> AudioDeviceChoice = { .none }
     let inputLatencyNanoseconds: UInt64 = 0
     let outputLatencyNanoseconds: UInt64 = 0
@@ -66,6 +68,9 @@ final class TestAudioBackend: AudioBackend {
         let requestedAt = uptimeNanoseconds()
         let route = currentChoice().route
         let wait = FirstSoundWait(route: route, opensOutput: request.settings.enabled)
+        let inputFormat = input.format.map {
+            AudioStreamFormat(sampleRate: Double($0.sampleRate), channels: $0.channels)
+        }
         let opening = SimulatedInputOpening(start: input.start) { [weak self] in
             self?.queue.async { self?.onEngineInterrupted?() }
         }
@@ -73,7 +78,9 @@ final class TestAudioBackend: AudioBackend {
         let token = startCount
         pendingStart = token
         startQueue.async { [weak self] in
-            let heard = Result { try wait.run(signals: opening.signals, restartEngine: opening.restart) }
+            let heard = Result {
+                try wait.run(inputFormat: { inputFormat }, signals: opening.signals, restartEngine: opening.restart)
+            }
             self?.queue.async {
                 guard let self else { return }
                 guard self.pendingStart == token else {
@@ -89,7 +96,7 @@ final class TestAudioBackend: AudioBackend {
                     self.captureStartedAtUptimeNanoseconds = self.captureFeeder?.startedAtUptimeNanoseconds
                     self.captureFirstAudio = CaptureFirstAudio(
                         afterNanoseconds: uptimeNanoseconds() - requestedAt, attempts: 1,
-                        engineRestarts: report.engineRestarts, input: route.input)
+                        engineRestarts: report.engineRestarts, input: route.input, inputFormat: inputFormat)
                     completion(nil)
                 } catch let failure as ControlFailure {
                     completion(failure)

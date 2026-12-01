@@ -6,6 +6,10 @@ extension Helper {
     static let simulatedChannelCounts = 1...8
     static let simulatedStartMilliseconds = 0...60_000
 
+    static func logAudio(_ line: String) {
+        FileHandle.standardError.write(Data("crowd-control-helper: \(line)\n".utf8))
+    }
+
     func registerAudioDeviceHandlers() {
         handlers[CommandName.audioDevices] = { [unowned self] _, respond in
             respond(.success(self.routeFollower.view.json))

@@ -122,11 +122,25 @@ const audioDevicesView = z.strictObject({
   preferredOutput: z.string().nullable(),
 });
 
+const deviceFormat = z.strictObject({
+  sampleRate: z.number().positive(),
+  channels: z.number().int().positive(),
+});
+
 const firstAudio = z.strictObject({
   afterMs: z.number().nonnegative(),
   attempts: z.number(),
   engineRestarts: z.number(),
   input: audioDevice.nullable(),
+  inputFormat: deviceFormat.nullable(),
+});
+
+const audioEngineRole = z.enum(['output', 'input', 'voice']);
+
+const audioEndpoint = z.strictObject({
+  device: audioDevice.nullable(),
+  format: deviceFormat.nullable(),
+  profile: z.enum(['music', 'call']).nullable(),
 });
 
 const captureDescription = z.strictObject({
@@ -555,6 +569,12 @@ export const eventSchemas = {
   }),
   'mic.usersChanged': z.strictObject({ processes: z.array(audioInputProcess) }),
   'audio.devicesChanged': audioDevicesView,
+  'audio.engineStarted': z.strictObject({
+    role: audioEngineRole,
+    input: audioEndpoint.nullable(),
+    output: audioEndpoint.nullable(),
+  }),
+  'audio.engineFailed': z.strictObject({ role: audioEngineRole, message: z.string() }),
   'hotkey.pressed': z.strictObject({ hotkey: hotkey.nullable() }),
   'hotkey.released': z.strictObject({ hotkey: hotkey.nullable() }),
   'window.changed': windowState,
