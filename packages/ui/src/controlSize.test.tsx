@@ -6,11 +6,13 @@ import { SegmentedRadio } from './components/SegmentedRadio.tsx';
 import { Select } from './components/Select.tsx';
 import { Switch } from './components/Switch.tsx';
 import { TextField } from './components/TextField.tsx';
+import { CallIcon } from './icons.ts';
 import { TouchScope } from './touchScope.ts';
 import {
   BUTTON_HEIGHTS,
   CONTROL_HEIGHTS,
   CONTROL_SQUARES,
+  ICON_BUTTON_SQUARES,
   TOUCH_SQUARE,
   TOUCH_SQUARES,
   TOUCH_TARGET,
@@ -103,6 +105,30 @@ describe('height of the controls', () => {
     expect(screen.getByRole('textbox', { name: 'Normal' })).toHaveClass(CONTROL_HEIGHTS.md);
     expect(screen.getByRole('switch', { name: 'Quiet' })).toHaveClass('h-4', 'w-7');
     expect(screen.getByRole('switch', { name: 'Loud' })).toHaveClass('h-5', 'w-9');
+  });
+
+  it('an extra small icon button is 26 px and keeps the same 16 px icon as the small and normal ones', () => {
+    render(
+      <>
+        <IconButton size="xs" label="Tiny">
+          <CallIcon />
+        </IconButton>
+        <IconButton size="sm" label="Small">
+          <CallIcon />
+        </IconButton>
+        <IconButton label="Normal">
+          <CallIcon />
+        </IconButton>
+      </>,
+    );
+    const iconWidthOf = (name: string) =>
+      screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('width');
+    expect(ICON_BUTTON_SQUARES).toEqual({ xs: 'size-6.5', ...CONTROL_SQUARES });
+    expect(screen.getByRole('button', { name: 'Tiny' })).toHaveClass('size-6.5');
+    expect(screen.getByRole('button', { name: 'Normal' })).toHaveClass(CONTROL_SQUARES.md);
+    expect(iconWidthOf('Tiny')).toBe('16');
+    expect(iconWidthOf('Small')).toBe('16');
+    expect(iconWidthOf('Normal')).toBe('16');
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   type AnswerSummary,
+  type AnswerSummaryRequest,
   SpokenSummaryTimedOut,
   type SummarizeAnswer,
 } from '@crowd-control/assistant-brain';
@@ -8,8 +9,11 @@ import { answeredInTheTerminal } from './service-speech.ts';
 
 export const SPOKEN_BUDGET = 400;
 export const SPOKEN_CEILING = 900;
-export const DIRECT_ANSWER_LENGTH = 240;
+export const WHOLE_ANSWER_LENGTH = 900;
 export const SUMMARY_LENGTH_LIMIT = 500;
+export const SUMMARY_MAX_WORDS = 75;
+const SUMMARY_SHARE_OF_THE_ANSWER = 0.5;
+const SHORTER_SUMMARY_SHARE = 0.75;
 const FUNCTION_WORDS: Readonly<Record<SpeechLanguage, ReadonlySet<string>>> = {
   'pt-BR': new Set([
     'o',
@@ -55,6 +59,7 @@ const FUNCTION_WORDS: Readonly<Record<SpeechLanguage, ReadonlySet<string>>> = {
   ]),
 };
 const WORD = /\p{L}+/gu;
+const SPOKEN_WORD = /\S+/gu;
 const NOT_A_WORD = /[^\p{L}\p{N}]+/gu;
 const PARTIAL_LIST_MIN_ITEMS = 3;
 const PARTIAL_LIST_MIN_NAMED = 2;
@@ -407,7 +412,55 @@ export function spokenFallback(answer: string, budget = SPOKEN_BUDGET): SpokenPa
   return { text, leftOut };
 }
 
-type SummaryRefusal = 'empty' | 'too_long' | 'other_language' | 'missing_question' | 'partial_list';
+interface AnswerShape {
+  prose: string;
+  structure: string;
+}
+
+function tableRowsOf(answer: string): string[] {
+  return answer
+    .replace(FENCE, '\n')
+    .split('\n')
+    .filter((line) => TABLE_ROW.test(line));
+}
+
+function shapeOf(answer: string): AnswerShape {
+  const fences = answer.match(FENCE) ?? [];
+  return {
+    prose: unitsOf(spokenBlocksOf(answer).blocks).join(' '),
+    structure: [...fences, ...tableRowsOf(answer)].join('\n'),
+  };
+}
+
+function wordsIn(text: string): number {
+  return (text.match(SPOKEN_WORD) ?? []).length;
+}
+
+export type SummaryReason = 'other_language' | 'long' | 'structure';
+
+export function summaryReason(answer: string, language: SpeechLanguage): SummaryReason | null {
+  if (writtenInAnotherLanguage(answer, language)) return 'other_language';
+  const { prose, structure } = shapeOf(answer);
+  if (prose.length > WHOLE_ANSWER_LENGTH) return 'long';
+  return structure.length > prose.length ? 'structure' : null;
+}
+
+export function summaryWordLimit(answer: string, reason: SummaryReason): number {
+  if (reason !== 'long') return SUMMARY_MAX_WORDS;
+  const share = Math.ceil(wordsIn(shapeOf(answer).prose) * SUMMARY_SHARE_OF_THE_ANSWER);
+  return Math.min(SUMMARY_MAX_WORDS, share);
+}
+
+function sizeOf(text: string): string {
+  return `${String(text.length)} chars ${String(wordsIn(text))} words`;
+}
+
+function notShorter(text: string, answer: string): boolean {
+  return text.length > shapeOf(answer).prose.length * SHORTER_SUMMARY_SHARE;
+}
+
+type SummaryRefusal =
+  'empty' | 'too_long' | 'not_shorter' | 'other_language' | 'missing_question' | 'partial_list';
 
 function comparable(text: string): string {
   return ` ${text.toLowerCase().replace(NOT_A_WORD, ' ').trim()} `;
@@ -430,6 +483,8 @@ function refusalOf(
   answered: { answer: string; language: SpeechLanguage },
 ): SummaryRefusal | null {
   if (text === '') return 'empty';
+  const reason = summaryReason(answered.answer, answered.language);
+  if (reason === 'long' && notShorter(text, answered.answer)) return 'not_shorter';
   if (text.length > SUMMARY_LENGTH_LIMIT) return 'too_long';
   const written = languageOfText(text);
   if (written !== null && written !== answered.language) return 'other_language';
@@ -464,10 +519,9 @@ export function immediateFinalAnswer(
   answer: string,
   speech: { language: SpeechLanguage; canSummarize: boolean },
 ): SpokenPart | null {
-  if (!speech.canSummarize) return withoutSummary(answer, speech.language);
-  if (writtenInAnotherLanguage(answer, speech.language)) return null;
-  const whole = spokenFallback(answer);
-  return !whole.leftOut && whole.text.length <= DIRECT_ANSWER_LENGTH ? whole : null;
+  const reason = summaryReason(answer, speech.language);
+  if (reason === null) return spokenFallback(answer, WHOLE_ANSWER_LENGTH);
+  return speech.canSummarize ? null : withoutSummary(answer, speech.language);
 }
 
 type SummaryMiss = 'timeout' | 'failed' | 'unreadable';
@@ -477,7 +531,7 @@ type AskedSummary =
   | { kind: 'missed'; miss: SummaryMiss; lateArrivalMs: Promise<number | null> | null };
 
 async function askedSummary(
-  request: { answer: string; language: SpeechLanguage },
+  request: AnswerSummaryRequest,
   summarize: SummarizeAnswer,
 ): Promise<AskedSummary> {
   try {
@@ -515,12 +569,19 @@ export async function summarizedFinalAnswer(
 ): Promise<SpokenPart> {
   const { language, summarize, warn = () => undefined, now = Date.now } = speech;
   const startedAt = now();
-  const asked = await askedSummary({ answer, language }, summarize);
+  const reason = summaryReason(answer, language) ?? 'long';
+  const maxWords = summaryWordLimit(answer, reason);
+  const asked = await askedSummary({ answer, language, maxWords }, summarize);
   const took = `after ${String(Math.round(now() - startedAt))} ms`;
   if (asked.kind === 'summary') {
     const text = readable(asked.summary.spoken).text;
     const refusal = refusalOf(text, { answer, language });
-    if (refusal === null) return { text, leftOut: asked.summary.leftOut };
+    if (refusal === null) {
+      warn(
+        `spoken summary used: ${reason}, ${sizeOf(shapeOf(answer).prose)} to ${sizeOf(text)} ${took}`,
+      );
+      return { text, leftOut: asked.summary.leftOut };
+    }
     warn(`spoken summary not used: ${refusal} ${took}`);
   } else {
     warn(`spoken summary not used: ${asked.miss} ${took}`);

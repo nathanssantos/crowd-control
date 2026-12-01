@@ -82,6 +82,9 @@ turns.**
     recebeu como pedido.".
 - **The runtime opens a reply taken while the previous answer still speaks** as soon as that speech ends, and its
   pieces wait for it.
+- **A reply that ends with no text shows no caption** (owner's decision): the reply a later request took over, an
+  interrupted turn and a silent loop answer leave nothing on the screen. Only replies with text show. A failed reply
+  still shows its failed state.
 - With no transcript path in the hooks, a prompt still starts its turn when it arrives, as before.
 
 **A managed session knows, once, that its replies are spoken.** A session the service opens or hands over gets a
@@ -89,9 +92,18 @@ turns.**
 that the session must never use `say`, AppleScript speech or any other local text-to-speech, nor save a memory about
 reading answers aloud, and that a spoken question gets short plain text in the person's language. `SessionStart` fires
 on start, resume and after a compaction, so it behaves as an instruction loaded once. Nothing is typed into the
-session. A session the service did not open gets nothing (its token reaches no conversation). This came after an agent,
+session. This came after an agent,
 asked why it had not spoken, ran macOS `say` and saved a memory to read every summary aloud, so the owner heard two
 voices.
+
+**A session the owner starts himself gets it too, when the face follows it** (owner's decision). The observation hooks
+of `SessionStart` and `UserPromptSubmit` now wait for the service and print its answer. Every other observation hook
+still runs apart. The command uses `curl --fail` with the observation curl configuration (connect 1 s, at most 2 s,
+hook timeout 3 s), so a closed, slow or refusing service prints nothing. The service records the hook first, then
+answers only for a session that is attached, or that runs in a VS Code terminal in a folder a face follows (an attached
+folder or the folder in front). A subagent, a session the panel itself drives (`CROWD_CONTROL_MANAGED`) and any other
+session get nothing. The hooks change, so the screen shows the installed observation as outdated until the owner
+updates it.
 
 **While the assistant is attached, the session talks to the person in the language of the selected voice** (the
 project's voice, [ADR-0044](adr-0044-project-voices.md), or the assistant's own voice). The language comes from the
@@ -129,6 +141,6 @@ answers in the person's language.
   requests), `project-voice-turns.test.ts` (the runtime and the brain together, from the evidence), `runtime.test.ts`
   (a reply taken while the last answer speaks), `terminal-hook.test.ts`, `hand-over.test.ts`, `services.test.ts`,
   `terminal-prompts.test.ts` and `assistant-routes.test.ts` (the start guidance and the language of the voice).
-- **Open:** the conversations the owner starts himself in a VS Code terminal and the face attaches (the case of
-  01/12/2026) are reached only by the observation hooks. Those are asynchronous and their output goes nowhere, so they
-  cannot carry the start guidance yet.
+- More tests: `observation-hooks.test.ts` (the answered command with a real `curl`), `observation-http.test.ts`,
+  `hook-installer.test.ts` and `project-conversation.test.ts` (which sessions the face follows).
+- A session already running when the hooks are updated learns the guidance at its next resume or compaction.

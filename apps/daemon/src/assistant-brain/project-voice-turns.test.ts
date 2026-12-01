@@ -31,6 +31,12 @@ const LONG_ANSWER = [
   '3. **Acessibilidade:** o rótulo do botão novo não tem nome.',
   '',
   'Vou corrigir os três agora e chamar o revisor de novo.',
+  '',
+  'O primeiro ajuste é o mais simples: o teste do vencimento passa a rodar também no fuso de São Paulo, porque é nele que a tela mostra a hora, e assim a diferença entre o dado da API e o que aparece na tela fica coberta pelos dois lados.',
+  '',
+  'O segundo pede um caso por tipo de cobrança, e cada caso confere o rótulo e o valor que a tela escreve. O terceiro dá nome ao botão novo, para o leitor de tela anunciar o que ele faz.',
+  '',
+  'Depois disso eu rodo os testes da Agenda inteiros, faço as provas de controle e chamo os revisores de novo, e só então te conto o resultado.',
 ].join('\n');
 const LONG_ANSWER_SPOKEN = 'O revisor pediu três testes a mais. Vou corrigir e chamar de novo.';
 
@@ -353,7 +359,8 @@ describe('voice requests to a running project conversation, from the face to the
     live.write(humanPrompt('Também lança duas horas na outra tarefa.'));
     live.poll();
     await live.summarize(LONG_ANSWER_SPOKEN);
-    expect(live.reply(LONG_ANSWER_SPOKEN)).toMatchObject({ outcome: 'done' });
+    expect(live.captions.get('turn-1')).toMatchObject({ role: 'assistant', outcome: 'done' });
+    expect(live.captions.get('turn-1')?.text).not.toBe('');
     live.write(finalAnswer('hours', 'Lancei duas horas na SOSU-2174.'));
     live.stopped('Lancei duas horas na SOSU-2174.');
     live.finishSpeaking();

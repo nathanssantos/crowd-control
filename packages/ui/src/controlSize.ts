@@ -16,6 +16,13 @@ export const CONTROL_SQUARES: Record<ControlSize, string> = {
   md: 'size-9',
 };
 
+export type IconButtonSize = 'xs' | ControlSize;
+
+export const ICON_BUTTON_SQUARES: Record<IconButtonSize, string> = {
+  xs: 'size-6.5',
+  ...CONTROL_SQUARES,
+};
+
 export const TOUCH_TARGET = 'max-shell:min-h-11 pointer-coarse:min-h-11';
 
 export const TOUCH_SQUARE = 'max-shell:size-11 pointer-coarse:size-11';
