@@ -1835,3 +1835,68 @@ describe('the face in a VS Code window', () => {
     expect(assistantStop).toHaveBeenCalledWith(SHOP);
   });
 });
+
+describe('holding the call button to speak one phrase', () => {
+  function resizeTo(width: number, height: number) {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    resizeTo(1024, 768);
+  });
+
+  const SURFACES = [
+    { surface: 'panel', open: () => undefined },
+    { surface: 'tab', open: () => embedPage() },
+    {
+      surface: 'widget-compact',
+      open: () => {
+        window.history.replaceState(null, '', '/assistant?surface=widget');
+        resizeTo(168, 168);
+      },
+    },
+    {
+      surface: 'widget-compact',
+      open: () => {
+        window.history.replaceState(null, '', '/assistant?surface=widget');
+        resizeTo(300, 300);
+      },
+    },
+    {
+      surface: 'widget-full',
+      open: () => {
+        window.history.replaceState(null, '', '/assistant?surface=widget');
+        resizeTo(1280, 800);
+      },
+    },
+  ];
+
+  it.each(SURFACES)(
+    'in the $surface, the call button looks pressed while held, and goes back on release',
+    ({ surface, open }) => {
+      open();
+      const { store } = renderFace({
+        status: { state: 'listening', conversation: 'asleep', talk: 'hold' },
+      });
+      expect(document.documentElement.dataset.surface).toBe(surface);
+      expect(callButton()).toHaveAttribute('aria-pressed', 'true');
+      act(() => {
+        const workspace = store.getState().workspace;
+        const view = workspace.assistant ?? emptyAssistantView();
+        store.getState().seedWorkspace({
+          ...workspace,
+          assistant: { ...view, status: { ...view.status, state: 'idle', talk: 'none' } },
+        });
+      });
+      expect(callButton()).toHaveAttribute('aria-pressed', 'false');
+    },
+  );
+
+  it('released with the call open, it keeps the look of the open call', () => {
+    renderFace({ status: { state: 'idle', conversation: 'open', talk: 'none' } });
+    expect(callButton()).toHaveAttribute('aria-pressed', 'true');
+  });
+});

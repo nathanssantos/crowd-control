@@ -539,7 +539,7 @@ function CallButton({ status, blocked, talkPress, talk, size = 'sm' }: CallButto
       tooltip={words.callHint(open)}
       size={size}
       className={cx('touch-none select-none', RECORDING)}
-      aria-pressed={open}
+      aria-pressed={open || status.talk === 'hold'}
       disabled={blocked}
       onPointerDown={talkPress.press}
       onPointerUp={talkPress.release}
