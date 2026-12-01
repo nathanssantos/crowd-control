@@ -110,7 +110,7 @@ export default defineConfig({
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
-      testMatch: /assistant-(line|face|signs|states|circle|spectrum)\.spec\.ts/,
+      testMatch: /assistant-(line|face|signs|states|circle|spectrum|full-window)\.spec\.ts/,
     },
   ],
   webServer: {
