@@ -375,8 +375,13 @@ function rootTurnRunning(core: Core): boolean {
   return core.projectConversation === null && turnRunsHere(core);
 }
 
+function transcribingTheHold(core: Core): boolean {
+  return core.phase === 'listening' && core.talk === 'none' && awaitsHeldTranscript(core);
+}
+
 function stateOf(core: Core): AssistantStatus['state'] {
   if (core.reason !== null && (speechBlocked(core) || core.phase === 'idle')) return 'unavailable';
+  if (transcribingTheHold(core)) return 'thinking';
   return core.phase === 'idle' && turnRunsHere(core) ? 'thinking' : core.phase;
 }
 

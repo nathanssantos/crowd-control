@@ -76,8 +76,9 @@ async function holdWhileSaying(
   watch.runtime.talk('press');
   const heldMs = (wav.speechEndSeconds + spoken.silenceBeforeReleaseSeconds) * 1000;
   await new Promise((resolve) => setTimeout(resolve, heldMs));
+  const statesAtRelease = watch.states.length;
   watch.runtime.talk('release');
-  return { watch, statesAtRelease: watch.states.length, turnsBefore };
+  return { watch, statesAtRelease, turnsBefore };
 }
 
 beforeAll(async () => {
@@ -89,7 +90,7 @@ afterAll(async () => {
 });
 
 describe('a held sentence, with the real voice process', () => {
-  it('a 40 s hold released after a pause becomes the request when whisper finishes, listening until then', async () => {
+  it('a 40 s hold released after a pause becomes the request when whisper finishes, thinking until then', async () => {
     const { watch, statesAtRelease, turnsBefore } = await holdWhileSaying('long-hold', {
       sentences: LONG_SENTENCES,
       silenceBeforeReleaseSeconds: 3,
@@ -98,6 +99,7 @@ describe('a held sentence, with the real voice process', () => {
     const statesBeforeTheTurn = watch.states.slice(statesAtRelease, -1);
     watch.stop();
     expect(turns.at(-1)?.text.toLowerCase()).toContain('legenda');
+    expect(statesBeforeTheTurn).toContain('thinking');
     expect(statesBeforeTheTurn).not.toContain('idle');
   });
 

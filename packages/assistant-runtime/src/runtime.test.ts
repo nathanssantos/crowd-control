@@ -533,12 +533,12 @@ describe('the call button', () => {
     expect(rig.say('e agora')).toBe(true);
   });
 
-  it('a hold that brings no phrase closes the microphone after the wait for the transcription', () => {
+  it('a hold that brings no phrase thinks, then closes the microphone after the wait for the transcription', () => {
     const rig = bench();
     rig.runtime.talk('press');
     rig.clock.advance(TAP_MS);
     rig.runtime.talk('release');
-    expect(rig.runtime.status()).toMatchObject({ state: 'listening', microphoneOpen: true });
+    expect(rig.runtime.status()).toMatchObject({ state: 'thinking', microphoneOpen: true });
     rig.clock.advance(TRANSCRIPTION_GRACE_MS);
     expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: false });
   });
@@ -656,12 +656,13 @@ describe('a held sentence waits for its transcript', () => {
     return { raw, thinker, rig, releasedAt, waitForWhisper, transcribe, statesSinceRelease };
   }
 
-  it('a 42 s hold whose transcript takes 6 s shows the preview when it arrives, listening until then', () => {
+  it('a 42 s hold whose transcript takes 6 s shows the preview when it arrives, thinking until then', () => {
     const { rig, waitForWhisper, transcribe, statesSinceRelease } = heldSentence(LONG_HOLD_MS);
     waitForWhisper();
     expect(statesSinceRelease()).not.toContain('idle');
-    expect(rig.state()).toBe('listening');
+    expect(rig.state()).toBe('thinking');
     transcribe();
+    expect(rig.state()).toBe('idle');
     expect(rig.runtime.status().pendingRequest).toMatchObject({ text: REQUEST });
   });
 
@@ -676,18 +677,18 @@ describe('a held sentence waits for its transcript', () => {
     expect(rig.state()).toBe('thinking');
   });
 
-  it('an 18 s hold whose transcript comes before the speech detector goes quiet shows the preview as before', () => {
+  it('an 18 s hold whose transcript comes before the speech detector goes quiet thinks, then shows the preview as before', () => {
     const { rig, waitForWhisper, transcribe, statesSinceRelease } = heldSentence(SHORT_HOLD_MS);
     waitForWhisper();
     transcribe();
     expect(rig.runtime.status().pendingRequest).toMatchObject({ text: REQUEST });
-    expect(statesSinceRelease()).toEqual(['idle']);
+    expect(statesSinceRelease()).toEqual(['thinking', 'idle']);
   });
 
-  it('a hold whose transcript never comes keeps listening as long as it was held, then rests', () => {
+  it('a hold whose transcript never comes thinks as long as it was held, then rests', () => {
     const { rig, releasedAt } = heldSentence(LONG_HOLD_MS);
     rig.clock.advance(releasedAt + LONG_HOLD_MS - 1 - rig.clock.now().getTime());
-    expect(rig.state()).toBe('listening');
+    expect(rig.state()).toBe('thinking');
     rig.clock.advance(1);
     expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: false });
   });
@@ -736,7 +737,7 @@ describe('a held sentence waits for its transcript', () => {
   ])('a hold the voice process drops $when rests at once, with no line', ({ afterWhisper }) => {
     const { rig, raw, waitForWhisper } = heldSentence(LONG_HOLD_MS);
     if (afterWhisper) waitForWhisper();
-    expect(rig.state()).toBe('listening');
+    expect(rig.state()).toBe('thinking');
     raw.emit({ kind: 'utterance_dropped', reason: 'transcription.failed' });
     expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: false });
     expect(rig.captions()).toEqual([]);
