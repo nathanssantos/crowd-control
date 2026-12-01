@@ -16,6 +16,12 @@ from assistant_voice.phrases import WakeMatch
 from assistant_voice.process.settings import VoiceSettings, configure
 from assistant_voice.process.timeline import PlaybackTimeline
 from assistant_voice.request_text import request_from
+from assistant_voice.speech_evidence import (
+    FrameMeasure,
+    SpeechEvidence,
+    evidence_between,
+    frame_level,
+)
 from assistant_voice.term_correction import correct_terms
 from assistant_voice.transcript_quality import screen_transcript
 from assistant_voice.transcription import Transcript
@@ -50,7 +56,11 @@ class TranscriptionJob:
     utterance_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     utterance_terms: tuple[str, ...] = ()
     continuation: bool = False
-    voiced_frames: int = 0
+    evidence: SpeechEvidence = field(default_factory=SpeechEvidence)
+
+    @property
+    def voiced_frames(self) -> int:
+        return self.evidence.voiced_frames
 
 
 LITTLE_VOICE = "littleVoice"
@@ -149,7 +159,7 @@ class VoiceEngine:
         self._received_samples = 0
         self._last_arrival = clock()
         self._pending = np.zeros(0, dtype=np.int16)
-        self._voiced_frame_starts: deque[int] = deque(maxlen=KEPT_VAD_FRAMES)
+        self._frames: deque[FrameMeasure] = deque(maxlen=KEPT_VAD_FRAMES)
         self._segmenter = UtteranceSegmenter(self._segmenter_settings)
         self._segmenter_base = 0
         self._announced = False
@@ -229,8 +239,10 @@ class VoiceEngine:
         last = max(first, end - self._audio_first_sample)
         return Pcm(self._audio[first:last].copy(), SPEECH_SAMPLE_RATE)
 
-    def _voiced_frames_between(self, start: int, end: int) -> int:
-        return sum(1 for frame_start in self._voiced_frame_starts if start <= frame_start < end)
+    def _evidence_between(self, start: int, end: int) -> SpeechEvidence:
+        return evidence_between(
+            self._frames, start, end, voiced_threshold=self._segmenter_settings.start_threshold
+        )
 
     def on_audio(self, samples: np.ndarray, arrival: float) -> None:
         with self._lock:
@@ -255,8 +267,7 @@ class VoiceEngine:
         was_speaking = self._segmenter.in_speech
         probability = self._vad_probability(frame)
         voiced = probability >= self._segmenter_settings.start_threshold
-        if voiced:
-            self._voiced_frame_starts.append(frame_start)
+        self._frames.append(FrameMeasure(frame_start, probability, frame_level(frame)))
         if self._push_to_talk is not None:
             self._push_to_talk.count_voice(voiced)
         speech_start = self._segmenter.speech_start_sample
@@ -363,7 +374,7 @@ class VoiceEngine:
                 self._slice(start, end),
                 start_time,
                 end_time,
-                voiced_frames=self._voiced_frames_between(start, end),
+                evidence=self._evidence_between(start, end),
             )
         )
 
@@ -397,7 +408,7 @@ class VoiceEngine:
             utterance_id=opened.utterance_id,
             utterance_terms=opened.terms,
             continuation=opened.continuation,
-            voiced_frames=self._voiced_frames_between(first, end),
+            evidence=self._evidence_between(first, end),
         )
 
     def _queue_push_to_talk(self, job: TranscriptionJob, opened: _PushToTalk) -> None:
@@ -509,7 +520,13 @@ class VoiceEngine:
     def _drop(self, job: TranscriptionJob, text: str, reason: str) -> None:
         self._emit(
             "utterance.dropped",
-            {"id": job.utterance_id, "source": job.source, "reason": reason, "rawText": text},
+            {
+                "id": job.utterance_id,
+                "source": job.source,
+                "reason": reason,
+                "rawText": text,
+                "evidence": job.evidence.describe(),
+            },
         )
 
     def _run_wake(self, job: TranscriptionJob) -> None:
@@ -597,5 +614,6 @@ class VoiceEngine:
                 "audioEndAt": round(job.end_time * 1000),
                 "overlappedOwnSpeech": self._timeline.overlaps(job.start_time, job.end_time),
                 "model": self._large.name,
+                "evidence": job.evidence.describe(),
             },
         )
