@@ -1005,7 +1005,7 @@ O texto daqui para baixo é a personalidade: como ele fala e para que serve.
   about three seconds and goes on by itself, unless you say "não" ("no") or correct it. With TARS, which does not touch
   code, it goes straight.
 - **The spoken answer is a summary only when that shortens it (built, ADR-0041 and ADR-0051).** The final answer is
-  cleaned locally: no code, tables, headings, link targets or marks. Up to 600 characters of what is left, about 40 s,
+  cleaned locally: no code, tables, headings, link targets or marks. Up to 900 characters of what is left, about 60 s,
   it is spoken whole, at once. A longer answer, one made mostly of code or tables, or one in another language goes to
   a fast model, which condenses it to at most half its words and 75 words, with the question to you when there is one.
   A summary that keeps more than three quarters of a long answer is not used. If it takes more than 8 s or fails, the

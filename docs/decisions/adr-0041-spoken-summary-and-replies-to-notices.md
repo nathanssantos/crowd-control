@@ -36,7 +36,7 @@ because ADR-0039 item 3 sends everything said to the attached conversation.
    - list items lose a trailing semicolon or comma before they are joined, and each ends as a sentence;
    - the question to the owner at the end is always kept.
 3. **A short answer is spoken whole, with no model call:** one stretch of plain text, nothing left out, up to 240
-   characters. Since 01/12/2026, any answer with up to 600 characters of prose after the local cleanup
+   characters. Since 01/12/2026, any answer with up to 900 characters of prose after the local cleanup
    ([ADR-0051](adr-0051-summarize-only-what-the-model-can-shorten.md)).
 4. **Nothing is said about the rest** (changed on 29/11/2026 at the owner's request). The voice ends with the summary
    or the whole-thought cut; the full text stays in the terminal. Until then "O resto está na tela." was said when

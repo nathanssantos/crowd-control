@@ -679,6 +679,17 @@
           "domain": "conversation",
           "files": ["brain:spoken-summary.ts", "daemon:spoken-answer.ts"],
           "commit": null,
+          "kept": "P28.2"
+        },
+        {
+          "id": "P28.2",
+          "rationale": "Owner: speak whole up to 900 prose chars, not 600; log each used summary's sizes",
+          "predicted": "events: 40/63 past summaries spoken whole; each used summary logs sizes and ms",
+          "observed": "replay: 40/63 spoken whole, 202 s saved; tests: used line logged; conversation untested",
+          "model": "claude-haiku-5-5",
+          "domain": "conversation",
+          "files": ["daemon:spoken-answer.ts"],
+          "commit": null,
           "kept": true
         }
       ]
