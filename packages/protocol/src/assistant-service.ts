@@ -24,6 +24,7 @@ export const projectConversationSchema = z.object({
   canType: z.boolean(),
   model: z.string().nullable().optional(),
   effort: z.string().nullable().optional(),
+  permissionMode: z.string().nullable().optional(),
   waitingInTerminal: z.boolean().optional(),
   optionsControl: z.enum(PROJECT_OPTIONS_CONTROLS).optional(),
 });

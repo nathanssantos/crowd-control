@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_HOME, E2E_ORIGIN } from '../playwright.config.ts';
-import { signIn } from './support.ts';
+import { postToService, signIn } from './support.ts';
 
 const NAME = 'Case';
 const TAB_PAGE = '/embedding-vscode-tab';
@@ -92,4 +92,36 @@ test('a reload of the tab keeps it signed in, with the token only handed over in
   await expect(face.getByRole('heading', { level: 1, name: NAME })).toBeAttached();
   await expect(face.getByRole('heading', { name: 'Você ainda não entrou' })).toHaveCount(0);
   await fresh.close();
+});
+
+test("in a tab of VS Code, with a project conversation attached, the mode button names that conversation's Claude Code mode and follows its change", async ({
+  page,
+}) => {
+  const readOnly = 'O modo muda no próprio Claude Code, com shift+tab.';
+  await post(page, '/settings', { assistant: { autonomy: 'manual' } });
+  await postToService(page, '/assistant/conversation', {
+    project: { sessionId: 'scripted-vscode' },
+  });
+  try {
+    const face = await openInATab(page);
+    const row = face.locator('[data-controls]');
+    const automatic = row.getByRole('button', {
+      name: `Modo do Claude Code: automático. ${readOnly}`,
+    });
+    await expect(automatic).toHaveAttribute('aria-pressed', 'true');
+    await automatic.hover();
+    await expect(face.getByRole('tooltip')).toContainText('Claude Code no modo automático');
+    await postToService(page, '/assistant/simulate', {
+      kind: 'conversation_mode',
+      permissionMode: 'acceptEdits',
+    });
+    await expect(
+      row.getByRole('button', { name: `Modo do Claude Code: aceitar edições. ${readOnly}` }),
+    ).toHaveAttribute('aria-pressed', 'false');
+    await postToService(page, '/assistant/conversation', { sessionId: null });
+    await expect(row.getByRole('button', { name: 'Modo manual' })).toBeVisible();
+  } finally {
+    await postToService(page, '/assistant/conversation', { sessionId: null });
+    await post(page, '/settings', { assistant: { autonomy: 'auto' } });
+  }
 });

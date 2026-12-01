@@ -793,6 +793,99 @@ describe('the conversation the voice follows, on the face', () => {
   });
 });
 
+describe('the mode button with a project conversation attached', () => {
+  const READ_ONLY = 'O modo muda no próprio Claude Code, com shift+tab.';
+  const ATTACHED = {
+    folder: '/projects/shop',
+    sessionId: 'p-1',
+    terminalId: null,
+    origin: 'running' as const,
+    title: 'Ajustar o checkout',
+    canType: true,
+    optionsControl: 'typed' as const,
+  };
+  const modeButton = () => screen.getByRole('button', { name: /^Modo/u });
+  const seedConversation = (
+    store: ReturnType<typeof renderFace>['store'],
+    projectConversation: AssistantStatus['projectConversation'],
+  ) => {
+    act(() => {
+      store.getState().seedWorkspace({
+        ...store.getState().workspace,
+        assistant: { ...emptyAssistantView(), status: { ...IDLE, projectConversation } },
+      });
+    });
+  };
+
+  afterEach(backToTheBrowser);
+
+  it("shows the conversation's own Claude Code mode, not the assistant's setting, in the tab and in the circle", () => {
+    const { unmount } = renderFace({
+      settings: { autonomy: 'manual' },
+      status: { projectConversation: { ...ATTACHED, permissionMode: 'auto' } },
+    });
+    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: automático. ${READ_ONLY}`);
+    expect(modeButton()).toHaveAttribute('aria-pressed', 'true');
+    unmount();
+    inCircle();
+    renderFace({
+      settings: { autonomy: 'manual' },
+      status: { projectConversation: { ...ATTACHED, permissionMode: 'auto' } },
+    });
+    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: automático. ${READ_ONLY}`);
+  });
+
+  it('a mode switched in Claude Code shows on the button at once, and the change is heard', () => {
+    const { store } = renderFace({
+      status: { projectConversation: { ...ATTACHED, permissionMode: 'auto' } },
+    });
+    seedConversation(store, { ...ATTACHED, permissionMode: 'plan' });
+    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: plano. ${READ_ONLY}`);
+    expect(modeButton()).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Modo do Claude Code: plano.')).toBeInTheDocument();
+    seedConversation(store, { ...ATTACHED, permissionMode: 'acceptEdits' });
+    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: aceitar edições. ${READ_ONLY}`);
+    seedConversation(store, { ...ATTACHED, permissionMode: 'bypassPermissions' });
+    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: sem permissões. ${READ_ONLY}`);
+    expect(modeButton()).toHaveAttribute('aria-pressed', 'true');
+    seedConversation(store, { ...ATTACHED, permissionMode: 'default' });
+    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: padrão. ${READ_ONLY}`);
+  });
+
+  it('a mode not read yet, or one this screen does not know, says so by its name', () => {
+    const { store } = renderFace({ status: { projectConversation: ATTACHED } });
+    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: ainda não lido. ${READ_ONLY}`);
+    seedConversation(store, { ...ATTACHED, permissionMode: 'dontAsk' });
+    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: dontAsk. ${READ_ONLY}`);
+  });
+
+  it("a click on it changes nothing: neither the assistant's setting nor the conversation", async () => {
+    const assistantProjectOptions = vi
+      .fn<ApiClient['assistantProjectOptions']>()
+      .mockResolvedValue(undefined);
+    const { updateSettings, user } = renderFace({
+      status: { projectConversation: { ...ATTACHED, permissionMode: 'default' } },
+      client: { assistantProjectOptions },
+    });
+    expect(modeButton()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(modeButton());
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(assistantProjectOptions).not.toHaveBeenCalled();
+  });
+
+  it("detached, the button shows and switches the assistant's own mode again", async () => {
+    const { store, updateSettings, user } = renderFace({
+      settings: { autonomy: 'manual' },
+      status: { projectConversation: { ...ATTACHED, permissionMode: 'auto' } },
+    });
+    seedConversation(store, null);
+    const button = screen.getByRole('button', { name: 'Modo manual' });
+    expect(button).not.toHaveAttribute('aria-disabled');
+    await user.click(button);
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { autonomy: 'auto' } });
+  });
+});
+
 describe('the open conversation on the face', () => {
   it('says the conversation is open while it waits for the next phrase, and ready when asleep', () => {
     renderFace({ status: { state: 'idle', conversation: 'open' } });
