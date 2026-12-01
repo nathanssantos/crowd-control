@@ -798,6 +798,149 @@ test('the page lets the glass show: no layer paints more than the light tint, th
   }
 });
 
+async function pendingRequestOf(page: Page): Promise<unknown> {
+  const answer = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+    headers: { origin: E2E_ORIGIN },
+  });
+  return ((await answer.json()) as { view: { status: { pendingRequest: unknown } } }).view.status
+    .pendingRequest;
+}
+
+async function personSaid(page: Page, text: string): Promise<boolean> {
+  const answer = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+    headers: { origin: E2E_ORIGIN },
+  });
+  const { view } = (await answer.json()) as {
+    view: { captions: { role: string; text: string }[] };
+  };
+  return view.captions.some((caption) => caption.role === 'person' && caption.text === text);
+}
+
+async function backgroundsOf(widget: FrameLocator, selectors: readonly string[]) {
+  return widget.locator('html').evaluate(
+    (root, wanted) =>
+      wanted.map((selector) => {
+        const element = root.ownerDocument.querySelector(selector);
+        return element === null ? 'missing' : getComputedStyle(element).backgroundColor;
+      }),
+    selectors,
+  );
+}
+
+function expectInsideTheCircle(corners: readonly (readonly number[])[], centre: number): void {
+  for (const [x = 0, y = 0] of corners) {
+    expect(Math.hypot(x - centre, y - centre)).toBeLessThanOrEqual(centre);
+  }
+}
+
+async function cornersOf(button: Locator, withTheRing: boolean) {
+  return button.evaluate((element, ring) => {
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    const reach = ring
+      ? Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset)
+      : 0;
+    return {
+      outline: style.outlineStyle,
+      width: rect.width,
+      height: rect.height,
+      corners: [
+        [rect.left - reach, rect.top - reach],
+        [rect.right + reach, rect.top - reach],
+        [rect.left - reach, rect.bottom + reach],
+        [rect.right + reach, rect.bottom + reach],
+      ],
+    };
+  }, withTheRing);
+}
+
+const PENDING_WAITS_MS = 1000 * 10; // 10 s
+const PENDING_TIME_LEFT = ['pending-request-countdown', 'pending-request-ring'];
+
+for (const side of [168, 300]) {
+  test(`at ${String(side)} points, the request waiting shows send and cancel as the buttons of the rows, with no background, and both work by click and keyboard`, async ({
+    page,
+  }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const engine = test.info().project.name;
+    const centre = side / 2;
+    await page.setViewportSize({ width: side, height: side });
+    await postToService(page, '/settings', {
+      assistant: { projectRequestDelayMs: PENDING_WAITS_MS },
+    });
+    await postToService(page, '/assistant/conversation', {
+      project: { sessionId: 'scripted-vscode' },
+    });
+    try {
+      for (const theme of ['dark', 'light'] as const) {
+        const widget = await openCircle(page, theme, BACKDROPS[theme]);
+        await relayPointer(widget, 'h1');
+        await expect.poll(opacityOf(widget)).toBe('1');
+        await waitUntilAnimationsEnd(widget.locator('html'));
+        const [rowBackground = '', rowButtonBackground = ''] = await backgroundsOf(widget, [
+          '[data-controls]',
+          '[data-controls] button',
+        ]);
+        const { width, height } = await cornersOf(
+          widget.locator('[data-controls] button').first(),
+          false,
+        );
+        const rowButtonBox = { width, height };
+        await relayPointer(widget, null);
+
+        const sent = `manda o relatório ${theme}`;
+        await postToService(page, '/assistant/simulate', { kind: 'pending_request', text: sent });
+        const send = widget.getByRole('button', { name: 'Mandar agora' });
+        const cancel = widget.getByRole('button', { name: 'Cancelar o pedido' });
+        await expect(send).toBeVisible();
+        await waitUntilAnimationsEnd(widget.locator('html'), { except: PENDING_TIME_LEFT });
+        expect(
+          await backgroundsOf(widget, [
+            '[data-pending-controls]',
+            '[data-pending-controls] button:nth-of-type(1)',
+            '[data-pending-controls] button:nth-of-type(2)',
+          ]),
+        ).toEqual([rowBackground, rowButtonBackground, rowButtonBackground]);
+        for (const button of [send, cancel]) {
+          const box = await cornersOf(button, false);
+          expect({ width: box.width, height: box.height }).toEqual(rowButtonBox);
+          expectInsideTheCircle(box.corners, centre);
+        }
+        await page.screenshot({
+          path: join(SHOTS, `${engine}-circle-pending-${String(side)}-${theme}.png`),
+        });
+        await (theme === 'dark' ? cancel : send).click();
+        await expect.poll(() => pendingRequestOf(page)).toBeNull();
+        if (theme === 'light') await expect.poll(() => personSaid(page, sent)).toBe(true);
+
+        const byKeyboard = `abre o painel ${theme}`;
+        await postToService(page, '/assistant/simulate', {
+          kind: 'pending_request',
+          text: byKeyboard,
+        });
+        await expect(send).toBeVisible();
+        const target = theme === 'dark' ? 'Mandar agora' : 'Cancelar o pedido';
+        await tabTo(page, widget, target);
+        const focused = theme === 'dark' ? send : cancel;
+        const ring = await cornersOf(focused, true);
+        expect(ring.outline).toBe('solid');
+        expectInsideTheCircle(ring.corners, centre);
+        await waitUntilAnimationsEnd(widget.locator('html'), { except: PENDING_TIME_LEFT });
+        await page.screenshot({
+          path: join(SHOTS, `${engine}-circle-pending-${String(side)}-${theme}-focus.png`),
+        });
+        await page.keyboard.press(theme === 'dark' ? 'Enter' : 'Space');
+        await expect.poll(() => pendingRequestOf(page)).toBeNull();
+        if (theme === 'dark') await expect.poll(() => personSaid(page, byKeyboard)).toBe(true);
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+      }
+    } finally {
+      await postToService(page, '/assistant/conversation', { sessionId: null });
+      await postToService(page, '/settings', { assistant: { projectRequestDelayMs: 3000 } });
+    }
+  });
+}
+
 test('attached to a project conversation, the folder name marks the bottom of the circle, clear of the controls and the line', async ({
   page,
 }) => {
