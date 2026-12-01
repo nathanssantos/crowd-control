@@ -1447,6 +1447,67 @@ describe('the native window of the helper', () => {
     expect(screen.queryByRole('textbox', { name: `Escrever para ${NAME}` })).toBeNull();
   });
 
+  const circleRowNames = () =>
+    within(document.querySelector<HTMLElement>('[data-controls]') ?? document.body)
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label'));
+
+  it.each([168, 300])(
+    'in the circle at %i points, Calar sits between wake listening and the mode, waits for a voice, and silences it',
+    async (side) => {
+      resizeTo(side, side);
+      const { assistantStop, store, user } = renderFace({ status: { state: 'idle' } });
+      expect(circleRowNames()).toEqual(['Ligação', WAKE_LISTENING, 'Calar', 'Modo automático']);
+      expect(screen.getByRole('button', { name: 'Calar' })).toBeDisabled();
+      act(() => {
+        const workspace = store.getState().workspace;
+        const view = workspace.assistant ?? emptyAssistantView();
+        store.getState().seedWorkspace({
+          ...workspace,
+          assistant: { ...view, status: { ...view.status, state: 'speaking' } },
+        });
+      });
+      const stop = screen.getByRole('button', { name: 'Calar' });
+      expect(stop).toBeEnabled();
+      stop.focus();
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'Calar a voz. O resto vai para a legenda.',
+      );
+      await user.click(stop);
+      expect(assistantStop).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('in the circle, while its own turn runs, the stop button becomes Parar and a click interrupts', async () => {
+    resizeTo(168, 168);
+    const assistantInterrupt = vi
+      .fn<ApiClient['assistantInterrupt']>()
+      .mockResolvedValue(undefined);
+    const { assistantStop, user } = renderFace({
+      status: { state: 'thinking', rootTurnRunning: true },
+      client: { assistantInterrupt },
+    });
+    expect(screen.queryByRole('button', { name: 'Calar' })).toBeNull();
+    const stopWork = screen.getByRole('button', { name: 'Parar' });
+    expect(stopWork).toBeEnabled();
+    stopWork.focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`,
+    );
+    await user.keyboard('{Enter}');
+    expect(assistantInterrupt).toHaveBeenCalledTimes(1);
+    expect(assistantStop).not.toHaveBeenCalled();
+  });
+
+  it('in the circle, attached to a working project conversation, the stop button stays Calar and waits for a voice', () => {
+    resizeTo(168, 168);
+    renderFace({
+      status: { state: 'thinking', rootTurnRunning: false, projectConversation: ATTACHED_TO_STORE },
+    });
+    expect(screen.queryByRole('button', { name: 'Parar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Calar' })).toBeDisabled();
+  });
+
   it('in the circle, the open button opens the conversation, and asks for the larger window only when no VS Code window answered', async () => {
     resizeTo(240, 240);
     const assistantShowWindow = vi

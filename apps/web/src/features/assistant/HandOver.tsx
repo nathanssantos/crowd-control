@@ -1,4 +1,4 @@
-import { CommandIcon, IconButton } from '@crowd-control/ui';
+import { CommandIcon, IconButton, type IconButtonSize } from '@crowd-control/ui';
 import { CommandToCopy } from '../../components/CommandToCopy.tsx';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { messages } from '../../messages.ts';
@@ -7,20 +7,24 @@ import { askToShowTerminal, embedderOf } from '../terminal/terminalMessage.ts';
 
 const words = messages.assistant;
 
+interface OpenInClaudeCodeButtonProps {
+  onOpen: () => void;
+  waiting?: boolean;
+  offWhileHandedOver?: boolean;
+  size?: IconButtonSize;
+  handedOverTo: { terminalId: string; showCommand: (terminalId: string) => void } | null;
+}
+
 export function OpenInClaudeCodeButton({
   onOpen,
   waiting = false,
   handedOverTo,
   offWhileHandedOver = false,
-}: {
-  onOpen: () => void;
-  waiting?: boolean;
-  offWhileHandedOver?: boolean;
-  handedOverTo: { terminalId: string; showCommand: (terminalId: string) => void } | null;
-}) {
+  size = 'sm',
+}: OpenInClaudeCodeButtonProps) {
   if (handedOverTo !== null && offWhileHandedOver) {
     return (
-      <IconButton label={words.openInClaudeCode} tooltip={words.handedOver} size="sm" disabled>
+      <IconButton label={words.openInClaudeCode} tooltip={words.handedOver} size={size} disabled>
         <CommandIcon />
       </IconButton>
     );
@@ -30,7 +34,7 @@ export function OpenInClaudeCodeButton({
       <IconButton
         label={words.showTerminal}
         tooltip={words.handedOver}
-        size="sm"
+        size={size}
         onClick={() => {
           const embedder = embedderOf(window);
           if (embedder === null) handedOverTo.showCommand(handedOverTo.terminalId);
@@ -45,7 +49,7 @@ export function OpenInClaudeCodeButton({
     <IconButton
       label={words.openInClaudeCode}
       tooltip={waiting ? words.openingInClaudeCode : true}
-      size="sm"
+      size={size}
       disabled={waiting}
       aria-busy={waiting}
       onClick={() => {
