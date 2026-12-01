@@ -1001,6 +1001,14 @@ describe('the levels of the line', () => {
     expect(openAssistantLevels).toHaveBeenCalledTimes(1);
   });
 
+  it('asleep, the face rests on the still line; in a conversation, on the line that breathes', () => {
+    const { unmount } = renderFace({ status: { state: 'idle', conversation: 'asleep' } });
+    expect(document.querySelector('canvas')).toHaveAttribute('data-rest', 'line:still');
+    unmount();
+    renderFace({ status: { state: 'idle', conversation: 'open' } });
+    expect(document.querySelector('canvas')).toHaveAttribute('data-rest', 'line');
+  });
+
   it('while it thinks and hears the person, the line is told so and the thinking dots stay the figure', () => {
     renderFace({ status: { state: 'thinking', hearingWhileThinking: true } });
     const line = document.querySelector('canvas');

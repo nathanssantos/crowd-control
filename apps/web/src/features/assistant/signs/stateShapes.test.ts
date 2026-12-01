@@ -3,7 +3,7 @@ import { entrySignOf, restKeyOf, restOf } from './stateShapes.ts';
 
 describe('which shape the line keeps in each state', () => {
   it.each([
-    ['idle', 'asleep', 'figure:asleep'],
+    ['idle', 'asleep', 'line:still'],
     ['idle', 'open', 'line'],
     ['listening', 'asleep', 'figure:listening'],
     ['thinking', 'open', 'sign:thinking'],

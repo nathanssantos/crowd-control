@@ -338,6 +338,70 @@ describe('the face while it thinks and hears the person', () => {
   });
 });
 
+const SLEEP: FaceSign = { kind: 'symbol', id: 'sleep', holdMs: DEFAULT_HOLD_MS };
+const ASLEEP_FACE = { ...STILL_FACE, rest: () => ({ kind: 'stillLine' as const }) };
+
+describe('the face asleep', () => {
+  it('rests on the plain line with no wave at all, while awake the same line breathes', async () => {
+    const asleep = fakeWebgl();
+    const stopAsleep = startFace(canvasWith({ webgl: asleep.context, flat: flatContext() }), {
+      ...ASLEEP_FACE,
+      sign: () => null,
+    });
+    await vi.waitFor(() => {
+      expect(lookASet(asleep).length).toBeGreaterThanOrEqual(2);
+    });
+    expect(lookASet(asleep).at(-1)).toEqual([0, 0, 0]);
+    expect(uniformSet(asleep, 'u_drawing').at(-1)).toBe(0);
+    stopAsleep();
+    const awake = fakeWebgl();
+    const stopAwake = startFace(canvasWith({ webgl: awake.context, flat: flatContext() }), {
+      ...STILL_FACE,
+      sign: () => null,
+    });
+    await vi.waitFor(() => {
+      expect(lookASet(awake).length).toBeGreaterThanOrEqual(2);
+    });
+    expect(lookASet(awake).at(-1)).toEqual([1, 0, 0]);
+    stopAwake();
+  });
+
+  it('the z z sign keeps the look it always had, and the line goes still once it folds back', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    const stop = startFace(canvas, {
+      ...ASLEEP_FACE,
+      reduced: () => false,
+      stillAt: () => null,
+      sign: () => SLEEP,
+    });
+    vi.advanceTimersByTime(800);
+    expect(canvas.dataset.showing).toBe('sleep');
+    expect(lookASet(gl).map(([idle]) => idle)).toEqual(lookASet(gl).map(() => 1));
+    vi.advanceTimersByTime(3000);
+    expect(canvas.dataset.sign).toBe('none');
+    const idle = lookASet(gl).at(-1)?.[0] as number;
+    expect(idle).toBeLessThan(0.001);
+    stop();
+    vi.useRealTimers();
+  });
+
+  it('without WebGL, the asleep line is drawn level from edge to edge', async () => {
+    const flat = flatContext();
+    const canvas = canvasWith({ webgl: null, flat });
+    Object.defineProperty(canvas, 'clientWidth', { value: 300 });
+    Object.defineProperty(canvas, 'clientHeight', { value: 150 });
+    const stop = startFace(canvas, { ...ASLEEP_FACE, sign: () => null });
+    await vi.waitFor(() => {
+      expect(flat.lineTo).toHaveBeenCalled();
+    });
+    const heights = new Set(flat.lineTo.mock.calls.map(([, y]) => y as number));
+    expect(heights).toEqual(new Set([75]));
+    stop();
+  });
+});
+
 describe('the face renderer with WebGL', () => {
   it('says it draws with WebGL and paints each frame in two passes: the columns, then the face', async () => {
     const gl = fakeWebgl();

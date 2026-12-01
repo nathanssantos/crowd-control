@@ -33,6 +33,15 @@ export function weightsFor(look: FaceLook): FaceWeights {
   };
 }
 
+export const NO_LOOK_WEIGHTS: FaceWeights = {
+  idle: 0,
+  listening: 0,
+  thinking: 0,
+  speaking: 0,
+  waiting: 0,
+  muted: 0,
+};
+
 export const HEARD_LINE_SHARE = 0.5;
 
 export interface FaceHeard {

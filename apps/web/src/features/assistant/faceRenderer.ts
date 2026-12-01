@@ -12,7 +12,9 @@ import {
   loudnessOf,
   SPECTRUM_BANDS,
   spectrumToward,
+  type Motion,
   motionFor,
+  NO_LOOK_WEIGHTS,
   weightsFor,
   weightsToward,
 } from './faceMotion.ts';
@@ -434,7 +436,7 @@ function linePainter(canvas: HTMLCanvasElement): Painter | null {
 }
 
 function restingShapeOf(rest: FaceRest, key: string): RestingShape {
-  if (rest.kind === 'line') return RESTING_LINE;
+  if (rest.kind === 'line' || rest.kind === 'stillLine') return RESTING_LINE;
   if (rest.kind === 'figure') return { key, shape: { kind: 'figure', figure: rest.figure } };
   return { key, shape: { kind: 'sign', path: resampled(SIGNS[rest.id]) } };
 }
@@ -497,17 +499,20 @@ function heardNow(inputs: FaceInputs, levelShare: number): Heard {
 
 interface FaceStep {
   heard: Heard;
-  look: FaceLook;
+  weights: FaceWeights;
   hearing: number;
   elapsedS: number;
   pace: number;
 }
 
-function followed(state: FaceState, { heard, look, hearing, elapsedS, pace }: FaceStep): FaceState {
+function followed(
+  state: FaceState,
+  { heard, weights, hearing, elapsedS, pace }: FaceStep,
+): FaceState {
   const output = levelToward(state.output, { target: heard.output, elapsedS });
   return {
     time: state.time + elapsedS * pace,
-    weights: weightsToward(state.weights, { target: weightsFor(look), elapsedS }),
+    weights: weightsToward(state.weights, { target: weights, elapsedS }),
     hearing: hearingToward(state.hearing, { target: hearing, elapsedS }),
     input: levelToward(state.input, { target: heard.input, elapsedS }),
     output,
@@ -519,12 +524,25 @@ function followed(state: FaceState, { heard, look, hearing, elapsedS, pace }: Fa
 
 interface StillMoment {
   time: number;
-  look: FaceLook;
+  weights: FaceWeights;
   hearing: number;
 }
 
-function heldStill(heard: Heard, { time, look, hearing }: StillMoment): FaceState {
-  return { ...heard, time, weights: weightsFor(look), hearing, echo: heard.output };
+function heldStill(heard: Heard, { time, weights, hearing }: StillMoment): FaceState {
+  return { ...heard, time, weights, hearing, echo: heard.output };
+}
+
+interface LookWeighing {
+  look: FaceLook;
+  rest: FaceRest;
+  timeline: SignTimeline;
+  nowMs: number;
+}
+
+function lookWeightsOf({ look, rest, timeline, nowMs }: LookWeighing): FaceWeights {
+  const restsStill =
+    rest.kind === 'stillLine' && timeline.returnsAtMs === null && shapeAt(timeline, nowMs).resting;
+  return restsStill ? NO_LOOK_WEIGHTS : weightsFor(look);
 }
 
 function lookNow(inputs: FaceInputs): { look: FaceLook; hearing: number } {
@@ -624,6 +642,41 @@ function stateAtStart(look: FaceLook): FaceState {
   };
 }
 
+interface FaceStepInputs {
+  inputs: FaceInputs;
+  pathOf: (sign: FaceSign) => ResampledPath | null;
+  restingShapeOf: (rest: FaceRest) => RestingShape;
+  nowMs: number;
+  elapsedS: number;
+}
+
+interface FaceNow {
+  state: FaceState;
+  timeline: SignTimeline;
+}
+
+function steppedFace(current: FaceNow, step: FaceStepInputs): FaceNow & { motion: Motion } {
+  const { inputs, pathOf, nowMs, elapsedS } = step;
+  const reduced = inputs.reduced();
+  const motion = motionFor(reduced);
+  const heard = heardNow(inputs, motion.levelShare);
+  const stillAt = inputs.stillAt();
+  const sign = inputs.sign();
+  const faceRest = inputs.rest();
+  const rest = step.restingShapeOf(faceRest);
+  const { look, hearing } = lookNow(inputs);
+  const timeline =
+    stillAt === null
+      ? advanceTimeline(current.timeline, { request: sign, rest, pathOf, nowMs, reduced })
+      : heldTimeline(sign, { path: sign === null ? null : pathOf(sign), rest });
+  const weights = lookWeightsOf({ look, rest: faceRest, timeline, nowMs });
+  const state =
+    stillAt === null
+      ? followed(current.state, { heard, weights, hearing, elapsedS, pace: motion.pace })
+      : heldStill(heard, { time: stillAt, weights, hearing });
+  return { state, timeline, motion };
+}
+
 export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => void {
   const painter = webglPainter(canvas) ?? linePainter(canvas);
   canvas.dataset.renderer = painter?.kind ?? 'none';
@@ -639,20 +692,12 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
   const render = (now: number) => {
     const elapsedS = Math.min((now - last) / MS_PER_SECOND, LONGEST_STEP_S);
     last = now;
-    const reduced = inputs.reduced();
-    const motion = motionFor(reduced);
-    const heard = heardNow(inputs, motion.levelShare);
-    const stillAt = inputs.stillAt();
-    const sign = inputs.sign();
-    const rest = restingShapeOf(inputs.rest());
-    const { look, hearing } = lookNow(inputs);
-    if (stillAt === null) {
-      state = followed(state, { heard, look, hearing, elapsedS, pace: motion.pace });
-      timeline = advanceTimeline(timeline, { request: sign, rest, pathOf, nowMs: now, reduced });
-    } else {
-      state = heldStill(heard, { time: stillAt, look, hearing });
-      timeline = heldTimeline(sign, { path: sign === null ? null : pathOf(sign), rest });
-    }
+    const stepped = steppedFace(
+      { state, timeline },
+      { inputs, pathOf, restingShapeOf, nowMs: now, elapsedS },
+    );
+    state = stepped.state;
+    timeline = stepped.timeline;
     const size = fittedCanvas(canvas, inputs.weightReferenceSide ?? null);
     const drawing = drawingAt(timeline, { nowMs: now, size, state });
     markCanvas(canvas, {
@@ -662,7 +707,7 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     painter.draw({
       ...size,
       ...state,
-      glitches: motion.glitches,
+      glitches: stepped.motion.glitches,
       colors: colors.current(),
       drawing,
     });
