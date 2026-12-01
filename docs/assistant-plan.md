@@ -143,7 +143,7 @@ removing a connector, turning a switch off) is free. "Takes effect" says when th
 | Request to an agent | **Without asking only when it repeats what you asked (decided).** If the idea came from it, from a message, from a page or from another agent, it asks for authorization |
 | Screen only | **Production, irreversible deletion and agent permission (decided):** never by voice alone. It brings up the screen and you click |
 | Going quiet | **It stops speaking when you tell it to (decided).** See section 10 |
-| Voice volume | **A button opens a slider that changes the volume of its voice (decided)** |
+| Voice volume | **A button opens a slider that changes the volume of its voice (decided).** Since 01/12/2026 the speaker switches the voice on and off, and the arrow beside it opens the slider ([ADR-0049](decisions/adr-0049-the-voice-follows-its-setting-not-the-call.md)) |
 | No voice | **You can leave it without a voice: the answer comes only as text, and nothing is synthesized (decided)** |
 | Normal Claude conversation | **Its conversation is an ordinary Claude Code conversation, and a button opens it in Claude Code (decided).** See section 6.1 |
 | English mixed into Portuguese | **It works normally, when listening and when speaking (decided):** skill names, project names and terms like "merge" and "deploy". See section 4.3 |
@@ -505,7 +505,10 @@ accessibility and automation (apps and windows), screen recording (only if it ne
     spoken. It turns on by a tap, or by itself when the wake phrase is heard. It ends after the silence of the
     conversation (`conversationIdleSeconds`), with a closing phrase, or with another tap. Holding the button speaks one
     phrase and lets go, with or without a call. A tap that hangs up keeps what was already said: it is transcribed and
-    answered, even when the call was opened only to say it.
+    answered, even when the call was opened only to say it, and also when it was said while the assistant thinks.
+  - **The call governs only the microphone (decided on 01/12/2026).** With the voice on, the answers are spoken with the
+    call open or not: hanging up never cuts the running turn nor the speech in progress. Calar silences
+    ([ADR-0049](decisions/adr-0049-the-voice-follows-its-setting-not-the-call.md)).
   - After the call, the microphone follows wake listening: only the wake phrase, or closed.
   - There is no mute control anymore. The status `muted` means nothing keeps the microphone open. The mute route and
     the assistant's own "stop hearing" tool turn wake listening off and hang up.
