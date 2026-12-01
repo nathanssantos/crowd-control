@@ -145,6 +145,15 @@ def test_a_sentence_that_already_has_the_placeholder_word_still_gets_english_pho
     assert "ɹəlˈis" in speaker.phonemes(segments)
 
 
+@pytest.mark.parametrize(
+    "question", ["Posso rodar agora?", "Você quer que eu faça o merge?", "Faço o merge? Ou espero?"]
+)
+def test_a_question_reaches_the_engine_ending_in_its_question_mark(speaker, question):
+    phonemes = speaker.phonemes(speakable_segments(question, ("merge",)))
+    assert phonemes.endswith("?")
+    assert phonemes.count("?") == question.count("?")
+
+
 def test_spoken_sentences_keep_the_caption_and_the_speakable_form(speaker):
     spoken = list(speaker.speak("Abre o PR #480.", voice="pm_alex"))
     assert [(item.sentence, item.spoken) for item in spoken] == [
