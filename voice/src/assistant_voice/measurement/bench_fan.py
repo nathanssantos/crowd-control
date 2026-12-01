@@ -10,6 +10,7 @@ import numpy as np
 from scipy.signal import butter, lfilter
 
 from assistant_voice.audio import SPEECH_SAMPLE_RATE, Pcm, read_wav
+from assistant_voice.defaults import DEFAULT_ASSISTANT_NAME
 from assistant_voice.measurement.bench_phantom import _breath, _murmur, corpus_clips
 from assistant_voice.measurement.process_stats import results_dir
 from assistant_voice.measurement.render import macos_voice_name, trim_silence
@@ -42,12 +43,12 @@ MIXED_REQUESTS = (
     "Abre o Claude Code.",
     "Lança as horas com o log-time.",
     "Roda o upkeep agora.",
-    "Pede pro TARS abrir o VS Code.",
+    f"Pede pro {DEFAULT_ASSISTANT_NAME} abrir o VS Code.",
     "Fecha a release e faz o commit.",
 )
 SPEAKERS = ("Luciana", "Eddy", "Flo", "Reed")
 SKILLS = ("workflow-loop", "review", "deploy", "log-time", "upkeep", "implement", "deliver")
-GLOSSARY = ("Claude Code", "Crowd Control", "TARS", "VS Code", "release", "PR")
+GLOSSARY = ("Claude Code", "Crowd Control", DEFAULT_ASSISTANT_NAME, "VS Code", "release", "PR")
 
 
 @dataclass(frozen=True)

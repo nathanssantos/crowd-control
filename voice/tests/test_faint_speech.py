@@ -1,5 +1,6 @@
 import pytest
 
+from assistant_voice.defaults import DEFAULT_ASSISTANT_NAME
 from assistant_voice.faint_speech import (
     FAINT_SPEECH,
     LEAST_SNR_DB_OF_A_SHORT_TRANSCRIPT,
@@ -38,7 +39,7 @@ MIXED_REQUESTS_THE_OWNER_SAYS = (
     "Faz o merge do PR e o deploy.",
     "Abre o Claude Code.",
     "Lança as horas com o log-time.",
-    "Pede pro TARS abrir o VS Code.",
+    f"Pede pro {DEFAULT_ASSISTANT_NAME} abrir o VS Code.",
 )
 
 
