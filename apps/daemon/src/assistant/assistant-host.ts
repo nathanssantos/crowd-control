@@ -130,6 +130,7 @@ export interface AssistantHost {
   voices: () => readonly AssistantVoice[] | null;
   voiceRefusal: (voiceId: string) => string | null;
   voice: () => string;
+  voiceOfFolder: (folder: string | null) => string;
   scriptedProjects: ProjectConversationChoice | null;
   pendingRequests: PendingRequestPort;
   installVoice: (voiceId: string) => Promise<VoiceInstallOutcome | null>;
@@ -973,6 +974,8 @@ function voiceMethods(parts: HostParts) {
     voices: () => state.voiceCatalog?.list() ?? null,
     voiceRefusal: (voiceId: string) => voiceRefusal(state.voiceCatalog?.list() ?? [], voiceId),
     voice: () => settings().voice,
+    voiceOfFolder: (folder: string | null) =>
+      projectVoiceOf(parts, folder)?.voice ?? parts.baseSettings().voice,
     pendingRequests: {
       act: (...[action, folder]: Parameters<PendingRequestPort['act']>) =>
         faceRuntime(faces, folder)?.settlePendingRequest(action) === true

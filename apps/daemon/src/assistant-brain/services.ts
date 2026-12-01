@@ -91,9 +91,14 @@ import {
 } from './terminal-brain.ts';
 import { transcriptPathOf, transcriptShowsTurnEnded } from './transcript-tail.ts';
 import { createTypingHold, type TypingHold } from './typing-hold.ts';
-import { TERMINAL_RULES, voicedSessionGuidance } from './terminal-prompts.ts';
+import {
+  conversationLanguageOf,
+  TERMINAL_RULES,
+  voicedSessionGuidance,
+  voiceLanguageChange,
+} from './terminal-prompts.ts';
 import { isAlive } from '../observation/machine.ts';
-import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import { type SessionGuidance, TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import {
   createTerminalSettings,
   RESTART_CHECK_MS,
@@ -166,6 +171,7 @@ export interface AssistantBrainServicesOptions {
     voiceRefusal?: (voiceId: string) => string | null;
     saveProjectVoice?: (voice: string) => boolean;
     voice?: () => string;
+    voiceOfFolder?: (folder: string | null) => string;
     persona?: () => PersonaView;
     personaText?: () => string;
     changePersona?: (change: PersonaChange) => unknown;
@@ -1383,7 +1389,7 @@ interface RouteParts {
   toolsSecret: string;
   terminalBrain: TerminalBrain;
   projectOptions: (patch: ProjectOptionsBody) => ProjectOptionsOutcome;
-  sessionGuidance: () => string;
+  sessionGuidance: SessionGuidance;
 }
 
 function routesOf(parts: RouteParts): AssistantBrainRoutes {
@@ -1466,6 +1472,17 @@ function launchSessions(
   });
 }
 
+function sessionGuidanceOf({ context }: Pick<WiringParts, 'context'>): SessionGuidance {
+  const languageOf = (folder: string | null) =>
+    conversationLanguageOf(context.options.host().voiceOfFolder?.(folder) ?? context.voiceInUse());
+  return {
+    atStart: (folder) =>
+      voicedSessionGuidance({ name: context.settings().name, language: languageOf(folder) }),
+    languageOf,
+    languageChanged: (language) => voiceLanguageChange({ name: context.settings().name, language }),
+  };
+}
+
 function createBrains(wiring: WiringParts, gate: AssistantGate) {
   const tools = createToolSide(wiring, gate);
   const serviceBrain = createServiceBrain({ ...wiring, ...tools, gate });
@@ -1493,7 +1510,7 @@ function createBrains(wiring: WiringParts, gate: AssistantGate) {
     ...tools,
     serviceBrain,
     terminalBrain,
-    sessionGuidance: () => voicedSessionGuidance(wiring.context.settings().name),
+    sessionGuidance: sessionGuidanceOf(wiring),
     terminalSettings,
     projects,
     projectSettings,

@@ -950,6 +950,16 @@ describe('the voice kept per project', () => {
     expect(windows[config.browseRoot]?.projectVoice).toBeNull();
   });
 
+  it('gives the voice of a folder whatever window is in front: its own project voice, or the assistant voice', async () => {
+    const { post, host, shop, garage, focus } = await startWithProjects();
+    await focus([shop]);
+    await post('/api/settings', { assistant: { voice: PROJECT_VOICE } });
+    await focus([garage]);
+    expect(host.voiceOfFolder(shop)).toBe(PROJECT_VOICE);
+    expect(host.voiceOfFolder(garage)).toBe(ASSISTANT_VOICE);
+    expect(host.voiceOfFolder(null)).toBe(ASSISTANT_VOICE);
+  });
+
   it('in the root folder or a folder with its own assistant file, the voice changes as before', async () => {
     const { post, host, focus, keptFor, storedVoice, config } = await startWithProjects();
     const workshop = join(config.browseRoot, 'workshop');

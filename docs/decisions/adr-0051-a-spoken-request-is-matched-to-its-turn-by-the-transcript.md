@@ -88,10 +88,28 @@ turns.**
 `SessionStart` hook. Its additional context says that the assistant reads the replies aloud (under the configured name),
 that the session must never use `say`, AppleScript speech or any other local text-to-speech, nor save a memory about
 reading answers aloud, and that a spoken question gets short plain text in the person's language. `SessionStart` fires
-on start, resume and after a compaction, so it behaves as an instruction loaded once. It never goes with a prompt, and
-nothing is typed into the session. A session the service did not open gets nothing (its token reaches no
-conversation). This came after an agent, asked why it had not spoken, ran macOS `say` and saved a memory to read every
-summary aloud, so the owner heard two voices.
+on start, resume and after a compaction, so it behaves as an instruction loaded once. Nothing is typed into the
+session. A session the service did not open gets nothing (its token reaches no conversation). This came after an agent,
+asked why it had not spoken, ran macOS `say` and saved a memory to read every summary aloud, so the owner heard two
+voices.
+
+**While the assistant is attached, the session talks to the person in the language of the selected voice** (the
+project's voice, [ADR-0044](adr-0044-project-voices.md), or the assistant's own voice). The language comes from the
+voice id: the first letter of a Kokoro voice (`a` and `b` English, `p` Brazilian Portuguese, `e` Spanish, `f` French,
+`h` Hindi, `i` Italian, `j` Japanese, `z` Mandarin Chinese). An id it cannot read names no language, and the session
+answers in the person's language.
+
+- The start context says it explicitly takes precedence over other instructions about the language of talking to the
+  person, even when the person writes or speaks in another language. Text meant for other people (pull request
+  descriptions, cards, review comments, time entries, team messages), code and commits keep following the project's
+  rules.
+- It lives only in the service's hook context. Nothing is written in a project, its `CLAUDE.md` or the user's files,
+  and nothing in a project names the assistant.
+- When the voice of the session's folder changes to another language during the session, the first prompt after the
+  change carries one line with the new language, as additional context of `UserPromptSubmit`. No other prompt carries
+  anything about it, and a voice change within the same language carries nothing.
+- `PROJECT_VOICE_RULE`, the system prompt of the conversations the service opens, no longer says to answer in the
+  language of the question.
 
 ## Rejected alternatives
 
@@ -101,14 +119,16 @@ summary aloud, so the owner heard two voices.
 - **Keep counting turns and only repair the summary.** The live evidence shows the count shifting one reply per folded
   request. Only the transcript says whether a prompt was folded or became the next turn.
 - **Tell the session through each prompt.** That repeats the instruction on every turn and every call. The owner asked
-  for an instruction loaded once.
+  for an instruction loaded once; only a change of language is told again, once.
+- **Write the language rule in the project's `CLAUDE.md`.** Several projects are team repositories, and the rule holds
+  only while the assistant is attached.
 
 ## Consequences
 
 - Tests: `terminal-brain.test.ts` (folded, next-turn, never-taken, hand-backs, summaries, ticks, pastes, unseen
   requests), `project-voice-turns.test.ts` (the runtime and the brain together, from the evidence), `runtime.test.ts`
-  (a reply taken while the last answer speaks), `terminal-hook.test.ts`, `hand-over.test.ts` and `services.test.ts`
-  (the start guidance).
+  (a reply taken while the last answer speaks), `terminal-hook.test.ts`, `hand-over.test.ts`, `services.test.ts`,
+  `terminal-prompts.test.ts` and `assistant-routes.test.ts` (the start guidance and the language of the voice).
 - **Open:** the conversations the owner starts himself in a VS Code terminal and the face attaches (the case of
   01/12/2026) are reached only by the observation hooks. Those are asynchronous and their output goes nowhere, so they
   cannot carry the start guidance yet.

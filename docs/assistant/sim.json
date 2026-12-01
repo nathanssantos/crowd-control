@@ -16,7 +16,7 @@
     "runtime": "packages/assistant-runtime/src",
     "protocol": "packages/protocol/src"
   },
-  "nextId": 29,
+  "nextId": 30,
   "aliases": {
 
   },
@@ -58,8 +58,8 @@
       "record": "P19.1"
     },
     "apps/daemon/src/assistant-brain/terminal-prompts.ts": {
-      "sha256": "80abe03d018152ee8a76b9c02efcba541613e33da8ccd8f5c95ac6c821de147c",
-      "record": "P28.1"
+      "sha256": "b4190b9ec197b6f6d9108719e6cc1fb4c982485a82cc3ff4c3f4fbf76a219847",
+      "record": "P29.1"
     },
     "packages/assistant-brain/src/spoken-summary.ts": {
       "sha256": "fea91f05e9f90e5fd3ac16191c1b68ed6e673d25de12d5b6d6c2076cde8f6bcf",
@@ -678,6 +678,23 @@
           "model": "claude-opus-5-5",
           "domain": "harness",
           "files": ["daemon:terminal-prompts.ts", "daemon:terminal-hook.ts", "daemon:hand-over.ts"],
+          "commit": null,
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": "P29",
+      "rootCause": "Owner: talk to the person in the language of the selected voice while voiced",
+      "records": [
+        {
+          "id": "P29.1",
+          "rationale": "Start context names the voice language over other rules; one prompt note on a change",
+          "predicted": "English voice: replies to the person in English; PRs, cards and commits keep pt-BR",
+          "observed": null,
+          "model": "claude-opus-5-5",
+          "domain": "harness",
+          "files": ["daemon:terminal-prompts.ts", "daemon:terminal-hook.ts", "daemon:services.ts"],
           "commit": null,
           "kept": true
         }

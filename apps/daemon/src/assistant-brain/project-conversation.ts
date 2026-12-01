@@ -619,6 +619,7 @@ function hookTargetFor(core: Conversations, token: string): HookTarget | null {
   const [key, entry] = found;
   return {
     brain: entry.brain,
+    folder: () => entry.conversation.folder,
     ended: () => {
       endAndFollow(core, key);
     },

@@ -197,56 +197,88 @@ describe('the hooks of the assistant terminal', () => {
 });
 
 describe('the guidance a session the service manages gets at its start', () => {
-  const GUIDANCE = 'Your replies in this session are read aloud by Vega.';
-
   function managed() {
+    const voice = { language: 'Brazilian Portuguese' as string | null };
+    const folders: (string | null)[] = [];
     const server = Fastify();
     registerProjectConversationHook(server, {
       holdsSecret: (candidate) => candidate === SECRET,
       targetOf: (token) =>
         token === 'token-1'
           ? {
-              brain: {
-                prompted: () => Promise.resolve('Memória: nada.'),
-                stopped: () => undefined,
-              },
+              brain: { prompted: () => Promise.resolve(null), stopped: () => undefined },
+              folder: () => '/dev/shop',
               ended: () => undefined,
             }
           : null,
-      sessionGuidance: () => GUIDANCE,
+      sessionGuidance: {
+        atStart: (folder) => {
+          folders.push(folder);
+          return `Read aloud; talk in ${voice.language ?? 'their language'}.`;
+        },
+        languageOf: (folder) => {
+          folders.push(folder);
+          return voice.language;
+        },
+        languageChanged: (language) => `Now talk in ${language}.`,
+      },
       contextWaitMs: 50,
     });
-    return (token: string, body: object) =>
+    const hook = (token: string, body: object) =>
       server.inject({
         method: 'POST',
         url: `${PROJECT_CONVERSATION_HOOK_PATH}/${token}`,
         headers: { authorization: `${TOKEN_SCHEME} ${SECRET}` },
         payload: { session_id: 'session-1', ...body },
       });
+    const prompt = (token = 'token-1') =>
+      hook(token, { hook_event_name: 'UserPromptSubmit', prompt: 'oi' });
+    return { hook, prompt, voice, folders };
   }
 
-  it('comes back from the start of a managed session, on every start source, as additional context', async () => {
-    const hook = managed();
+  it('comes back from the start of a managed session, on every start source, with the language of the voice of its folder', async () => {
+    const { hook, folders } = managed();
     for (const source of ['startup', 'resume', 'compact']) {
       const reply = await hook('token-1', { hook_event_name: 'SessionStart', source });
       expect(reply.json()).toEqual({
-        hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: GUIDANCE },
+        hookSpecificOutput: {
+          hookEventName: 'SessionStart',
+          additionalContext: 'Read aloud; talk in Brazilian Portuguese.',
+        },
       });
     }
+    expect(new Set(folders)).toEqual(new Set(['/dev/shop']));
   });
 
-  it('never goes with a prompt, and a session that is not managed or a subagent gets nothing', async () => {
-    const hook = managed();
-    const prompted = await hook('token-1', { hook_event_name: 'UserPromptSubmit', prompt: 'oi' });
-    expect(prompted.json()).toEqual({
+  it('a prompt carries nothing, until the voice changes language: then the next prompt alone carries the new language', async () => {
+    const { hook, prompt, voice } = managed();
+    await hook('token-1', { hook_event_name: 'SessionStart', source: 'startup' });
+    expect((await prompt()).statusCode).toBe(204);
+    voice.language = 'English';
+    expect((await prompt()).json()).toEqual({
       hookSpecificOutput: {
         hookEventName: 'UserPromptSubmit',
-        additionalContext: 'Memória: nada.',
+        additionalContext: 'Now talk in English.',
       },
     });
+    expect((await prompt()).statusCode).toBe(204);
+    expect((await prompt()).statusCode).toBe(204);
+  });
+
+  it('a voice change within the same language carries nothing', async () => {
+    const { hook, prompt, voice } = managed();
+    await hook('token-1', { hook_event_name: 'SessionStart', source: 'startup' });
+    voice.language = 'Brazilian Portuguese';
+    expect((await prompt()).statusCode).toBe(204);
+  });
+
+  it('a session that is not managed, or a subagent, gets nothing at its start nor on a language change', async () => {
+    const { hook, prompt, voice } = managed();
     const elsewhere = await hook('token-2', { hook_event_name: 'SessionStart', source: 'startup' });
     expect(elsewhere.statusCode).toBe(204);
     expect(elsewhere.body).toBe('');
+    voice.language = 'English';
+    expect((await prompt('token-2')).statusCode).toBe(204);
     const subagent = await hook('token-1', {
       hook_event_name: 'SessionStart',
       source: 'startup',

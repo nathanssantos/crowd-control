@@ -48,7 +48,7 @@ import type { WorkspaceManager } from '../workspace-manager.ts';
 import { registerAssistantBrainRoutes } from './routes.ts';
 import { WAIT_BEFORE_CALLING_MS } from '../observation/terminal-watch.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
-import { voicedSessionGuidance } from './terminal-prompts.ts';
+import { voicedSessionGuidance, voiceLanguageChange } from './terminal-prompts.ts';
 import { RESTART_CHECK_MS } from './terminal-settings.ts';
 import { createAssistantBrainServices, pausableChecker } from './services.ts';
 import type { AssistantDesktop } from './desktop.ts';
@@ -530,9 +530,9 @@ describe('the assistant brain, wired in the service', () => {
     );
   });
 
-  it('a session the service hands over learns once, at its start, that the assistant reads its replies aloud, under the assistant name', async () => {
+  it('a session the service hands over learns once, at its start, that the assistant reads its replies aloud, in the language of its voice', async () => {
     const { services, sessions, server, settle, dataDirectory, manager } = setup();
-    manager.updateSettings({ assistant: { name: 'Vega' } });
+    manager.updateSettings({ assistant: { name: 'Vega', voice: 'pm_alex' } });
     await services.start();
     services.brain.send(TURN);
     await settle();
@@ -544,17 +544,39 @@ describe('the assistant brain, wired in the service', () => {
     });
     await services.handOver.open();
     const { hook } = terminalHookOf({ server, dataDirectory });
-    const started = await hook({ hook_event_name: 'SessionStart', source: 'startup' });
+    const started = await hook({
+      hook_event_name: 'SessionStart',
+      source: 'startup',
+      session_id: 's1',
+    });
     expect(started.json()).toEqual({
       hookSpecificOutput: {
         hookEventName: 'SessionStart',
-        additionalContext: voicedSessionGuidance('Vega'),
+        additionalContext: voicedSessionGuidance({
+          name: 'Vega',
+          language: 'Brazilian Portuguese',
+        }),
       },
     });
-    expect(voicedSessionGuidance('Vega')).toContain('read aloud by Vega');
-    const prompted = await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'e o deploy?' });
-    expect(prompted.body).not.toContain('read aloud');
-    expect(prompted.body).not.toContain('text-to-speech');
+    const prompt = (text: string) =>
+      hook({ hook_event_name: 'UserPromptSubmit', prompt: text, session_id: 's1' });
+    const first = await prompt('e o deploy?');
+    expect(first.body).not.toContain('read aloud');
+    expect(first.body).not.toContain('the language of the selected voice');
+    manager.updateSettings({ assistant: { voice: 'pf_dora' } });
+    expect((await prompt('e os testes?')).body).not.toContain('the language of the selected voice');
+    manager.updateSettings({ assistant: { voice: 'bf_emma' } });
+    const changed = await prompt('and the build?');
+    expect(changed.json()).toMatchObject({
+      hookSpecificOutput: {
+        additionalContext: expect.stringContaining(
+          voiceLanguageChange({ name: 'Vega', language: 'English' }),
+        ) as unknown,
+      },
+    });
+    expect((await prompt('and the lint?')).body).not.toContain(
+      'the language of the selected voice',
+    );
   });
 
   it('open in Claude Code, a spoken turn is typed there, and its answer and a typed prompt are spoken here', async () => {

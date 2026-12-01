@@ -25,8 +25,15 @@ const hookSchema = z.looseObject({
   session_crons: z.array(z.unknown()).optional(),
 });
 
+export interface SessionGuidance {
+  atStart: (folder: string | null) => string;
+  languageOf: (folder: string | null) => string | null;
+  languageChanged: (language: string) => string;
+}
+
 export interface HookTarget {
   brain: Pick<TerminalBrain, 'prompted' | 'stopped'>;
+  folder?: () => string | null;
   ended: () => void;
   sessionSeen?: (sessionId: string) => void;
   waiting?: (waits: boolean) => void;
@@ -41,14 +48,14 @@ export interface TerminalHookOptions {
   active: () => boolean;
   ended: () => void;
   contextWaitMs?: number;
-  sessionGuidance?: () => string;
+  sessionGuidance?: SessionGuidance;
 }
 
 export interface ProjectConversationHookOptions {
   holdsSecret: (candidate: string | undefined) => boolean;
   targetOf: (token: string) => HookTarget | null;
   contextWaitMs?: number;
-  sessionGuidance?: () => string;
+  sessionGuidance?: SessionGuidance;
 }
 
 function secretOf(header: string | string[] | undefined): string | undefined {
@@ -84,13 +91,15 @@ interface HookRoute {
   holdsSecret: (candidate: string | undefined) => boolean;
   targetOf: (token: string) => HookTarget | null;
   contextWaitMs: number;
-  sessionGuidance: (() => string) | null;
+  sessionGuidance: SessionGuidance | null;
+  languagesTold: Map<string, string | null>;
 }
 
 interface HookAnswering {
   target: HookTarget;
   contextWaitMs: number;
-  sessionGuidance: (() => string) | null;
+  sessionGuidance: SessionGuidance | null;
+  languagesTold: Map<string, string | null>;
 }
 
 type ParsedHook = z.infer<typeof hookSchema>;
@@ -105,20 +114,35 @@ function noteHookState(target: HookTarget, hook: ParsedHook): void {
   if (MOVED_ON.has(hook.hook_event_name)) target.waiting?.(false);
 }
 
-function answerSessionStart({ sessionGuidance }: HookAnswering): HookAnswer {
+function answerSessionStart(answering: HookAnswering, hook: ParsedHook): HookAnswer {
+  const { sessionGuidance, languagesTold, target } = answering;
   if (sessionGuidance === null) return NO_CONTENT;
+  const folder = target.folder?.() ?? null;
+  languagesTold.set(hook.session_id ?? '', sessionGuidance.languageOf(folder));
   return {
     status: 200,
     body: {
-      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: sessionGuidance() },
+      hookSpecificOutput: {
+        hookEventName: 'SessionStart',
+        additionalContext: sessionGuidance.atStart(folder),
+      },
     },
   };
 }
 
-async function answerPrompt(
-  { target, contextWaitMs }: HookAnswering,
-  hook: ParsedHook,
-): Promise<HookAnswer> {
+function languageChangeSinceTold(answering: HookAnswering, hook: ParsedHook): string | null {
+  const { sessionGuidance, languagesTold, target } = answering;
+  if (sessionGuidance === null) return null;
+  const session = hook.session_id ?? '';
+  const now = sessionGuidance.languageOf(target.folder?.() ?? null);
+  const told = languagesTold.has(session) ? languagesTold.get(session) : now;
+  languagesTold.set(session, now);
+  return now === null || now === told ? null : sessionGuidance.languageChanged(now);
+}
+
+async function answerPrompt(answering: HookAnswering, hook: ParsedHook): Promise<HookAnswer> {
+  const { target, contextWaitMs } = answering;
+  const languageChange = languageChangeSinceTold(answering, hook);
   const context = await withinTime(
     target.brain.prompted({
       prompt: hook.prompt ?? '',
@@ -128,11 +152,15 @@ async function answerPrompt(
     }),
     { waitMs: contextWaitMs, fallback: null },
   );
-  if (context === null) return NO_CONTENT;
+  const told = [languageChange, context].filter((part): part is string => part !== null);
+  if (told.length === 0) return NO_CONTENT;
   return {
     status: 200,
     body: {
-      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context },
+      hookSpecificOutput: {
+        hookEventName: 'UserPromptSubmit',
+        additionalContext: told.join('\n\n'),
+      },
     },
   };
 }
@@ -147,7 +175,7 @@ async function answerHook(answering: HookAnswering, hook: ParsedHook): Promise<H
   noteHookState(target, hook);
   switch (hook.hook_event_name) {
     case 'SessionStart':
-      return answerSessionStart(answering);
+      return answerSessionStart(answering, hook);
     case 'UserPromptSubmit':
       return answerPrompt(answering, hook);
     case 'Stop':
@@ -181,7 +209,12 @@ function registerHookRoute(server: FastifyInstance, route: HookRoute): void {
     const target = route.targetOf(request.params.token ?? '');
     if (target === null) return reply.code(204).send();
     const answer = await answerHook(
-      { target, contextWaitMs: route.contextWaitMs, sessionGuidance: route.sessionGuidance },
+      {
+        target,
+        contextWaitMs: route.contextWaitMs,
+        sessionGuidance: route.sessionGuidance,
+        languagesTold: route.languagesTold,
+      },
       parsed.data,
     );
     if (answer.status === 204) return reply.code(204).send();
@@ -196,6 +229,7 @@ export function registerTerminalHook(server: FastifyInstance, options: TerminalH
     targetOf: () => (options.active() ? { brain: options.brain, ended: options.ended } : null),
     contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
     sessionGuidance: options.sessionGuidance ?? null,
+    languagesTold: new Map(),
   });
 }
 
@@ -209,5 +243,6 @@ export function registerProjectConversationHook(
     targetOf: options.targetOf,
     contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
     sessionGuidance: options.sessionGuidance ?? null,
+    languagesTold: new Map(),
   });
 }
