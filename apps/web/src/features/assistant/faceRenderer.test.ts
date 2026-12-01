@@ -412,17 +412,17 @@ describe('the face renderer with WebGL', () => {
 
 describe('the weight of the line in a window that grows', () => {
   it.each([
-    { height: 188, weightReferenceHeight: null, scale: 1 },
-    { height: 600, weightReferenceHeight: null, scale: 1 },
-    { height: 120, weightReferenceHeight: 188, scale: 1 },
-    { height: 188, weightReferenceHeight: 188, scale: 1 },
-    { height: 376, weightReferenceHeight: 188, scale: 2 },
-    { height: 470, weightReferenceHeight: 188, scale: 2.5 },
-    { height: 300, weightReferenceHeight: 0, scale: 1 },
+    { width: 744, height: 188, weightReferenceSide: null, scale: 1 },
+    { width: 1488, height: 600, weightReferenceSide: null, scale: 1 },
+    { width: 616, height: 120, weightReferenceSide: 188, scale: 1 },
+    { width: 744, height: 188, weightReferenceSide: 188, scale: 1 },
+    { width: 1488, height: 376, weightReferenceSide: 188, scale: 2 },
+    { width: 470, height: 1104, weightReferenceSide: 188, scale: 2.5 },
+    { width: 300, height: 300, weightReferenceSide: 0, scale: 1 },
   ])(
-    'a face $height px tall against $weightReferenceHeight px draws the line $scale times as thick',
-    ({ height, weightReferenceHeight, scale }) => {
-      expect(lineScaleOf({ height, weightReferenceHeight })).toBeCloseTo(scale);
+    'a face $width x $height px against a $weightReferenceSide px side draws the line $scale times as thick',
+    ({ width, height, weightReferenceSide, scale }) => {
+      expect(lineScaleOf({ width, height, weightReferenceSide })).toBeCloseTo(scale);
     },
   );
 
@@ -433,12 +433,12 @@ describe('the weight of the line in a window that grows', () => {
     return canvas;
   }
 
-  it('with WebGL, the line, its glow and its reach grow with the face height over the reference', async () => {
+  it('with WebGL, the line, its glow and its reach grow with the smaller side of the face over the reference', async () => {
     const gl = fakeWebgl();
     const stop = startFace(grownCanvas({ webgl: gl.context, flat: flatContext() }), {
       ...STILL_FACE,
       sign: () => null,
-      weightReferenceHeight: 188,
+      weightReferenceSide: 188,
     });
     await vi.waitFor(() => {
       expect(uniformSet(gl, 'u_lineUnit').length).toBeGreaterThan(0);
@@ -465,12 +465,27 @@ describe('the weight of the line in a window that grows', () => {
     const stop = startFace(grownCanvas({ webgl: null, flat }), {
       ...STILL_FACE,
       sign: () => null,
-      weightReferenceHeight: 188,
+      weightReferenceSide: 188,
     });
     await vi.waitFor(() => {
       expect(flat.stroke).toHaveBeenCalled();
     });
     expect(flat.lineWidth).toBe(3);
+    stop();
+  });
+});
+
+describe('the weight of the line in a window taller than wide', () => {
+  it('follows the width, the smaller side, so a stretched face does not get a thicker line than its drawing', async () => {
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    Object.defineProperty(canvas, 'clientWidth', { value: 376 });
+    Object.defineProperty(canvas, 'clientHeight', { value: 1104 });
+    const stop = startFace(canvas, { ...STILL_FACE, sign: () => null, weightReferenceSide: 188 });
+    await vi.waitFor(() => {
+      expect(uniformSet(gl, 'u_lineUnit').length).toBeGreaterThan(0);
+    });
+    expect(uniformSet(gl, 'u_lineUnit').at(-1)).toBe(2);
     stop();
   });
 });

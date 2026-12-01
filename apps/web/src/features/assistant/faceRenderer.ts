@@ -53,7 +53,7 @@ export interface FaceInputs {
   sign: () => FaceSign | null;
   rest: () => FaceRest;
   lineColor: string;
-  weightReferenceHeight?: number | null;
+  weightReferenceSide?: number | null;
 }
 
 interface Painter {
@@ -536,17 +536,19 @@ function lookNow(inputs: FaceInputs): { look: FaceLook; hearing: number } {
 }
 
 export function lineScaleOf({
+  width,
   height,
-  weightReferenceHeight,
+  weightReferenceSide,
 }: {
+  width: number;
   height: number;
-  weightReferenceHeight: number | null;
+  weightReferenceSide: number | null;
 }): number {
-  if (weightReferenceHeight === null || weightReferenceHeight <= 0) return 1;
-  return Math.max(1, height / weightReferenceHeight);
+  if (weightReferenceSide === null || weightReferenceSide <= 0) return 1;
+  return Math.max(1, Math.min(width, height) / weightReferenceSide);
 }
 
-function fittedCanvas(canvas: HTMLCanvasElement, weightReferenceHeight: number | null) {
+function fittedCanvas(canvas: HTMLCanvasElement, weightReferenceSide: number | null) {
   const dpr = window.devicePixelRatio || 1;
   const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
   const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -554,7 +556,11 @@ function fittedCanvas(canvas: HTMLCanvasElement, weightReferenceHeight: number |
     canvas.width = width;
     canvas.height = height;
   }
-  const lineScale = lineScaleOf({ height: canvas.clientHeight, weightReferenceHeight });
+  const lineScale = lineScaleOf({
+    width: canvas.clientWidth,
+    height: canvas.clientHeight,
+    weightReferenceSide,
+  });
   return { lineUnit: dpr * lineScale, width, height };
 }
 
@@ -647,7 +653,7 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
       state = heldStill(heard, { time: stillAt, look, hearing });
       timeline = heldTimeline(sign, { path: sign === null ? null : pathOf(sign), rest });
     }
-    const size = fittedCanvas(canvas, inputs.weightReferenceHeight ?? null);
+    const size = fittedCanvas(canvas, inputs.weightReferenceSide ?? null);
     const drawing = drawingAt(timeline, { nowMs: now, size, state });
     markCanvas(canvas, {
       sign: drawing === null ? 'none' : 'drawing',

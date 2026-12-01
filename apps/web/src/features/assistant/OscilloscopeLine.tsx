@@ -22,7 +22,7 @@ export interface OscilloscopeLineProps {
   stateShapes?: boolean;
   stillAt?: number;
   sign?: FaceSign | null;
-  weightReferenceHeight?: number | null;
+  weightReferenceSide?: number | null;
 }
 
 const PLAIN_LINE: FaceRest = { kind: 'line' };
@@ -82,12 +82,12 @@ interface StartedFace {
   inputs: ReturnType<typeof useFaceInputs>;
   levels: RefObject<FaceLevels | null>;
   lineColor: string;
-  weightReferenceHeight: number | null;
+  weightReferenceSide: number | null;
 }
 
 function useStartedFace(
   canvas: RefObject<HTMLCanvasElement | null>,
-  { inputs, levels, lineColor, weightReferenceHeight }: StartedFace,
+  { inputs, levels, lineColor, weightReferenceSide }: StartedFace,
 ) {
   const { look, hearing, reduced, still, drawn, resting } = inputs;
   useLayoutEffect(() => {
@@ -102,13 +102,13 @@ function useStartedFace(
       sign: () => drawn.current,
       rest: () => resting.current,
       lineColor,
-      weightReferenceHeight,
+      weightReferenceSide,
     });
   }, [
     canvas,
     levels,
     lineColor,
-    weightReferenceHeight,
+    weightReferenceSide,
     look,
     hearing,
     reduced,
@@ -128,7 +128,7 @@ export function OscilloscopeLine({
   stateShapes = true,
   stillAt,
   sign = null,
-  weightReferenceHeight = null,
+  weightReferenceSide = null,
 }: OscilloscopeLineProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const rest = stateShapes ? restOf({ state, conversation }) : PLAIN_LINE;
@@ -142,7 +142,7 @@ export function OscilloscopeLine({
     sign,
     rest,
   });
-  useStartedFace(canvas, { inputs, levels, lineColor, weightReferenceHeight });
+  useStartedFace(canvas, { inputs, levels, lineColor, weightReferenceSide });
 
   return (
     <canvas

@@ -54,7 +54,11 @@ import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { faceFolderOf } from './faceFolder.ts';
-import { fullWindowFaceHeightOf, fullWindowFaceStyle, type StatusText } from './fullWindowFace.ts';
+import {
+  fullWindowFaceSmallestSideOf,
+  fullWindowFaceStyle,
+  type StatusText,
+} from './fullWindowFace.ts';
 import {
   PendingAnnouncement,
   PendingRequest,
@@ -92,6 +96,7 @@ const CIRCLE_LINE_HEIGHT = 'h-[86%]';
 const GLASS_TINT = 'bg-canvas/20';
 const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
+const COLUMN = 'mx-auto w-full max-w-186';
 const STATUS_TEXT: StatusText = 'hidden';
 const STATUS_TEXT_PARAMETER = 'statusText';
 const WATERMARK_SHORTEST = 3;
@@ -923,7 +928,7 @@ function FullFace(props: AssistantLayoutProps) {
   return (
     <>
       {statusText === 'shown' ? (
-        <header className="flex items-center justify-between gap-3">
+        <header className={cx('flex items-center justify-between gap-3', fillsWindow && COLUMN)}>
           {stateLine}
           {inTab || fillsWindow ? null : corner}
         </header>
@@ -934,7 +939,6 @@ function FullFace(props: AssistantLayoutProps) {
         data-face=""
         className={cx(
           'relative shrink-0 overflow-hidden [container-type:size]',
-          fillsWindow && 'mx-auto',
           !fillsWindow && (statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW),
         )}
         {...(fillsWindow ? { style: fullWindowFaceStyle(statusText) } : {})}
@@ -1097,6 +1101,27 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
   );
 }
 
+function FullControlsColumn(props: AssistantLayoutProps & VolumeToggle) {
+  if (!props.fillsWindow) {
+    return (
+      <div className="flex flex-col gap-3">
+        <FullNotices {...props} />
+        <FullControls {...props} />
+        <FullBelowControls {...props} />
+      </div>
+    );
+  }
+  return (
+    <div className={cx('relative flex flex-col gap-3', COLUMN)}>
+      <FullControls {...props} />
+      <div className="absolute inset-x-0 top-full flex flex-col gap-3 py-3">
+        <FullNotices {...props} />
+        <FullBelowControls {...props} />
+      </div>
+    </div>
+  );
+}
+
 type FullAssistantProps = AssistantLayoutProps & VolumeToggle & { surface: Surface };
 
 function FullAssistant(props: FullAssistantProps) {
@@ -1123,11 +1148,7 @@ function FullAssistant(props: FullAssistantProps) {
           <h1 className="sr-only">{settings.name}</h1>
           <div className={cx('flex flex-col gap-3', fillsWindow && 'my-auto')}>
             <FullFace {...props} />
-            <div className={cx('flex flex-col gap-3', fillsWindow && 'mx-auto w-full max-w-186')}>
-              <FullNotices {...props} />
-              <FullControls {...props} />
-              <FullBelowControls {...props} />
-            </div>
+            <FullControlsColumn {...props} />
           </div>
         </div>
         {fillsWindow ? (
@@ -1149,11 +1170,11 @@ interface AssistantLineProps {
   levels: ReturnType<typeof useAssistantLevels>;
   reducedMotion: boolean;
   color: string | null;
-  weightReferenceHeight: number | null;
+  weightReferenceSide: number | null;
 }
 
 function AssistantLine(props: AssistantLineProps) {
-  const { status, levels, reducedMotion, color, weightReferenceHeight } = props;
+  const { status, levels, reducedMotion, color, weightReferenceSide } = props;
   return (
     <OscilloscopeLine
       state={status.state}
@@ -1162,7 +1183,7 @@ function AssistantLine(props: AssistantLineProps) {
       levels={levels}
       reducedMotion={reducedMotion}
       lineColor={color ?? THEME_LINE_COLOR}
-      weightReferenceHeight={weightReferenceHeight}
+      weightReferenceSide={weightReferenceSide}
     />
   );
 }
@@ -1233,7 +1254,7 @@ export function AssistantPage() {
         levels={levels}
         reducedMotion={inputs.reducedMotion}
         color={settings.color}
-        weightReferenceHeight={fillsWindow ? fullWindowFaceHeightOf(inputs.statusText) : null}
+        weightReferenceSide={fillsWindow ? fullWindowFaceSmallestSideOf(inputs.statusText) : null}
       />
     ),
     pointerInside,
