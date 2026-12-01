@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { E2E_DIRECTORY } from '../playwright.config.ts';
+import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
 import { pixelsOf, postToService, signIn } from './support.ts';
 
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
@@ -43,6 +43,7 @@ interface Box {
 
 interface Placed {
   window: { width: number; height: number };
+  group: Box;
   face: Box;
   controls: Box;
   corner: Box;
@@ -65,9 +66,11 @@ async function placedOf(page: Page): Promise<Placed> {
     const corner = Array.from(
       document.querySelectorAll('button[aria-label="Abrir no Claude Code"]'),
     ).find((button) => !controls?.contains(button));
+    const face = document.querySelector('[data-face]');
     return {
       window: { width: window.innerWidth, height: window.innerHeight },
-      face: boxOf(document.querySelector('[data-face]')),
+      group: boxOf(face?.parentElement),
+      face: boxOf(face),
       controls: boxOf(controls),
       corner: boxOf(corner),
       buttons: Array.from(controls?.querySelectorAll('button') ?? []).map((button) => {
@@ -117,23 +120,35 @@ async function resized(page: Page, size: { width: number; height: number }) {
 }
 
 function expectCenteredWithTheOpenButtonInTheCorner(placed: Placed): void {
-  const { window, face, controls, corner } = placed;
+  const { window, group, face, controls, corner } = placed;
   expect(Math.abs(face.left + face.width / 2 - window.width / 2)).toBeLessThanOrEqual(SAME_PX);
   expect(Math.abs(controls.left + controls.width / 2 - window.width / 2)).toBeLessThanOrEqual(
     SAME_PX,
   );
-  expect(Math.abs((face.top + controls.bottom) / 2 - window.height / 2)).toBeLessThanOrEqual(
-    SAME_PX,
-  );
+  expect(face.top).toBe(group.top);
+  expect(controls.bottom).toBeLessThanOrEqual(group.bottom);
+  expect(Math.abs(group.top + group.height / 2 - window.height / 2)).toBeLessThanOrEqual(SAME_PX);
   expect(Math.abs(corner.top - CORNER_INSET_PX)).toBeLessThanOrEqual(SAME_PX);
   expect(Math.abs(window.width - corner.right - CORNER_INSET_PX)).toBeLessThanOrEqual(SAME_PX);
+}
+
+async function answerEveryWaitingItem(page: Page): Promise<void> {
+  const response = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+    headers: { origin: E2E_ORIGIN },
+  });
+  expect(response.ok()).toBe(true);
+  const { view } = (await response.json()) as { view: { items: { id: string }[] } };
+  for (const item of view.items) {
+    await postToService(page, `/assistant/items/${item.id}/answer`, { decision: 'deny' });
+  }
 }
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signIn(page);
-  await postToService(page, '/settings', { assistant: { name: 'Case' } });
+  await postToService(page, '/settings', { assistant: { name: 'Case', nameWatermark: false } });
   await postToService(page, '/assistant/mute', { muted: true });
+  await answerEveryWaitingItem(page);
 });
 
 test('maximized or in full screen, the face grows with the screen, in the middle with the toolbar, and the open button goes to the top-right corner', async ({
