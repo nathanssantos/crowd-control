@@ -10,14 +10,22 @@ export interface FaceState {
 }
 
 export type FaceRest =
-  { kind: 'line' } | { kind: 'figure'; figure: RestingFigure } | { kind: 'sign'; id: SignId };
+  | { kind: 'line' }
+  | { kind: 'stillLine' }
+  | { kind: 'figure'; figure: RestingFigure }
+  | { kind: 'sign'; id: SignId };
 
 const LINE: FaceRest = { kind: 'line' };
+const STILL_LINE: FaceRest = { kind: 'stillLine' };
+
+export function shownStateOf(state: AssistantState, hearingWhileThinking: boolean): AssistantState {
+  return state === 'thinking' && hearingWhileThinking ? 'listening' : state;
+}
 
 export function restOf(face: FaceState): FaceRest {
   switch (face.state) {
     case 'idle':
-      return face.conversation === 'open' ? LINE : { kind: 'figure', figure: 'asleep' };
+      return face.conversation === 'open' ? LINE : STILL_LINE;
     case 'listening':
       return { kind: 'figure', figure: 'listening' };
     case 'thinking':
@@ -35,6 +43,7 @@ export function restOf(face: FaceState): FaceRest {
 
 export function restKeyOf(rest: FaceRest): string {
   if (rest.kind === 'line') return 'line';
+  if (rest.kind === 'stillLine') return 'line:still';
   return rest.kind === 'figure' ? `figure:${rest.figure}` : `sign:${rest.id}`;
 }
 

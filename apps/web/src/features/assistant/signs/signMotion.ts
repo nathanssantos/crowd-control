@@ -49,7 +49,7 @@ export interface ResolvedShape extends PlacedPath {
 }
 
 const LINE: Shape = { kind: 'line' };
-const FIGURE_SWING: Record<RestingFigure, number> = { asleep: 1, listening: 0.72, muted: 1 };
+const FIGURE_SWING: Record<RestingFigure, number> = { listening: 0.72, muted: 1 };
 export const RESTING_LINE: RestingShape = { key: 'line', shape: LINE };
 
 export function restingTimeline(rest: RestingShape = RESTING_LINE): SignTimeline {

@@ -1,4 +1,4 @@
-import { arc, type Point, polyline, type SignPath, type Stroke } from './signPath.ts';
+import { arc, polyline, type SignPath, type Stroke } from './signPath.ts';
 import { PATH_POINTS, type ResampledPath, resampled } from './signResample.ts';
 
 export const SIGN_SHARE_OF_SIDE = 0.66;
@@ -9,14 +9,10 @@ const TREMBLE_SHARE = 0.14;
 const BOB_SHARE = 0.07;
 const BOB_SPEED = 5;
 const BOB_STAGGER = 1.1;
-const ASLEEP_WIDTH = 0.9;
-const ASLEEP_SAG = 0.16;
-const ASLEEP_LASH = 0.09;
-const ASLEEP_LASH_SPOTS = [-0.62, 0, 0.62];
 const LISTENING_LOOP = 0.2;
 const MUTED_GAP = 0.13;
 
-export type RestingFigure = 'asleep' | 'listening' | 'muted';
+export type RestingFigure = 'listening' | 'muted';
 
 export interface Canvas {
   width: number;
@@ -76,24 +72,6 @@ interface FigureFrame {
   middleY: number;
 }
 
-function asleepStrokes({ box, middleX, middleY }: FigureFrame): Stroke[] {
-  const half = (box * ASLEEP_WIDTH) / 2;
-  const sag = box * ASLEEP_SAG;
-  const radius = (half * half + sag * sag) / (2 * sag);
-  const reach = Math.asin(half / radius);
-  const center: Point = [middleX, middleY - sag + radius];
-  const lash = box * ASLEEP_LASH;
-  const lashes = ASLEEP_LASH_SPOTS.map((spot) => {
-    const angle = -Math.PI / 2 + spot * reach;
-    const direction: Point = [Math.cos(angle), Math.sin(angle)];
-    return polyline(
-      [center[0] + direction[0] * radius, center[1] + direction[1] * radius],
-      [center[0] + direction[0] * (radius + lash), center[1] + direction[1] * (radius + lash)],
-    );
-  });
-  return [arc({ center, radius, from: -Math.PI / 2 - reach, to: -Math.PI / 2 + reach }), ...lashes];
-}
-
 function listeningStrokes({ canvas, box, middleX, middleY }: FigureFrame): Stroke[] {
   const radius = box * LISTENING_LOOP;
   const loop = arc({
@@ -123,7 +101,6 @@ function mutedStrokes({ canvas, box, middleX, middleY }: FigureFrame): Stroke[] 
 }
 
 const FIGURE_STROKES: Record<RestingFigure, (frame: FigureFrame) => Stroke[]> = {
-  asleep: asleepStrokes,
   listening: listeningStrokes,
   muted: mutedStrokes,
 };

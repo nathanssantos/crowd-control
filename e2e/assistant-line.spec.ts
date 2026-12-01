@@ -20,7 +20,6 @@ const SIDES = [
 const DOTS = [0.33, 0.67] as const;
 const LINE_MOVES_SHARE_OF_HEIGHT = 0.015;
 const RING_SHARE_OF_HEIGHT = 0.06;
-const RINGS_KEPT_SHARE = 0.8;
 
 test('the line ends at the right edge with no lit column of its own', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -167,26 +166,27 @@ function showsAMovingLine(face: ThinkingFace): boolean {
   return face.sideLit > 0 && face.sideSwing > LINE_MOVES_SHARE_OF_HEIGHT;
 }
 
-async function heardFrame(page: Page, canvas: Locator, shot: string): Promise<ThinkingFace> {
-  await expect(canvas).toHaveAttribute('data-hearing', 'true');
-  await expect(canvas).toHaveAttribute('data-rest', 'sign:thinking');
-  const moving: ThinkingFace[] = [];
-  await expect
-    .poll(
-      async () => {
-        const face = await measureThinkingFace(page, canvas, shot);
-        if (showsAMovingLine(face)) moving.push(face);
-        return moving.length;
-      },
-      { timeout: ASIDE_MS / 2 },
-    )
-    .toBeGreaterThan(0);
-  const [first] = moving;
-  if (first === undefined) throw new Error('no frame showed the moving line');
-  return first;
+function showsTheLineAcross(face: ThinkingFace): boolean {
+  return face.sideLit > 0;
 }
 
-test('thinking: while the person speaks, the dots stay and a line across the face moves with the voice, then goes away', async ({
+interface HeardFrame {
+  shot: string;
+  shows: (face: ThinkingFace) => boolean;
+}
+
+async function heardFrame(page: Page, canvas: Locator, { shot, shows }: HeardFrame) {
+  await expect(canvas).toHaveAttribute('data-hearing', 'true');
+  await expect(canvas).toHaveAttribute('data-look', 'listening');
+  await expect(canvas).toHaveAttribute('data-rest', 'figure:listening');
+  await expect
+    .poll(async () => shows(await measureThinkingFace(page, canvas, shot)), {
+      timeout: ASIDE_MS / 2,
+    })
+    .toBe(true);
+}
+
+test('thinking: while the person speaks, the dots give way to the listening line alone, and come back when they stop', async ({
   page,
 }) => {
   test.setTimeout(1000 * 60); // 1 min
@@ -210,20 +210,20 @@ test('thinking: while the person speaks, the dots stay and a line across the fac
     text: ASIDE_WHILE_THINKING,
     durationMs: ASIDE_MS,
   });
-  const tabHeard = await heardFrame(page, tab, 'thinking-heard-tab');
-  expect(tabHeard.ringColumns).toBeGreaterThanOrEqual(tabThinking.ringColumns * RINGS_KEPT_SHARE);
+  await heardFrame(page, tab, { shot: 'thinking-heard-tab', shows: showsAMovingLine });
   await page.setViewportSize(CIRCLE);
   await page.goto('/assistant?surface=widget&theme=dark');
   const circle = page.locator('canvas').first();
   await expect(circle).toHaveAttribute('data-renderer', 'webgl');
-  const circleHeard = await heardFrame(page, circle, 'thinking-heard-circle');
+  await heardFrame(page, circle, { shot: 'thinking-heard-circle', shows: showsTheLineAcross });
   await expect(circle).toHaveAttribute('data-hearing', 'false', { timeout: ASIDE_MS });
   expect(await assistantState(page)).toBe('thinking');
+  await expect(circle).toHaveAttribute('data-look', 'thinking');
+  await expect(circle).toHaveAttribute('data-rest', 'sign:thinking');
   await expect
-    .poll(async () => (await measureThinkingFace(page, circle, 'thinking-alone-circle')).sideLit)
-    .toBe(0);
-  const circleThinking = await measureThinkingFace(page, circle, 'thinking-alone-circle');
-  expect(circleHeard.ringColumns).toBeGreaterThanOrEqual(
-    circleThinking.ringColumns * RINGS_KEPT_SHARE,
-  );
+    .poll(async () => {
+      const face = await measureThinkingFace(page, circle, 'thinking-alone-circle');
+      return { sideLit: face.sideLit, dots: face.ringColumns > 0 };
+    })
+    .toEqual({ sideLit: 0, dots: true });
 });

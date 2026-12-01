@@ -10,6 +10,7 @@ export interface GalleryQuery {
   look: FaceLook;
   conversation: Conversation;
   stateShapes: boolean;
+  hearingWhileThinking: boolean;
   level: number;
   spectrum: SpectrumPreset;
   size: GallerySize;
@@ -45,6 +46,7 @@ export function galleryQueryOf(search: string): GalleryQuery {
     look: oneOf(FACE_LOOKS, { asked: query.get('look'), fallback: 'idle' }),
     conversation: oneOf(CONVERSATIONS, { asked: query.get('conversation'), fallback: 'asleep' }),
     stateShapes: query.get('shapes') !== OFF,
+    hearingWhileThinking: query.get('hearing') === ON,
     level: level === null ? DEFAULT_LEVEL : Math.min(Math.max(level, 0), 1),
     spectrum: oneOf(SPECTRUM_PRESETS, { asked: query.get('spectrum'), fallback: 'none' }),
     size: oneOf(GALLERY_SIZES, { asked: query.get('size'), fallback: 'tab' }),

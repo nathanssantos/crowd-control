@@ -107,10 +107,18 @@ function renderFace(scene: Scene = {}) {
   };
 }
 
+function resizeTo(width: number, height: number) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+  window.dispatchEvent(new Event('resize'));
+}
+
 const WAKE_LISTENING = `Escutar o "Ei ${NAME}"`;
 const callButton = () => screen.getByRole('button', { name: 'Ligação' });
 
-async function renderWithItsOwnTurnRunning() {
+const STOP_WORK_HINT = `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`;
+
+async function renderWithItsOwnTurnRunning(stopWorkHint: string | RegExp = STOP_WORK_HINT) {
   const assistantInterrupt = vi.fn<ApiClient['assistantInterrupt']>().mockResolvedValue(undefined);
   const rendered = renderFace({
     status: { state: 'thinking', rootTurnRunning: true },
@@ -120,9 +128,7 @@ async function renderWithItsOwnTurnRunning() {
   const stopWork = screen.getByRole('button', { name: 'Parar' });
   expect(stopWork).toBeEnabled();
   stopWork.focus();
-  expect(await screen.findByRole('tooltip')).toHaveTextContent(
-    `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`,
-  );
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(stopWorkHint);
   return { ...rendered, assistantInterrupt, stopWork };
 }
 const wakeListeningButton = () => screen.getByRole('button', { name: WAKE_LISTENING });
@@ -187,6 +193,13 @@ describe('the face of the assistant', () => {
     await vi.waitFor(() => {
       expect(assistantTalk.mock.calls).toEqual([['tap'], ['press'], ['release']]);
     });
+  });
+
+  it('Calar says only that it silences the voice', async () => {
+    renderFace({ status: { state: 'speaking' } });
+    const stop = screen.getByRole('button', { name: 'Calar' });
+    stop.focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Calar a voz\.$/);
   });
 
   it('with no call the call button is not pressed and says how to call or speak one phrase', async () => {
@@ -647,6 +660,47 @@ describe('a request waiting before it goes to a project', () => {
   });
 });
 
+describe('the request waiting, in the circle', () => {
+  const pendingRequest = {
+    id: 'pending-2',
+    text: 'roda os testes',
+    sendsAt: new Date(Date.now() + 3000).toISOString(),
+  };
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    resizeTo(1024, 768);
+  });
+
+  it.each([168, 300])(
+    'at %i points, send and cancel are the buttons of the circle rows, with no background of their own',
+    (side) => {
+      window.history.replaceState(null, '', '/assistant?surface=widget');
+      resizeTo(side, side);
+      const { unmount } = renderFace();
+      const rowButton = screen.getByRole('button', { name: /^Modelo/ }).className;
+      const rowClass = document.querySelector('[data-controls]')?.className ?? '';
+      unmount();
+      renderFace({ status: { pendingRequest } });
+      const send = screen.getByRole('button', { name: 'Mandar agora' });
+      const cancel = screen.getByRole('button', { name: 'Cancelar o pedido' });
+      expect(send.className).toBe(rowButton);
+      expect(cancel.className).toBe(rowButton);
+      const row = document.querySelector('[data-pending-controls]');
+      expect(row?.className.split(' ').filter((name) => name.startsWith('bg-'))).toEqual([]);
+      expect(row?.className.split(' ').filter((name) => !name.startsWith('opacity-'))).toEqual(
+        rowClass.split(' ').filter((name) => !name.startsWith('opacity-')),
+      );
+    },
+  );
+
+  it('in the panel, send and cancel keep their size, outside the rows of the circle', () => {
+    renderFace({ status: { pendingRequest } });
+    expect(screen.getByRole('button', { name: 'Mandar agora' }).className).toContain('size-8');
+    expect(document.querySelector('[data-pending-controls]')).toBeNull();
+  });
+});
+
 describe('the model and the effort on the face', () => {
   it('the tab shows the model and the effort the service publishes, and a choice saves it', async () => {
     const { updateSettings, user } = renderFace({ settings: { model: 'sonnet', effort: 'high' } });
@@ -1001,10 +1055,29 @@ describe('the levels of the line', () => {
     expect(openAssistantLevels).toHaveBeenCalledTimes(1);
   });
 
-  it('while it thinks and hears the person, the line is told so and the thinking dots stay the figure', () => {
-    renderFace({ status: { state: 'thinking', hearingWhileThinking: true } });
+  it('asleep, the face rests on the still line; in a conversation, on the line that breathes', () => {
+    const { unmount } = renderFace({ status: { state: 'idle', conversation: 'asleep' } });
+    expect(document.querySelector('canvas')).toHaveAttribute('data-rest', 'line:still');
+    unmount();
+    renderFace({ status: { state: 'idle', conversation: 'open' } });
+    expect(document.querySelector('canvas')).toHaveAttribute('data-rest', 'line');
+  });
+
+  it('while it thinks and hears the person, the face shows only the listening line, and the dots come back when they stop', () => {
+    const { store } = renderFace({ status: { state: 'thinking', hearingWhileThinking: true } });
     const line = document.querySelector('canvas');
     expect(line).toHaveAttribute('data-hearing', 'true');
+    expect(line).toHaveAttribute('data-look', 'listening');
+    expect(line).toHaveAttribute('data-rest', 'figure:listening');
+    act(() => {
+      const workspace = store.getState().workspace;
+      const view = workspace.assistant ?? emptyAssistantView();
+      store.getState().seedWorkspace({
+        ...workspace,
+        assistant: { ...view, status: { ...view.status, hearingWhileThinking: false } },
+      });
+    });
+    expect(line).toHaveAttribute('data-hearing', 'false');
     expect(line).toHaveAttribute('data-look', 'thinking');
     expect(line).toHaveAttribute('data-rest', 'sign:thinking');
   });
@@ -1515,12 +1588,6 @@ describe('the conversation in Claude Code', () => {
 });
 
 describe('the native window of the helper', () => {
-  function resizeTo(width: number, height: number) {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
-    window.dispatchEvent(new Event('resize'));
-  }
-
   beforeEach(() => {
     window.history.replaceState(null, '', '/assistant?surface=widget');
   });
@@ -1542,6 +1609,59 @@ describe('the native window of the helper', () => {
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('status')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: `Escrever para ${NAME}` })).toBeNull();
+  });
+
+  async function tooltipOf(button: HTMLElement) {
+    act(() => {
+      button.focus();
+    });
+    const tooltip = await screen.findByRole('tooltip');
+    const shown = {
+      text: tooltip.textContent,
+      side: tooltip.closest('[data-side]')?.getAttribute('data-side'),
+    };
+    act(() => {
+      button.blur();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+    return shown;
+  }
+
+  it.each([168, 300])(
+    'in the circle at %i points, the tooltips are short; the top row opens below and the bottom row above',
+    async (side) => {
+      resizeTo(side, side);
+      renderFace({ status: { state: 'idle', conversation: 'asleep' } });
+      const model = screen.getByRole('button', { name: /^Modelo/ });
+      expect(await tooltipOf(model)).toEqual({
+        text: model.getAttribute('aria-label'),
+        side: 'bottom',
+      });
+      const effort = await tooltipOf(screen.getByRole('button', { name: /^Esforço/ }));
+      expect(effort.side).toBe('bottom');
+      expect(effort.text).toMatch(/^(Esforço: [\p{Ll} ]+|Sem nível de esforço)$/u);
+      expect(await tooltipOf(screen.getByRole('button', { name: 'Abrir no Claude Code' }))).toEqual(
+        { text: 'Abrir no Claude Code', side: 'bottom' },
+      );
+      expect(await tooltipOf(callButton())).toEqual({ text: 'Ligar', side: 'top' });
+      expect(await tooltipOf(wakeListeningButton())).toEqual({ text: 'Escutar', side: 'top' });
+      expect(await tooltipOf(screen.getByRole('button', { name: 'Modo automático' }))).toEqual({
+        text: 'Modo: automático',
+        side: 'top',
+      });
+    },
+  );
+
+  it('in the circle, the call and wake listening tooltips follow their state', async () => {
+    resizeTo(168, 168);
+    renderFace({ status: { state: 'idle', conversation: 'open' }, wakeByVoice: true });
+    expect(await tooltipOf(callButton())).toEqual({ text: 'Desligar', side: 'top' });
+    expect(await tooltipOf(screen.getByRole('button', { name: /^Escutar o/ }))).toEqual({
+      text: 'Parar de escutar',
+      side: 'top',
+    });
   });
 
   const circleRowNames = () =>
@@ -1567,9 +1687,7 @@ describe('the native window of the helper', () => {
       const stop = screen.getByRole('button', { name: 'Calar' });
       expect(stop).toBeEnabled();
       stop.focus();
-      expect(await screen.findByRole('tooltip')).toHaveTextContent(
-        'Calar a voz. O resto vai para a legenda.',
-      );
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Calar$/);
       await user.click(stop);
       expect(assistantStop).toHaveBeenCalledTimes(1);
     },
@@ -1578,7 +1696,7 @@ describe('the native window of the helper', () => {
   it('in the circle, while its own turn runs, the stop button becomes Parar and a click interrupts', async () => {
     resizeTo(168, 168);
     const { assistantInterrupt, assistantStop, stopWork, user } =
-      await renderWithItsOwnTurnRunning();
+      await renderWithItsOwnTurnRunning(/^Parar$/);
     expect(stopWork).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(assistantInterrupt).toHaveBeenCalledTimes(1);
@@ -1827,5 +1945,64 @@ describe('the face in a VS Code window', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Calar' }));
     expect(assistantStop).toHaveBeenCalledWith(SHOP);
+  });
+});
+
+describe('holding the call button to speak one phrase', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    resizeTo(1024, 768);
+  });
+
+  const SURFACES = [
+    { surface: 'panel', open: () => undefined },
+    { surface: 'tab', open: () => embedPage() },
+    {
+      surface: 'widget-compact',
+      open: () => {
+        window.history.replaceState(null, '', '/assistant?surface=widget');
+        resizeTo(168, 168);
+      },
+    },
+    {
+      surface: 'widget-compact',
+      open: () => {
+        window.history.replaceState(null, '', '/assistant?surface=widget');
+        resizeTo(300, 300);
+      },
+    },
+    {
+      surface: 'widget-full',
+      open: () => {
+        window.history.replaceState(null, '', '/assistant?surface=widget');
+        resizeTo(1280, 800);
+      },
+    },
+  ];
+
+  it.each(SURFACES)(
+    'in the $surface, the call button looks pressed while held, and goes back on release',
+    ({ surface, open }) => {
+      open();
+      const { store } = renderFace({
+        status: { state: 'listening', conversation: 'asleep', talk: 'hold' },
+      });
+      expect(document.documentElement.dataset.surface).toBe(surface);
+      expect(callButton()).toHaveAttribute('aria-pressed', 'true');
+      act(() => {
+        const workspace = store.getState().workspace;
+        const view = workspace.assistant ?? emptyAssistantView();
+        store.getState().seedWorkspace({
+          ...workspace,
+          assistant: { ...view, status: { ...view.status, state: 'idle', talk: 'none' } },
+        });
+      });
+      expect(callButton()).toHaveAttribute('aria-pressed', 'false');
+    },
+  );
+
+  it('released with the call open, it keeps the look of the open call', () => {
+    renderFace({ status: { state: 'idle', conversation: 'open', talk: 'none' } });
+    expect(callButton()).toHaveAttribute('aria-pressed', 'true');
   });
 });

@@ -75,14 +75,6 @@ describe('placing a sign on the canvas', () => {
     expect(top).toBeGreaterThan(COMPACT.height / 2 + 30);
   });
 
-  it('asleep is a closed eye that hangs below the middle, with its lashes apart', () => {
-    const asleep = placedFigure('asleep', COMPACT);
-    const { bottom, top } = extentOf(asleep.points);
-    expect(top).toBeLessThanOrEqual(COMPACT.height / 2 + 1);
-    expect(bottom).toBeLessThan(COMPACT.height / 2);
-    expect(Array.from(asleep.ink).filter((ink) => ink === 0)).toHaveLength(4);
-  });
-
   it('the thinking dots bob one after the other', () => {
     const dots = resampled(SIGNS.thinking);
     const placed = placedSign(dots, COMPACT);

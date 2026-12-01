@@ -504,7 +504,8 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   - **"Ligação"** (the call) is the open conversation. You speak freely, with no wake phrase, and the answers are
     spoken. It turns on by a tap, or by itself when the wake phrase is heard. It ends after the silence of the
     conversation (`conversationIdleSeconds`), with a closing phrase, or with another tap. Holding the button speaks one
-    phrase and lets go, with or without a call. A tap that hangs up keeps what was already said: it is transcribed and
+    phrase and lets go, with or without a call. While it is held, the button looks pressed, like the open call
+    **(decided on 01/12/2026)**. A tap that hangs up keeps what was already said: it is transcribed and
     answered, even when the call was opened only to say it, and also when it was said while the assistant thinks.
   - **The call governs only the microphone (decided on 01/12/2026).** With the voice on, the answers are spoken with the
     call open or not: hanging up never cuts the running turn nor the speech in progress. Calar silences
@@ -515,6 +516,11 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   - The hints are built from the configured name and wake phrase.
 - **The face buttons are discreet (decided):** icon only, small, with no label and no fill, with the tooltip on hover.
   The name of each one still exists for screen readers.
+- **In the compact circle the tooltips are short (decided on 01/12/2026):** a few words, with no period ("Ligar",
+  "Calar", "Modo: automático"). The top row opens its tooltips below the button and the bottom row above, toward the
+  middle, always inside the window. The other formats keep the full hints.
+- **In the circle, send and cancel of a waiting request are buttons like the others (decided on 01/12/2026):** same
+  size, same halo, no background of their own.
 - **Each button has its own drawing (decided on 28/11/2026).** The microphone is the call. The ear is wake
   listening on or off. The hand and the double arrow are manual and automatic mode. The state of each button
   reads from the drawing, without hovering. In the first version, talk and mute were two microphones.
@@ -560,12 +566,12 @@ accessibility and automation (apps and windows), screen recording (only if it ne
 - The sign sits in the center and takes 66% of the screen's shorter side. Every sign fits in the circle of the compact
   window.
 - **Each state has a shape, which stays while the state lasts:**
-  - asleep (only answers to its name): a closed eye, with lashes;
+  - asleep (only answers to its name): the line, straight and still, with no wave at all;
   - in conversation, with nobody speaking: the flat line;
   - listening: a loop in the middle of the line, which trembles with the microphone;
-  - thinking: three dots that rise and fall in sequence. While you speak during the turn, the dots stay and a line
-    crosses the face behind them, trembling with the microphone like the listening line, at half its reach and a
-    little fainter. When you stop, the line fades and the dots stay alone;
+  - thinking: three dots that rise and fall in sequence. While you speak during the turn, the dots give way to the
+    listening shape, drawn exactly as when it listens; when you stop, the dots come back if it is still thinking.
+    Never both at once **(decided on 01/12/2026)**;
   - speaking: the voice wave, which never goes flat while it speaks;
   - waiting for you: the padlock, in amber, pulsing, with the wave calmer so the padlock reads well;
   - on mute: the line dimmed and broken in the middle.
@@ -576,7 +582,8 @@ accessibility and automation (apps and windows), screen recording (only if it ne
 - **On entering a state:** mute starts with the x; the conversation that closes starts with the "z z". The other states
   change shape directly, and the bend itself is the transition.
 - The shape does not depend on the color: a test compares the shapes of every pair of states, in silence and with
-  voice, with and without reduced motion.
+  voice, with and without reduced motion. Asleep and in conversation are both the line, so that pair is told apart by
+  motion only: asleep the line is still, in conversation it breathes.
 - **Where the sign comes from:**
   - from the state: it already exists, it is the shape and the entry sign above;
   - from the result of an action: done, refused, waiting for authorization. The service fires it, without the model

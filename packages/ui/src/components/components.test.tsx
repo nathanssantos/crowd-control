@@ -731,6 +731,27 @@ describe('small additions to existing components', () => {
     expect(await screen.findByRole('tooltip', { name: 'Alerts are on' })).toBeInTheDocument();
   });
 
+  it('an icon button can open its tooltip on another side, kept inside the window', async () => {
+    render(
+      <IconButton label="Modelo" tooltipOptions={{ side: 'bottom', fitsWindow: true }}>
+        x
+      </IconButton>,
+    );
+    await userEvent.setup().hover(screen.getByRole('button', { name: 'Modelo' }));
+    const content = (await screen.findByRole('tooltip')).closest('[data-side]');
+    expect(content).toHaveAttribute('data-side', 'bottom');
+    expect(content?.className).toContain('max-w-[min(var(--container-xs),calc(100vw-1rem))]');
+    expect(content?.className).not.toContain('max-w-xs');
+  });
+
+  it('without options, the tooltip of an icon button opens on top, as wide as before', async () => {
+    render(<IconButton label="Modelo">x</IconButton>);
+    await userEvent.setup().hover(screen.getByRole('button', { name: 'Modelo' }));
+    const content = (await screen.findByRole('tooltip')).closest('[data-side]');
+    expect(content).toHaveAttribute('data-side', 'top');
+    expect(content?.className).toContain('max-w-xs');
+  });
+
   it('a pointer relayed by the native window opens the tooltip and its leaving closes it', async () => {
     render(
       <IconButton label="Mudo" tooltip="Ouvindo">

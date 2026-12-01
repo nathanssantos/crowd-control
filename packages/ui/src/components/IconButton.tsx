@@ -9,7 +9,7 @@ import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
 import { IconScope } from '../icons.ts';
 import { useTouchGrowth } from '../touchScope.ts';
-import { Tooltip } from './Tooltip.tsx';
+import { Tooltip, type TooltipProps } from './Tooltip.tsx';
 
 export type IconButtonVariant = 'ghost' | 'outline';
 export type { IconButtonSize };
@@ -27,6 +27,7 @@ export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-la
   variant?: IconButtonVariant;
   size?: IconButtonSize;
   tooltip?: boolean | string;
+  tooltipOptions?: Pick<TooltipProps, 'side' | 'fitsWindow'>;
   touch?: TouchGrowth;
 }
 
@@ -36,6 +37,7 @@ export function IconButton({
   variant = 'ghost',
   size = 'md',
   tooltip = true,
+  tooltipOptions,
   touch,
   className,
   type,
@@ -60,5 +62,9 @@ export function IconButton({
     </button>
   );
   if (tooltip === false) return button;
-  return <Tooltip content={tooltip === true ? label : tooltip}>{button}</Tooltip>;
+  return (
+    <Tooltip content={tooltip === true ? label : tooltip} {...tooltipOptions}>
+      {button}
+    </Tooltip>
+  );
 }

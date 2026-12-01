@@ -642,7 +642,7 @@ export const messages = {
       en: 'Sempre em inglês',
     },
     screenStaysPortuguese:
-      'Com uma voz em inglês, as respostas e a legenda vêm em inglês. Os textos da tela continuam em português.',
+      'Com uma voz em inglês, as respostas vêm em inglês. Os textos da tela continuam em português.',
   },
   assistant: {
     states: {
@@ -666,13 +666,29 @@ export const messages = {
         ? `Escutando o "${sentenceStart(wakePhrase)}". Clique para parar de escutar.`
         : `Não está escutando: o microfone fica fechado. Clique para escutar o "${sentenceStart(wakePhrase)}".`,
     stop: 'Calar',
+    circleHints: {
+      call: (open: boolean) => (open ? 'Desligar' : 'Ligar'),
+      wakeListening: (on: boolean) => (on ? 'Parar de escutar' : 'Escutar'),
+      stop: 'Calar',
+      stopWork: 'Parar',
+      mode: (auto: boolean) => (auto ? 'Modo: automático' : 'Modo: manual'),
+      conversationMode: (mode: string) => `Modo do Claude Code: ${mode}`,
+      model: (model: string) => `Modelo: ${model}`,
+      effort: (effort: string) => `Esforço: ${effort.toLocaleLowerCase('pt-BR')}`,
+      noEffort: 'Sem nível de esforço',
+      openInClaudeCode: 'Abrir no Claude Code',
+      openingInClaudeCode: 'Abrindo no Claude Code',
+      handedOver: 'Aberta no Claude Code',
+      sendNow: 'Mandar agora',
+      cancelRequest: 'Cancelar',
+    },
     volume: 'Volume da voz',
     volumeButton: 'Volume e voz',
     voiceSwitchHint: (on: boolean, percent: number) =>
       on
         ? `Voz ligada, volume em ${String(percent)}%. Clique para desligar.`
         : 'Voz desligada: a resposta vem só em texto. Clique para ligar.',
-    stopHint: 'Calar a voz. O resto vai para a legenda.',
+    stopHint: 'Calar a voz.',
     stopWork: 'Parar',
     stopWorkHint: (name: string) => `Parar: cala a voz e interrompe o que ${name} está fazendo.`,
     modeLabel: (auto: boolean) => (auto ? 'Modo automático' : 'Modo manual'),
