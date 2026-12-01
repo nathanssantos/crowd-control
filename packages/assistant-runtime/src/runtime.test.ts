@@ -2930,6 +2930,31 @@ describe('what the person says while a project conversation is working', () => {
     expect(lastSpoken(rig)).toMatchObject({ text: 'O lint passou.' });
   });
 
+  it('a request Claude Code takes while the last answer is still being spoken opens when that speech ends, and its answer is spoken', () => {
+    const { raw, thinker, rig, first } = working();
+    raw.emit(heard('e olha o lint'));
+    thinker.emit({ kind: 'piece', turnId: first, text: 'Os testes passaram.' });
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false });
+    const lint = thinker.last();
+    thinker.emit({ kind: 'started', turnId: lint, text: 'e olha o lint', source: 'voice' });
+    thinker.emit({ kind: 'piece', turnId: lint, text: 'O lint passou.' });
+    thinker.emit({ kind: 'done', turnId: lint, waitsForYou: false });
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('done');
+    expect(lastSpoken(rig)).toMatchObject({ text: 'Os testes passaram.' });
+    const speech = lastSpoken(rig);
+    raw.emit({
+      kind: 'spoken',
+      speechId: speech?.kind === 'speak' ? speech.speechId : '',
+      completed: true,
+    });
+    expect(lastSpoken(rig)).toMatchObject({ text: 'O lint passou.' });
+    expect(rig.captions().find((caption) => caption.id === lint)).toMatchObject({
+      role: 'assistant',
+      text: 'O lint passou.',
+      outcome: 'done',
+    });
+  });
+
   it('with a delay, what is said while it works is shown for the delay first and then typed ahead', () => {
     const { raw, thinker, rig } = working({ projectRequestDelayMs: 3000 });
     raw.emit(heard('e olha o lint'));

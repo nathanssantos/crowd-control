@@ -213,9 +213,15 @@ interface Core {
   pendingRequest: PendingRequest | null;
   queued: QueuedRequest[];
   typedAhead: TypedAhead[];
+  takenAfterTheTurn: TakenAfterTheTurn | null;
   windowState: AssistantStatus['window'];
   noticeWindow: string | null;
   ownsMicrophone: boolean;
+}
+
+interface TakenAfterTheTurn {
+  turnId: string;
+  events: BrainEvent[];
 }
 
 function createCore(options: AssistantRuntimeOptions): Core {
@@ -260,6 +266,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     pendingRequest: null,
     queued: [],
     typedAhead: [],
+    takenAfterTheTurn: null,
     windowState: NO_WINDOW,
     noticeWindow: null,
     ownsMicrophone: options.ownsMicrophone ?? true,
@@ -675,6 +682,7 @@ function finishTurn(core: Core): void {
   core.noticeWindow = noticeWindowOpens ? finished.id : null;
   if (opensWindow) armWindow(core);
   sendQueuedRequests(core);
+  openTheTurnTakenAfter(core);
 }
 
 function speechAlreadyEnded(core: Core): void {
@@ -1350,9 +1358,31 @@ function adoptsServiceTurn(core: Core, event: BrainEvent): boolean {
 
 function takeTypedAhead(core: Core, turnId: string): void {
   if (!settleTypedAhead(core, { turnId, outcome: 'done' })) return;
-  if (core.turn !== null || speechBlocked(core)) return;
+  if (speechBlocked(core)) return;
+  if (core.turn?.done === true) core.takenAfterTheTurn = { turnId, events: [] };
+  if (core.turn !== null) return;
   openTurn(core, { id: turnId });
   keepListeningThroughTheTurn(core);
+}
+
+function openTheTurnTakenAfter(core: Core): void {
+  const taken = core.takenAfterTheTurn;
+  if (taken === null || core.turn !== null) return;
+  core.takenAfterTheTurn = null;
+  openTurn(core, { id: taken.turnId });
+  keepListeningThroughTheTurn(core);
+  for (const event of taken.events) onBrain(core, event);
+}
+
+function heldForTheTurnBefore(core: Core, event: BrainEvent): boolean {
+  const taken = core.takenAfterTheTurn;
+  if (taken?.turnId !== event.turnId) return false;
+  if (core.turn === null) {
+    openTheTurnTakenAfter(core);
+    return false;
+  }
+  taken.events.push(event);
+  return true;
 }
 
 function adoptStartedTurn(core: Core, event: Extract<BrainEvent, { kind: 'started' }>): void {
@@ -1394,6 +1424,7 @@ function onTurnFailed(core: Core, failed: Turn): void {
   core.turn = null;
   if (core.phase === 'thinking' || core.phase === 'speaking') core.phase = 'idle';
   sendQueuedRequests(core);
+  openTheTurnTakenAfter(core);
 }
 
 function followBrain(
@@ -1425,6 +1456,7 @@ function followBrain(
 
 function onBrain(core: Core, event: BrainEvent): void {
   if (event.turnId === core.interruptedTurnId) return;
+  if (heldForTheTurnBefore(core, event)) return;
   if (event.kind === 'started') {
     adoptStartedTurn(core, event);
     publish(core);
