@@ -1015,7 +1015,7 @@ function SpeakerSplitButton({
           onVolumeOpen((open) => !open);
         }}
       >
-        <ChevronIcon size="small" />
+        <ChevronIcon size="dense" />
       </IconButton>
     </div>
   );
