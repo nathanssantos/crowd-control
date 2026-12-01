@@ -8,12 +8,14 @@ interface StillFrame {
   size: string;
   theme: 'dark' | 'light';
   reduced?: boolean;
-  asleep?: boolean;
+  shaped?: Record<string, string>;
 }
 
 const STILL_AT = 2.5;
 const ONE_STEP_PER_CHANNEL = 1;
 const LEVEL = 0.7;
+const ASLEEP = { shapes: '1', conversation: 'asleep' };
+const HEARD_WHILE_THINKING = { shapes: '1', conversation: 'open', hearing: '1' };
 const FRAMES: StillFrame[] = [
   { name: 'idle-tab-dark', look: 'idle', size: 'tab', theme: 'dark' },
   { name: 'listening-tab-dark', look: 'listening', size: 'tab', theme: 'dark' },
@@ -28,10 +30,31 @@ const FRAMES: StillFrame[] = [
   { name: 'idle-tab-light', look: 'idle', size: 'tab', theme: 'light' },
   { name: 'speaking-tab-light', look: 'speaking', size: 'tab', theme: 'light' },
   { name: 'thinking-tab-reduced', look: 'thinking', size: 'tab', theme: 'dark', reduced: true },
-  { name: 'asleep-tab-dark', look: 'idle', size: 'tab', theme: 'dark', asleep: true },
-  { name: 'asleep-compact-dark', look: 'idle', size: 'compact', theme: 'dark', asleep: true },
-  { name: 'asleep-wide-dark', look: 'idle', size: 'wide', theme: 'dark', asleep: true },
-  { name: 'asleep-tab-light', look: 'idle', size: 'tab', theme: 'light', asleep: true },
+  { name: 'asleep-tab-dark', look: 'idle', size: 'tab', theme: 'dark', shaped: ASLEEP },
+  { name: 'asleep-compact-dark', look: 'idle', size: 'compact', theme: 'dark', shaped: ASLEEP },
+  { name: 'asleep-wide-dark', look: 'idle', size: 'wide', theme: 'dark', shaped: ASLEEP },
+  { name: 'asleep-tab-light', look: 'idle', size: 'tab', theme: 'light', shaped: ASLEEP },
+  {
+    name: 'thinking-heard-tab-dark',
+    look: 'thinking',
+    size: 'tab',
+    theme: 'dark',
+    shaped: HEARD_WHILE_THINKING,
+  },
+  {
+    name: 'thinking-heard-compact-dark',
+    look: 'thinking',
+    size: 'compact',
+    theme: 'dark',
+    shaped: HEARD_WHILE_THINKING,
+  },
+  {
+    name: 'thinking-heard-tab-light',
+    look: 'thinking',
+    size: 'tab',
+    theme: 'light',
+    shaped: HEARD_WHILE_THINKING,
+  },
 ];
 
 function largestDifference(actual: Pixels, reference: Pixels): number {
@@ -68,13 +91,16 @@ for (const frame of FRAMES) {
       level: String(LEVEL),
       still: String(STILL_AT),
       theme: frame.theme,
-      ...(frame.asleep === true ? { shapes: '1', conversation: 'asleep' } : { shapes: '0' }),
+      ...(frame.shaped ?? { shapes: '0' }),
       ...(frame.reduced === true ? { reduced: '1' } : {}),
     });
     await page.goto(`/assistant/signs?${query.toString()}`);
     const canvas = page.locator('[data-face-size] canvas');
     await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
-    await expect(canvas).toHaveAttribute('data-sign', 'none');
+    await expect(canvas).toHaveAttribute(
+      'data-sign',
+      frame.shaped?.hearing === undefined ? 'none' : 'drawing',
+    );
     const actual = await steadyScreenshot(page, canvas);
     const referencePath = info.snapshotPath(`${frame.name}.png`);
     if (info.config.updateSnapshots === 'all' || !existsSync(referencePath)) {
