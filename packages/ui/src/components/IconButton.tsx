@@ -1,18 +1,18 @@
 import type { ComponentProps, ReactNode } from 'react';
 import {
-  CONTROL_SQUARES,
-  type ControlSize,
+  ICON_BUTTON_SQUARES,
+  type IconButtonSize,
   TOUCH_SQUARES,
   type TouchGrowth,
 } from '../controlSize.ts';
 import { cx } from '../cx.ts';
 import { FOCUS_RING } from '../focusRing.ts';
-import { IconScope } from '../icons.ts';
+import { IconScope, type IconSize } from '../icons.ts';
 import { useTouchGrowth } from '../touchScope.ts';
 import { Tooltip } from './Tooltip.tsx';
 
 export type IconButtonVariant = 'ghost' | 'outline';
-export type IconButtonSize = ControlSize;
+export type { IconButtonSize };
 
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
   ghost:
@@ -20,6 +20,8 @@ const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
   outline:
     'border-line-strong bg-surface hover:bg-raised active:bg-line [&:has([data-window-hover])]:bg-raised',
 };
+
+const ICON_SIZES: Partial<Record<IconButtonSize, IconSize>> = { xs: 'small' };
 
 export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-label' | 'children'> {
   label: string;
@@ -50,13 +52,15 @@ export function IconButton({
         'transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60',
         FOCUS_RING,
         VARIANT_CLASSES[variant],
-        CONTROL_SQUARES[size],
+        ICON_BUTTON_SQUARES[size],
         TOUCH_SQUARES[useTouchGrowth(touch)],
         className,
       )}
       {...rest}
     >
-      <IconScope selected={rest['aria-pressed'] === true}>{children}</IconScope>
+      <IconScope size={ICON_SIZES[size]} selected={rest['aria-pressed'] === true}>
+        {children}
+      </IconScope>
     </button>
   );
   if (tooltip === false) return button;
