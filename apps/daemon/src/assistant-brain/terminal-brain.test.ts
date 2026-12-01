@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './command-channel.ts';
 import type { AnswerSummaryRequest } from '@crowd-control/assistant-brain';
 import { answeredInTheTerminal } from './service-speech.ts';
+import { summaryWordLimit } from './spoken-answer.ts';
 import {
   createTerminalBrain,
   mainThreadModel,
@@ -92,21 +93,29 @@ const TWO_AGENTS_ANSWER = [
 ].join('\n');
 const TWO_AGENTS_SUMMARY =
   'Combinado, seguimos por voz. Pus dois agentes em paralelo: um revisa o PR, o outro roda os testes do serviço. Quando voltarem, eu te conto.';
-const HOOK_WAIT_ANSWER = [
-  'Passei para o agente. Com a cara parada, nada muda.',
+const LONG_ANSWER = [
+  'Combinado, a gente toca por voz daqui para frente. Coloquei dois agentes para trabalhar ao mesmo tempo:',
   '',
-  '## O que mudou',
+  '- Um revisa o PR 482 inteiro, arquivo por arquivo, e me devolve os achados separados entre defeito de verdade e gosto pessoal.',
+  '- Outro roda os testes do serviço em `apps/daemon` e a prova das telas no navegador, uma vez, no estado final.',
   '',
-  'O problema era a espera do gancho de parada: ele cortava a resposta antes do fim. Subi a espera para dois segundos em `terminal-brain.ts` e o agente confirmou que a fala agora chega inteira.',
+  'Enquanto eles trabalham, eu sigo com a documentação da decisão e com o registro da medição que fizemos hoje de manhã nas legendas da voz.',
+  '',
+  'Quando os dois voltarem, eu junto os achados, corrijo o que for defeito e te conto o resultado em poucas frases, sem ler a lista inteira de novo.',
+  '',
+  'Se algum dos dois travar por mais de dez minutos, eu paro esse agente, olho o registro dele e decido se vale começar de novo ou seguir sem ele.',
+  '',
+  'Também deixei o card atualizado com o que está em andamento, para você acompanhar de qualquer janela, e marquei a hora em que cada um começou.',
+].join('\n');
+const LONG_SUMMARY =
+  'Combinado, seguimos por voz. Pus dois agentes em paralelo: um revisa o PR, o outro roda os testes. Quando voltarem, eu junto os achados e te conto.';
+const LONG_ANSWER_WITH_A_TABLE = [
+  LONG_ANSWER,
   '',
   '| arquivo | linhas |',
   '| - | - |',
   '| terminal-brain.ts | 12 |',
-  '',
-  'Falta você testar por voz. Quer que eu abra a conversa agora?',
 ].join('\n');
-const HOOK_WAIT_SUMMARY =
-  'A resposta era cortada porque a espera do fim era curta. Aumentei a espera e agora a fala chega inteira. Falta você testar por voz. Quer que eu abra a conversa agora?';
 
 const STOP_SUMMARY = line({ type: 'system', subtype: 'stop_hook_summary', isSidechain: false });
 
@@ -758,6 +767,24 @@ describe('a project conversation speaks only its final answer', () => {
     expect(events.at(-1)).toMatchObject({ kind: 'failed', reason: NO_ANSWER_TEXT });
   });
 
+  it('a short final answer of a few paragraphs is spoken whole at once, and the model is never called', () => {
+    const asked: AnswerSummaryRequest[] = [];
+    const { brain, transcript, events } = rig({
+      speech: 'final_answer',
+      summarize: (request) => {
+        asked.push(request);
+        return Promise.resolve({ spoken: TWO_AGENTS_SUMMARY, leftOut: false });
+      },
+    });
+    void brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript, source: 'user' });
+    brain.stopped({ transcriptPath: transcript, lastMessage: TWO_AGENTS_ANSWER });
+    expect(asked).toEqual([]);
+    expect(pieces(events)).toEqual([
+      'Combinado, a gente toca por voz daqui para frente. Coloquei dois agentes para trabalhar ao mesmo tempo: Um revisa o PR 482 e me devolve os achados. Outro roda os testes do serviço em apps/daemon. Quando os dois voltarem, te conto o resultado.',
+    ]);
+    expect(events.at(-1)).toMatchObject({ kind: 'done' });
+  });
+
   it('a long final answer is spoken as its summary, made from the masked answer in the voice language', async () => {
     const asked: AnswerSummaryRequest[] = [];
     const { brain, transcript, events, settle } = rig({
@@ -765,16 +792,19 @@ describe('a project conversation speaks only its final answer', () => {
       mask: (text) => text.replaceAll('sk-live-1', '[segredo]'),
       summarize: (request) => {
         asked.push(request);
-        return Promise.resolve({ spoken: TWO_AGENTS_SUMMARY, leftOut: false });
+        return Promise.resolve({ spoken: LONG_SUMMARY, leftOut: false });
       },
     });
     await brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript, source: 'user' });
-    brain.stopped({ transcriptPath: transcript, lastMessage: `${TWO_AGENTS_ANSWER} sk-live-1` });
+    brain.stopped({ transcriptPath: transcript, lastMessage: `${LONG_ANSWER} sk-live-1` });
     expect(brain.busy()).toBe(true);
     expect(pieces(events)).toEqual([]);
     await settle();
-    expect(asked).toEqual([{ answer: `${TWO_AGENTS_ANSWER} [segredo]`, language: 'pt-BR' }]);
-    expect(pieces(events)).toEqual([TWO_AGENTS_SUMMARY]);
+    const masked = `${LONG_ANSWER} [segredo]`;
+    expect(asked).toEqual([
+      { answer: masked, language: 'pt-BR', maxWords: summaryWordLimit(masked, 'long') },
+    ]);
+    expect(pieces(events)).toEqual([LONG_SUMMARY]);
     expect(events.at(-1)).toMatchObject({ kind: 'done' });
     expect(brain.busy()).toBe(false);
   });
@@ -782,12 +812,12 @@ describe('a project conversation speaks only its final answer', () => {
   it('a summary that leaves content out ends with the summary, never saying the rest is on the screen', async () => {
     const { brain, transcript, events, settle } = rig({
       speech: 'final_answer',
-      summarize: () => Promise.resolve({ spoken: HOOK_WAIT_SUMMARY, leftOut: true }),
+      summarize: () => Promise.resolve({ spoken: LONG_SUMMARY, leftOut: true }),
     });
     await brain.prompted({ prompt: 'e a fala?', transcriptPath: transcript, source: 'user' });
-    brain.stopped({ transcriptPath: transcript, lastMessage: HOOK_WAIT_ANSWER });
+    brain.stopped({ transcriptPath: transcript, lastMessage: LONG_ANSWER_WITH_A_TABLE });
     await settle();
-    expect(pieces(events)).toEqual([HOOK_WAIT_SUMMARY]);
+    expect(pieces(events)).toEqual([LONG_SUMMARY]);
   });
 
   it('a final answer written in another language is summarized in the voice language', async () => {
@@ -811,12 +841,12 @@ describe('a project conversation speaks only its final answer', () => {
       summarize: () => Promise.resolve(null),
     });
     await brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript, source: 'user' });
-    brain.stopped({ transcriptPath: transcript, lastMessage: TWO_AGENTS_ANSWER });
+    brain.stopped({ transcriptPath: transcript, lastMessage: LONG_ANSWER });
     await settle();
     const said = pieces(events);
     expect(said).toHaveLength(1);
     expect(said[0]).toContain('ao mesmo tempo: Um revisa o PR 482');
-    expect(said[0]?.endsWith('te conto o resultado.')).toBe(true);
+    expect(said[0]).toContain('Outro roda os testes do serviço');
     expect(said.join(' ')).not.toContain('O resto está na tela');
   });
 
@@ -828,7 +858,7 @@ describe('a project conversation speaks only its final answer', () => {
       warn: (message) => warnings.push(message),
     });
     await brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript, source: 'user' });
-    brain.stopped({ transcriptPath: transcript, lastMessage: TWO_AGENTS_ANSWER });
+    brain.stopped({ transcriptPath: transcript, lastMessage: LONG_ANSWER });
     await settle();
     expect(pieces(events)).toHaveLength(1);
     expect(warnings).toEqual([
@@ -848,9 +878,9 @@ describe('a project conversation speaks only its final answer', () => {
     brain.send({ ...TURN, turnId: 'voice-1', text: 'toca por voz' });
     await settle();
     await brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript, source: 'user' });
-    brain.stopped({ transcriptPath: transcript, lastMessage: TWO_AGENTS_ANSWER });
+    brain.stopped({ transcriptPath: transcript, lastMessage: LONG_ANSWER });
     brain.interrupt('voice-1');
-    answer({ spoken: TWO_AGENTS_SUMMARY, leftOut: false });
+    answer({ spoken: LONG_SUMMARY, leftOut: false });
     await settle();
     expect(pieces(events)).toEqual([]);
     expect(events.some((event) => event.kind === 'done')).toBe(false);
@@ -867,9 +897,9 @@ describe('a project conversation speaks only its final answer', () => {
         }),
     });
     await brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript, source: 'user' });
-    brain.stopped({ transcriptPath: transcript, lastMessage: TWO_AGENTS_ANSWER });
+    brain.stopped({ transcriptPath: transcript, lastMessage: LONG_ANSWER });
     await brain.prompted({ prompt: 'e agora?', transcriptPath: transcript, source: 'user' });
-    answer({ spoken: TWO_AGENTS_SUMMARY, leftOut: false });
+    answer({ spoken: LONG_SUMMARY, leftOut: false });
     await settle();
     expect(pieces(events)).toEqual([]);
     expect(events.filter((event) => event.kind === 'done')).toEqual([]);

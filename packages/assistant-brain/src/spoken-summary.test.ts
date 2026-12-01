@@ -44,7 +44,7 @@ async function timedOut(pending: Promise<unknown>): Promise<SpokenSummaryTimedOu
 describe('the spoken summary of a final answer', () => {
   it('goes to the fastest model, once, with no tools, and the answer travels as data under rules that say so', async () => {
     const { transport, summarize } = summarizer();
-    const pending = summarize({ answer: ORDERING_ANSWER, language: 'pt-BR' });
+    const pending = summarize({ answer: ORDERING_ANSWER, language: 'pt-BR', maxWords: 40 });
     await flush();
     const run = transport.last();
     expect(run.options).toMatchObject({
@@ -59,6 +59,7 @@ describe('the spoken summary of a final answer', () => {
     expect(JSON.parse(run.prompt as string)).toEqual({
       answer: ORDERING_ANSWER,
       language: 'pt-BR',
+      maxWords: 40,
     });
     run.output.push(
       sdk({
@@ -73,7 +74,7 @@ describe('the spoken summary of a final answer', () => {
 
   it('the rules ask for the question to the owner, plain speech and no paths, hashes or links read aloud', () => {
     expect(SPOKEN_SUMMARY_RULES).toContain('that question goes in');
-    expect(SPOKEN_SUMMARY_RULES).toContain('two to four short spoken sentences');
+    expect(SPOKEN_SUMMARY_RULES).toContain('in short spoken sentences');
     expect(SPOKEN_SUMMARY_RULES).toContain('Never read file paths, commit hashes, URLs');
   });
 
@@ -83,7 +84,7 @@ describe('the spoken summary of a final answer', () => {
     ['a reply with no left out flag', '{"spoken":"Pronto."}'],
   ])('%s gives no summary', async (_case, result) => {
     const { transport, summarize } = summarizer();
-    const pending = summarize({ answer: 'x', language: 'pt-BR' });
+    const pending = summarize({ answer: 'x', language: 'pt-BR', maxWords: 40 });
     await flush();
     transport.last().output.push(sdk({ type: 'result', subtype: 'success', result }));
     transport.last().output.end();
@@ -92,7 +93,7 @@ describe('the spoken summary of a final answer', () => {
 
   it('a reply with raw double quotes inside the spoken text is still read', async () => {
     const { transport, summarize } = summarizer();
-    const pending = summarize({ answer: 'x', language: 'pt-BR' });
+    const pending = summarize({ answer: 'x', language: 'pt-BR', maxWords: 40 });
     await flush();
     transport.last().output.push(
       sdk({
@@ -109,14 +110,22 @@ describe('the spoken summary of a final answer', () => {
     });
   });
 
-  it('the rules ask for a list summed up whole or named in full, inside a length the daemon accepts', () => {
+  it('the rules ask for a list summed up whole or named in full', () => {
     expect(SPOKEN_SUMMARY_RULES).toContain('never name only some of its items');
-    expect(SPOKEN_SUMMARY_RULES).toContain('at most 450 characters');
+  });
+
+  it('the rules ask for a real condensation inside the word limit the request carries, never a rewording at the same length', () => {
+    expect(SPOKEN_SUMMARY_RULES).toContain('"maxWords"');
+    expect(SPOKEN_SUMMARY_RULES).toContain('at most "maxWords" words');
+    expect(SPOKEN_SUMMARY_RULES).toContain(
+      'Rewording the answer at about its own length is a failure',
+    );
+    expect(SPOKEN_SUMMARY_RULES).not.toContain('450 characters');
   });
 
   it('a call that ends in an error fails at once, distinct from a timeout, and its process is closed', async () => {
     const { transport, summarize } = summarizer();
-    const pending = summarize({ answer: 'x', language: 'pt-BR' });
+    const pending = summarize({ answer: 'x', language: 'pt-BR', maxWords: 40 });
     await flush();
     transport.last().output.push(sdk({ type: 'result', subtype: 'error_during_execution' }));
     transport.last().output.end();
@@ -128,7 +137,7 @@ describe('the spoken summary of a final answer', () => {
 
   it('a model that does not answer inside the wait times out, and its late reply is timed before its process is closed', async () => {
     const { transport, summarize, advance } = summarizer({ timeoutMs: 5 });
-    const error = await timedOut(summarize({ answer: 'x', language: 'en' }));
+    const error = await timedOut(summarize({ answer: 'x', language: 'en', maxWords: 40 }));
     expect(transport.last().closes).toBe(0);
     advance(9400);
     transport
@@ -143,7 +152,7 @@ describe('the spoken summary of a final answer', () => {
 
   it('a reply that never arrives is given up at the late limit, and its process is closed', async () => {
     const { transport, summarize } = summarizer({ timeoutMs: 5, lateLimitMs: 5 });
-    const error = await timedOut(summarize({ answer: 'x', language: 'en' }));
+    const error = await timedOut(summarize({ answer: 'x', language: 'en', maxWords: 40 }));
     expect(await error.lateArrivalMs).toBeNull();
     expect(transport.last().closes).toBe(1);
   });
