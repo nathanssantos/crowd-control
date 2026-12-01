@@ -1,6 +1,13 @@
 import { PROJECT_CONVERSATION_HOOK_PATH, TOKEN_SCHEME } from '@crowd-control/protocol';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import {
+  createGuidanceNotes,
+  type GuidanceNotes,
+  promptOutput,
+  type SessionGuidance,
+  sessionStartOutput,
+} from './session-guidance.ts';
 import { scheduledPromptsOf, type TerminalBrain } from './terminal-brain.ts';
 
 export const TERMINAL_HOOK_PATH = '/hooks/assistant-terminal';
@@ -24,12 +31,6 @@ const hookSchema = z.looseObject({
   background_tasks: z.array(z.unknown()).optional(),
   session_crons: z.array(z.unknown()).optional(),
 });
-
-export interface SessionGuidance {
-  atStart: (folder: string | null) => string;
-  languageOf: (folder: string | null) => string | null;
-  languageChanged: (language: string) => string;
-}
 
 export interface HookTarget {
   brain: Pick<TerminalBrain, 'prompted' | 'stopped'>;
@@ -92,15 +93,13 @@ interface HookRoute {
   holdsSecret: (candidate: string | undefined) => boolean;
   targetOf: (token: string) => HookTarget | null;
   contextWaitMs: number;
-  sessionGuidance: SessionGuidance | null;
-  languagesTold: Map<string, string | null>;
+  notes: GuidanceNotes | null;
 }
 
 interface HookAnswering {
   target: HookTarget;
   contextWaitMs: number;
-  sessionGuidance: SessionGuidance | null;
-  languagesTold: Map<string, string | null>;
+  notes: GuidanceNotes | null;
 }
 
 type ParsedHook = z.infer<typeof hookSchema>;
@@ -116,35 +115,19 @@ function noteHookState(target: HookTarget, hook: ParsedHook): void {
   if (MOVED_ON.has(hook.hook_event_name)) target.waiting?.(false);
 }
 
-function answerSessionStart(answering: HookAnswering, hook: ParsedHook): HookAnswer {
-  const { sessionGuidance, languagesTold, target } = answering;
-  if (sessionGuidance === null) return NO_CONTENT;
-  const folder = target.folder?.() ?? null;
-  languagesTold.set(hook.session_id ?? '', sessionGuidance.languageOf(folder));
-  return {
-    status: 200,
-    body: {
-      hookSpecificOutput: {
-        hookEventName: 'SessionStart',
-        additionalContext: sessionGuidance.atStart(folder),
-      },
-    },
-  };
+function guidedSession({ target }: HookAnswering, hook: ParsedHook) {
+  return { sessionId: hook.session_id ?? '', folder: target.folder?.() ?? null };
 }
 
-function languageChangeSinceTold(answering: HookAnswering, hook: ParsedHook): string | null {
-  const { sessionGuidance, languagesTold, target } = answering;
-  if (sessionGuidance === null) return null;
-  const session = hook.session_id ?? '';
-  const now = sessionGuidance.languageOf(target.folder?.() ?? null);
-  const told = languagesTold.has(session) ? languagesTold.get(session) : now;
-  languagesTold.set(session, now);
-  return now === null || now === told ? null : sessionGuidance.languageChanged(now);
+function answerSessionStart(answering: HookAnswering, hook: ParsedHook): HookAnswer {
+  if (answering.notes === null) return NO_CONTENT;
+  const context = answering.notes.atStart(guidedSession(answering, hook));
+  return { status: 200, body: sessionStartOutput(context) };
 }
 
 async function answerPrompt(answering: HookAnswering, hook: ParsedHook): Promise<HookAnswer> {
   const { target, contextWaitMs } = answering;
-  const languageChange = languageChangeSinceTold(answering, hook);
+  const languageChange = answering.notes?.changeSinceTold(guidedSession(answering, hook)) ?? null;
   const context = await withinTime(
     target.brain.prompted({
       prompt: hook.prompt ?? '',
@@ -156,15 +139,7 @@ async function answerPrompt(answering: HookAnswering, hook: ParsedHook): Promise
   );
   const told = [languageChange, context].filter((part): part is string => part !== null);
   if (told.length === 0) return NO_CONTENT;
-  return {
-    status: 200,
-    body: {
-      hookSpecificOutput: {
-        hookEventName: 'UserPromptSubmit',
-        additionalContext: told.join('\n\n'),
-      },
-    },
-  };
+  return { status: 200, body: promptOutput(told.join('\n\n')) };
 }
 
 function reportedSettings(hook: ParsedHook) {
@@ -214,8 +189,7 @@ function registerHookRoute(server: FastifyInstance, route: HookRoute): void {
       {
         target,
         contextWaitMs: route.contextWaitMs,
-        sessionGuidance: route.sessionGuidance,
-        languagesTold: route.languagesTold,
+        notes: route.notes,
       },
       parsed.data,
     );
@@ -230,8 +204,7 @@ export function registerTerminalHook(server: FastifyInstance, options: TerminalH
     holdsSecret: options.holdsSecret,
     targetOf: () => (options.active() ? { brain: options.brain, ended: options.ended } : null),
     contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
-    sessionGuidance: options.sessionGuidance ?? null,
-    languagesTold: new Map(),
+    notes: options.sessionGuidance ? createGuidanceNotes(options.sessionGuidance) : null,
   });
 }
 
@@ -244,7 +217,6 @@ export function registerProjectConversationHook(
     holdsSecret: options.holdsSecret,
     targetOf: options.targetOf,
     contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
-    sessionGuidance: options.sessionGuidance ?? null,
-    languagesTold: new Map(),
+    notes: options.sessionGuidance ? createGuidanceNotes(options.sessionGuidance) : null,
   });
 }

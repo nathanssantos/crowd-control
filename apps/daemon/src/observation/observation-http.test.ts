@@ -29,11 +29,13 @@ import {
   TEST_TOKEN,
 } from '../server-testing.ts';
 import { createTestBench } from '../testing.ts';
+import type { ObservationServices } from './observation-services.ts';
 
 let server: FastifyInstance | undefined;
 
 interface Started {
   server: FastifyInstance;
+  answers: ObservationServices['answers'];
   hookSecret: string;
   settingsFile: string;
   projectId: string;
@@ -49,6 +51,7 @@ async function start(): Promise<Started> {
   const { id } = started.manager.registerProject(projectPath, 'Shop');
   return {
     server: started.server,
+    answers: started.observation.answers,
     hookSecret: loadOrCreateHookSecret(started.config.dataDirectory),
     settingsFile: join(started.config.claudeConfigDirectory, 'settings.json'),
     projectId: id,
@@ -89,6 +92,29 @@ describe('the address the hooks of the terminal report to', () => {
       state: 'working',
       title: 'Fix the build',
     });
+  });
+
+  it('answers with what the assistant says for that hook, after recording it, and with nothing once it stops answering', async () => {
+    const started = await start();
+    const heard: { termProgram: string | null }[] = [];
+    const stop = started.answers.answerWith((_raw, process) => {
+      heard.push({ termProgram: process.termProgram });
+      return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'Oi.' } };
+    });
+    const headers = {
+      host: TEST_HOST,
+      [OBSERVATION_SECRET_HEADER]: started.hookSecret,
+      'x-crowd-control-term-program': 'vscode',
+    };
+    const answered = await report(started, headers, hook('SessionStart', started.projectPath));
+    expect(answered.json()).toEqual({
+      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'Oi.' },
+    });
+    expect(heard).toEqual([{ termProgram: 'vscode' }]);
+    expect((await started.workspace()).terminals.t1).toBeDefined();
+    stop();
+    const quiet = await report(started, headers, hook('SessionStart', started.projectPath));
+    expect(quiet.statusCode).toBe(204);
   });
 
   it('a session of a folder that is no project comes with no project, its process, folder of configuration and terminal', async () => {

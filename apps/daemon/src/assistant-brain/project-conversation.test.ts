@@ -31,6 +31,7 @@ import {
 import { projectHistory, titleOfTranscript, transcriptsFolderOf } from './project-history.ts';
 import { createTerminalBrain } from './terminal-brain.ts';
 import { PROJECT_VOICE_RULE } from './terminal-prompts.ts';
+import type { SessionGuidance } from './session-guidance.ts';
 
 const SECRET = 'hook-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
 const TURN = { name: 'Vega', model: 'opus', persona: { prompt: '', honesty: 90, humor: 75 } };
@@ -69,6 +70,7 @@ function bench(
     now?: () => Date;
     dataDirectory?: string;
     transcripts?: string;
+    sessionGuidance?: SessionGuidance;
   } = {},
 ) {
   const dataDirectory =
@@ -126,6 +128,7 @@ function bench(
         every: () => () => undefined,
       }),
     newToken: () => 'token-1',
+    ...(options.sessionGuidance === undefined ? {} : { sessionGuidance: options.sessionGuidance }),
     folderShown: (folder, conversation) => shownFolders.push({ folder, conversation }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(transcripts === undefined
@@ -1306,5 +1309,70 @@ describe('several VS Code windows, one in front', () => {
       [BLOG, 'blog-session'],
       [SHOP, 'shop-session'],
     ]);
+  });
+});
+
+describe('the start guidance of a session the face follows but the service did not open', () => {
+  function followed() {
+    const voice = { language: 'Brazilian Portuguese' };
+    const sessionGuidance: SessionGuidance = {
+      atStart: (folder) => `Read aloud in ${folder ?? 'nowhere'}, in ${voice.language}.`,
+      languageOf: () => voice.language,
+      languageChanged: (language) => `Now talk in ${language}.`,
+    };
+    const { projects } = bench({
+      sessions: [session({ id: 'session-running', directory: '/dev/shop' })],
+      sessionGuidance,
+    });
+    projects.follow('/dev/shop');
+    const answer = (hook: object, termProgram: string | null = 'vscode') =>
+      projects.answerObserved(hook, { termProgram });
+    return { answer, voice };
+  }
+  const startOf = (sessionId: string, cwd: string) => ({
+    hook_event_name: 'SessionStart',
+    source: 'startup',
+    session_id: sessionId,
+    cwd,
+  });
+
+  it('the attached session and a new session in a VS Code terminal of a followed folder get it at their start', () => {
+    const { answer } = followed();
+    expect(answer(startOf('session-running', '/dev/shop'))).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'SessionStart',
+        additionalContext: 'Read aloud in /dev/shop, in Brazilian Portuguese.',
+      },
+    });
+    expect(answer(startOf('session-new', '/dev/shop'))).toMatchObject({
+      hookSpecificOutput: { hookEventName: 'SessionStart' },
+    });
+  });
+
+  it('a session in a folder no face follows, outside VS Code, or inside a subagent gets nothing', () => {
+    const { answer } = followed();
+    expect(answer(startOf('session-blog', '/dev/blog'))).toBeNull();
+    expect(answer(startOf('session-iterm', '/dev/shop'), 'iTerm.app')).toBeNull();
+    expect(answer({ ...startOf('session-running', '/dev/shop'), agent_id: 'agent-1' })).toBeNull();
+  });
+
+  it('a prompt gets the new language once after the voice changed language, and nothing otherwise', () => {
+    const { answer, voice } = followed();
+    const prompt = {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'session-running',
+      prompt: 'oi',
+    };
+    answer(startOf('session-running', '/dev/shop'));
+    expect(answer(prompt)).toBeNull();
+    voice.language = 'English';
+    expect(answer(prompt)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'UserPromptSubmit',
+        additionalContext: 'Now talk in English.',
+      },
+    });
+    expect(answer(prompt)).toBeNull();
+    expect(answer({ ...prompt, session_id: 'session-blog', cwd: '/dev/blog' })).toBeNull();
   });
 });

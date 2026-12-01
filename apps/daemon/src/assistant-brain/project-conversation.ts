@@ -25,6 +25,14 @@ import {
   terminalHookCurlConfig,
   terminalHookSettings,
 } from './hand-over.ts';
+import {
+  createGuidanceNotes,
+  type GuidanceNotes,
+  type GuidedSession,
+  promptOutput,
+  type SessionGuidance,
+  sessionStartOutput,
+} from './session-guidance.ts';
 import type { HookTarget } from './terminal-hook.ts';
 import {
   scheduledPromptsOf,
@@ -64,6 +72,7 @@ export interface ProjectConversationsOptions {
   sessions: () => TerminalSession[];
   isAlive?: (pid: number) => boolean;
   history: (folder: string) => ProjectSession[];
+  sessionGuidance?: SessionGuidance;
   brainFor: (parts: {
     target: () => TypingTarget | null;
     seen: (seen: TerminalSeen) => void;
@@ -105,6 +114,7 @@ export interface ProjectConversationsService {
   current: (folder: string) => AttachedProject | null;
   hookTarget: (token: string) => HookTarget | null;
   observed: (raw: unknown) => void;
+  answerObserved: (raw: unknown, place: ObservedPlace) => object | null;
   watch: (event: EventEnvelope) => void;
   listen: (listener: FolderListener) => () => void;
   interrupt: (turnId: string) => void;
@@ -123,9 +133,14 @@ interface Held extends AttachedProject {
   stopWatching: () => void;
 }
 
+export interface ObservedPlace {
+  termProgram: string | null;
+}
+
 interface Observed {
   hook_event_name?: unknown;
   session_id?: unknown;
+  cwd?: unknown;
   agent_id?: unknown;
   source?: unknown;
   last_assistant_message?: unknown;
@@ -700,6 +715,40 @@ function observeHook(core: Conversations, raw: unknown): void {
   }
 }
 
+const VS_CODE = 'vscode';
+
+function followedFolderOf(core: Conversations, folder: string | null): string | null {
+  if (folder === null) return null;
+  const followed = [...core.held.keys(), ...(core.front === null ? [] : [core.front])];
+  return followed.find((key) => sameFolder(key, folder)) ?? null;
+}
+
+function guidedSessionOf(
+  core: Conversations,
+  { hook, place }: { hook: Observed; place: ObservedPlace },
+): GuidedSession | null {
+  const sessionId = textOf(hook.session_id);
+  if (sessionId === null || textOf(hook.agent_id) !== null) return null;
+  const attached = runningEntry(core, sessionId);
+  if (attached !== undefined) return { sessionId, folder: attached[1].conversation.folder };
+  if (place.termProgram !== VS_CODE) return null;
+  const folder = followedFolderOf(core, textOf(hook.cwd));
+  return folder === null ? null : { sessionId, folder };
+}
+
+function answerObservedHook(
+  { core, notes }: { core: Conversations; notes: GuidanceNotes | null },
+  { raw, place }: { raw: unknown; place: ObservedPlace },
+): object | null {
+  const hook = (raw ?? {}) as Observed;
+  const session = notes === null ? null : guidedSessionOf(core, { hook, place });
+  if (notes === null || session === null) return null;
+  if (hook.hook_event_name === 'SessionStart') return sessionStartOutput(notes.atStart(session));
+  if (hook.hook_event_name !== 'UserPromptSubmit') return null;
+  const change = notes.changeSinceTold(session);
+  return change === null ? null : promptOutput(change);
+}
+
 function retitle(core: Conversations, { entry, title }: { entry: Held; title: string | null }) {
   if (title === null || entry.conversation.title === title) return;
   entry.conversation = { ...entry.conversation, title };
@@ -736,6 +785,7 @@ export function createProjectConversations(
 ): ProjectConversationsService {
   const core = createConversations(options);
   const newToken = options.newToken ?? (() => randomBytes(TOKEN_BYTES).toString('hex'));
+  const notes = options.sessionGuidance ? createGuidanceNotes(options.sessionGuidance) : null;
   return {
     list: core.list,
     attach: createAttach(core, newToken),
@@ -759,6 +809,7 @@ export function createProjectConversations(
     observed: (raw) => {
       observeHook(core, raw);
     },
+    answerObserved: (raw, place) => answerObservedHook({ core, notes }, { raw, place }),
     watch: (event) => {
       watchTerminals(core, event);
     },

@@ -98,7 +98,8 @@ import {
   voiceLanguageChange,
 } from './terminal-prompts.ts';
 import { isAlive } from '../observation/machine.ts';
-import { type SessionGuidance, TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import type { SessionGuidance } from './session-guidance.ts';
 import {
   createTerminalSettings,
   RESTART_CHECK_MS,
@@ -1060,6 +1061,7 @@ function createProjectSide(parts: WiringParts) {
     isAlive,
     ...projectTranscripts({ context, directoryOf }),
     brainFor: (links) => projectTerminalBrain(parts, links),
+    sessionGuidance: sessionGuidanceOf(parts),
     seen: (folder, seen) => {
       if (sameFolderAsWindow(folder)) projectSettings.seen(seen);
     },

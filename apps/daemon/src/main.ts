@@ -200,8 +200,15 @@ function startAssistant(): () => Promise<void> {
       : observation.terminals.listen((raw) => {
           followedProjects.observed(raw);
         });
+  const stopAnswering =
+    followedProjects === null
+      ? () => undefined
+      : observation.answers.answerWith((raw, process) =>
+          followedProjects.answerObserved(raw, { termProgram: process.termProgram }),
+        );
   return async () => {
     stopFollowingProjects();
+    stopAnswering();
     assistantBrain?.pause();
     await assistant.stop();
   };

@@ -9,6 +9,7 @@ import { claudeVersionOnPath, isAlive, later, modifiedAt } from './machine.ts';
 import { OLDEST_CLAUDE_VERSION } from './observation-hooks.ts';
 import {
   createTerminalWatch,
+  type ProcessOfHook,
   receivingOnlyWhileStarted,
   type TerminalWatch,
 } from './terminal-watch.ts';
@@ -16,10 +17,31 @@ import {
 const CONVERSATIONS_FOLDER = 'projects';
 const SETTINGS_FILE = 'settings.json';
 
+export type HookAnswerer = (raw: unknown, process: ProcessOfHook) => object | null;
+
+export interface HookAnswers {
+  answer: HookAnswerer;
+  answerWith: (answerer: HookAnswerer) => () => void;
+}
+
 export interface ObservationServices {
   terminals: TerminalWatch;
   hooks: HookInstaller;
   holdsHookSecret: (candidate: string | undefined) => boolean;
+  answers: HookAnswers;
+}
+
+function createHookAnswers(): HookAnswers {
+  let current: HookAnswerer | null = null;
+  return {
+    answer: (raw, process) => current?.(raw, process) ?? null,
+    answerWith: (answerer) => {
+      current = answerer;
+      return () => {
+        if (current === answerer) current = null;
+      };
+    },
+  };
 }
 
 export interface ObservationServicesOptions {
@@ -81,5 +103,6 @@ export function createObservationServices(
       lastEventAt: terminals.lastEventAt,
     }),
     holdsHookSecret: holdsSecret(hookSecret),
+    answers: createHookAnswers(),
   };
 }

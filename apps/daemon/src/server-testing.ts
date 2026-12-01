@@ -5,7 +5,10 @@ import { type DaemonConfig, DEFAULT_PORT } from './config.ts';
 import type { AssistantHost } from './assistant/assistant-host.ts';
 import { buildServer } from './http.ts';
 import { createLoopReader, loopReaderOptions } from './loops.ts';
-import { createObservationServices } from './observation/observation-services.ts';
+import {
+  createObservationServices,
+  type ObservationServices,
+} from './observation/observation-services.ts';
 import { createPendingWatcher } from './pending-watcher.ts';
 import { createAccessPolicy } from './security.ts';
 import { createSetupCheck, setupCheckOptions } from './setup-check.ts';
@@ -25,6 +28,7 @@ export interface TestServer {
   server: FastifyInstance;
   manager: WorkspaceManager;
   config: DaemonConfig;
+  observation: ObservationServices;
 }
 
 export interface TestServerOptions {
@@ -103,5 +107,5 @@ export async function startTestServer(
           }),
         }),
   });
-  return { server, manager, config };
+  return { server, manager, config, observation };
 }

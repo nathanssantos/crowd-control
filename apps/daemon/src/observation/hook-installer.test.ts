@@ -139,7 +139,7 @@ describe('installing', () => {
     expect(text()).toBe(`${adds}\n`);
   });
 
-  it('never blocks the terminal: every hook runs apart, except the goodbye, and none can fail', async () => {
+  it('never blocks the terminal for long: every hook runs apart except the goodbye and the two the service answers, and none can fail', async () => {
     const { install, settings } = bench();
     await install();
     const hooks = settings().hooks as unknown as Record<
@@ -148,8 +148,9 @@ describe('installing', () => {
     >;
     for (const [event, groups] of Object.entries(hooks)) {
       const entry = groups[0]!.hooks[0]!;
-      expect(entry.async === true).toBe(event !== 'SessionEnd');
-      expect(entry.timeout).toBeLessThanOrEqual(5);
+      const waits = ['SessionEnd', 'SessionStart', 'UserPromptSubmit'].includes(event);
+      expect(entry.async === true).toBe(!waits);
+      expect(entry.timeout).toBeLessThanOrEqual(waits ? 3 : 5);
       expect(entry.command.endsWith('; true')).toBe(true);
     }
   });
@@ -334,12 +335,16 @@ describe('hooks written by the version before the folder and terminal headers', 
   async function installedByTheOlderVersion(original: string) {
     const installed = bench(original);
     await installed.install();
-    const older = installed
-      .text()
-      .replaceAll(
-        JSON.stringify((await installed.installer.status()).hooks[0]!.command),
+    const commands = new Set(
+      (await installed.installer.status()).hooks.map((hook) => hook.command),
+    );
+    let older = installed.text();
+    for (const command of commands) {
+      older = older.replaceAll(
+        JSON.stringify(command),
         JSON.stringify(OLDER_COMMAND(installed.secretFile)),
       );
+    }
     writeFileSync(installed.settingsFile, older);
     const record = join(installed.dataDirectory, 'hooks', 'installed.json');
     const { backup } = JSON.parse(readFileSync(record, 'utf8')) as { backup: string | null };

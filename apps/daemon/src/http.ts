@@ -229,7 +229,7 @@ function registerEntryRoutes(
   { dependencies, tickets }: { dependencies: ServerDependencies; tickets: Tickets },
 ): void {
   const { access, store, config } = dependencies;
-  const { terminals, holdsHookSecret } = dependencies.observation;
+  const { terminals, holdsHookSecret, answers } = dependencies.observation;
 
   server.post(OBSERVATION_ROUTE, { bodyLimit: OBSERVATION_BODY_LIMIT }, async (request, reply) => {
     const fromABrowser = request.headers.origin !== undefined;
@@ -240,8 +240,10 @@ function registerEntryRoutes(
         message: 'Only the hooks of this installation report here.',
       });
     }
-    terminals.receive(request.body, processOfHook(request.headers));
-    return reply.code(204).send();
+    const process = processOfHook(request.headers);
+    terminals.receive(request.body, process);
+    const answer = answers.answer(request.body, process);
+    return answer === null ? reply.code(204).send() : reply.send(answer);
   });
 
   server.get(AUTH_PATH, async (request, reply) => {
