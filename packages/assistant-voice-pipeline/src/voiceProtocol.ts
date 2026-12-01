@@ -8,6 +8,17 @@ export type InstallFailureReason = (typeof INSTALL_FAILURE_REASONS)[number];
 const WAKE_OUTCOMES = ['woke', 'noWakePhrase', 'tooLittleVoice'] as const;
 export type WakeOutcome = (typeof WAKE_OUTCOMES)[number];
 
+const speechEvidenceSchema = z.object({
+  voicedFrames: z.number(),
+  speechProbability: z.number(),
+  levelDb: z.number().nullable(),
+  floorDb: z.number().nullable(),
+  snrDb: z.number().nullable(),
+});
+export type SpeechEvidence = z.infer<typeof speechEvidenceSchema>;
+
+const utteranceSourceSchema = z.enum(['wake', 'followUp', 'pushToTalk']);
+
 const voiceEventSchemas = {
   'audio.capture': z.object({ connected: z.boolean() }),
   wake: z.object({
@@ -23,7 +34,7 @@ const voiceEventSchemas = {
   utterance: z.object({
     id: z.string(),
     text: z.string(),
-    source: z.enum(['wake', 'followUp', 'pushToTalk']),
+    source: utteranceSourceSchema,
     audioStartAt: epochMs,
     audioEndAt: epochMs,
     overlappedOwnSpeech: z.boolean(),
@@ -31,8 +42,15 @@ const voiceEventSchemas = {
     corrections: z
       .array(z.object({ heard: z.string(), term: z.string(), rule: z.string().optional() }))
       .optional(),
+    evidence: speechEvidenceSchema.optional(),
   }),
-  'utterance.dropped': z.object({ id: z.string(), reason: z.string() }),
+  'utterance.dropped': z.object({
+    id: z.string(),
+    reason: z.string(),
+    source: utteranceSourceSchema.optional(),
+    rawText: z.string().optional(),
+    evidence: speechEvidenceSchema.optional(),
+  }),
   'speak.started': z.object({ id: z.string() }),
   'speak.finished': z.object({ id: z.string(), reason: z.enum(['done', 'stopped', 'failed']) }),
   error: z.object({

@@ -13,6 +13,7 @@ import {
   requestAudioEnded,
   speechStarted,
 } from './talk.ts';
+import { describeDropped, describeHeard } from './utteranceLog.ts';
 import { installRefusalOf, settleInstall } from './voiceInstall.ts';
 import { type VoiceProcessEvent, voiceHelloSchema } from './voiceProtocol.ts';
 import {
@@ -85,6 +86,7 @@ function pushToTalkClosed(context: PipelineContext, event: VoiceEventOf<'ptt.clo
 function utteranceHeard(context: PipelineContext, event: VoiceEventOf<'utterance'>): void {
   const { state } = context;
   const { data } = event;
+  context.options.logger.info?.(describeHeard(data));
   if (data.source !== 'pushToTalk') {
     state.cancelWakeWait?.();
     state.cancelWakeWait = null;
@@ -155,6 +157,7 @@ const VOICE_EVENT_HANDLERS: VoiceEventHandlers = {
   'ptt.closed': pushToTalkClosed,
   utterance: utteranceHeard,
   'utterance.dropped': (context, event) => {
+    context.options.logger.info?.(describeDropped(event.data));
     closeContinuation(context);
     context.emit({ kind: 'utterance_dropped', reason: event.data.reason });
     releaseSpeechStart(context);
