@@ -595,6 +595,154 @@ describe('the call button', () => {
   });
 });
 
+describe('a held sentence waits for its transcript', () => {
+  const LONG_HOLD_MS = 1000 * 42; // 42 s
+  const SHORT_HOLD_MS = 1000 * 18; // 18 s
+  const WHISPER_SECONDS_PER_SECOND_HELD = 0.15;
+  const SPEECH_START_AFTER_PRESS_MS = 200;
+  const LAST_VOICE_BEFORE_RELEASE_MS = 630;
+  const SPEECH_END_REPORTED_AFTER_RELEASE_MS = 370;
+  const DELAY = 3000;
+  const REQUEST =
+    'Pede para a frente ajustar a dica do botão de calar a voz e listar os outros textos da tela.';
+  const PROJECT = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: 'terminal-1',
+    origin: 'running' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+
+  function heldSentence(heldMs: number, { project = true }: { project?: boolean } = {}) {
+    const raw = rawVoice();
+    const thinker = manualBrain();
+    const rig = bench({ projectRequestDelayMs: DELAY }, { voice: raw, brain: thinker.brain });
+    if (project) rig.runtime.setProjectConversation(PROJECT);
+    rig.runtime.talk('press');
+    rig.clock.advance(SPEECH_START_AFTER_PRESS_MS);
+    raw.emit({
+      kind: 'speech_started',
+      at: rig.clock.now().toISOString(),
+      overlapsAssistant: false,
+    });
+    rig.clock.advance(heldMs - SPEECH_START_AFTER_PRESS_MS);
+    rig.runtime.talk('release');
+    const releasedAt = rig.clock.now().getTime();
+    const statusesAtRelease = rig.statuses.length;
+    rig.clock.advance(SPEECH_END_REPORTED_AFTER_RELEASE_MS);
+    raw.emit({
+      kind: 'speech_ended',
+      at: new Date(releasedAt - LAST_VOICE_BEFORE_RELEASE_MS).toISOString(),
+    });
+    const transcriptionMs = heldMs * WHISPER_SECONDS_PER_SECOND_HELD;
+    const waitForWhisper = () => {
+      rig.clock.advance(releasedAt + transcriptionMs - rig.clock.now().getTime());
+    };
+    const transcribe = (text = REQUEST) => {
+      raw.emit({
+        kind: 'utterance',
+        utterance: {
+          id: 'held-1',
+          text,
+          capturedAt: new Date(releasedAt).toISOString(),
+          source: 'microphone',
+          overlapsAssistantSpeech: false,
+        },
+      });
+    };
+    const statesSinceRelease = () =>
+      rig.statuses.slice(statusesAtRelease).map((status) => status.state);
+    return { raw, thinker, rig, releasedAt, waitForWhisper, transcribe, statesSinceRelease };
+  }
+
+  it('a 42 s hold whose transcript takes 6 s shows the preview when it arrives, listening until then', () => {
+    const { rig, waitForWhisper, transcribe, statesSinceRelease } = heldSentence(LONG_HOLD_MS);
+    waitForWhisper();
+    expect(statesSinceRelease()).not.toContain('idle');
+    expect(rig.state()).toBe('listening');
+    transcribe();
+    expect(rig.runtime.status().pendingRequest).toMatchObject({ text: REQUEST });
+  });
+
+  it('on the root conversation, the same hold becomes the request', () => {
+    const { rig, thinker, waitForWhisper, transcribe } = heldSentence(LONG_HOLD_MS, {
+      project: false,
+    });
+    waitForWhisper();
+    transcribe();
+    expect(rig.heard()).toEqual([REQUEST]);
+    expect(thinker.sent.map((turn) => turn.text)).toEqual([REQUEST]);
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('an 18 s hold whose transcript comes before the speech detector goes quiet shows the preview as before', () => {
+    const { rig, waitForWhisper, transcribe, statesSinceRelease } = heldSentence(SHORT_HOLD_MS);
+    waitForWhisper();
+    transcribe();
+    expect(rig.runtime.status().pendingRequest).toMatchObject({ text: REQUEST });
+    expect(statesSinceRelease()).toEqual(['idle']);
+  });
+
+  it('a hold whose transcript never comes keeps listening as long as it was held, then rests', () => {
+    const { rig, releasedAt } = heldSentence(LONG_HOLD_MS);
+    rig.clock.advance(releasedAt + LONG_HOLD_MS - 1 - rig.clock.now().getTime());
+    expect(rig.state()).toBe('listening');
+    rig.clock.advance(1);
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: false });
+  });
+
+  it('a transcript that comes after the wait is a failed line with what was said, and nothing is sent', () => {
+    const { rig, thinker, releasedAt, transcribe } = heldSentence(LONG_HOLD_MS, {
+      project: false,
+    });
+    rig.clock.advance(releasedAt + LONG_HOLD_MS - rig.clock.now().getTime());
+    transcribe();
+    expect(rig.captions()).toEqual([
+      expect.objectContaining({ id: 'held-1', role: 'person', text: REQUEST, outcome: 'failed' }),
+    ]);
+    expect(thinker.sent).toEqual([]);
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', pendingRequest: null });
+  });
+
+  it('a transcript that comes while the voice is unavailable is a failed line with what was said', () => {
+    const { rig, thinker, waitForWhisper, transcribe } = heldSentence(LONG_HOLD_MS);
+    rig.runtime.setVoiceProblem('voice_starting');
+    waitForWhisper();
+    transcribe();
+    expect(rig.captions()).toEqual([
+      expect.objectContaining({ role: 'person', text: REQUEST, outcome: 'failed' }),
+    ]);
+    expect(thinker.sent).toEqual([]);
+    expect(rig.runtime.status().pendingRequest).toBeNull();
+  });
+
+  it('a second hold released before the first transcript still has its own transcript kept, never dropped in silence', () => {
+    const { rig, raw, transcribe } = heldSentence(LONG_HOLD_MS);
+    rig.runtime.talk('press');
+    rig.clock.advance(TAP_MS);
+    rig.runtime.talk('release');
+    transcribe();
+    expect(rig.runtime.status().pendingRequest).toMatchObject({ text: REQUEST });
+    raw.emit(heard('e também o texto do botão de parar'));
+    expect(rig.captions()).toEqual([
+      expect.objectContaining({ text: 'e também o texto do botão de parar', outcome: 'failed' }),
+    ]);
+  });
+
+  it.each([
+    { when: 'while the speech detector still counts the speech', afterWhisper: false },
+    { when: 'after the speech detector went quiet', afterWhisper: true },
+  ])('a hold the voice process drops $when rests at once, with no line', ({ afterWhisper }) => {
+    const { rig, raw, waitForWhisper } = heldSentence(LONG_HOLD_MS);
+    if (afterWhisper) waitForWhisper();
+    expect(rig.state()).toBe('listening');
+    raw.emit({ kind: 'utterance_dropped', reason: 'transcription.failed' });
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', microphoneOpen: false });
+    expect(rig.captions()).toEqual([]);
+  });
+});
+
 describe('the call ends by itself', () => {
   it('after the silence of the conversation the call ends with the tone', () => {
     const rig = bench();

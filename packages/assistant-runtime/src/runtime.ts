@@ -44,6 +44,7 @@ export const HOURS_CHECK_MS = 1000 * 60; // 1 min
 export const HANG_UP_AUDIO_SLACK_MS = 1000;
 const VOLUME_STEP = 0.2;
 const HOLD_OVER_SPEECH = 'hold_over_speech';
+const HELD_TRANSCRIPT = 'held_transcript';
 const VOLUME_STEPS = 100;
 
 export type TalkOutcome = 'accepted' | 'unavailable' | 'handed_over';
@@ -194,6 +195,7 @@ interface Core {
   turnHeldWhileListening: boolean;
   interruptedTurnId: string | null;
   pressedAt: number;
+  heldTranscriptsOwed: number;
   ducked: boolean;
   microphoneOpen: boolean;
   personSpeaking: boolean;
@@ -247,6 +249,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     turnHeldWhileListening: false,
     interruptedTurnId: null,
     pressedAt: 0,
+    heldTranscriptsOwed: 0,
     ducked: false,
     microphoneOpen: false,
     personSpeaking: false,
@@ -588,11 +591,16 @@ function personAddressesIt(core: Core, overlapsAssistant: boolean): boolean {
   );
 }
 
+function awaitsHeldTranscript(core: Core): boolean {
+  return core.timers.has(HELD_TRANSCRIPT);
+}
+
 function backFromSpeech(core: Core): void {
   cancelTimer(core, 'heard_nothing');
   const before = core.beforeSpeech;
   core.beforeSpeech = null;
   if (before === null || core.phase !== 'listening' || core.talk !== 'none') return;
+  if (awaitsHeldTranscript(core)) return;
   if (before === 'thinking') {
     backToTheTurn(core);
     return;
@@ -642,7 +650,7 @@ function leaveConversation(core: Core): void {
   core.phase = 'idle';
   core.talk = 'none';
   cancelTimer(core, 'listen');
-  cancelTimer(core, 'transcription');
+  cancelTimer(core, HELD_TRANSCRIPT);
 }
 
 function interruptTurn(core: Core): void {
@@ -912,7 +920,7 @@ function listenUntilQuiet(core: Core): void {
 
 function beginListening(core: Core, mode: Talk): void {
   listenOverTheTurn(core);
-  cancelTimer(core, 'transcription');
+  cancelTimer(core, HELD_TRANSCRIPT);
   core.phase = 'listening';
   core.talk = mode;
 }
@@ -933,7 +941,7 @@ function pressOverTheSpeech(core: Core): void {
       silenceForTheHold(core);
     },
   });
-  cancelTimer(core, 'transcription');
+  cancelTimer(core, HELD_TRANSCRIPT);
   core.phase = 'listening';
   core.talk = 'hold';
 }
@@ -947,13 +955,38 @@ function beginHold(core: Core): void {
 function endListening(core: Core): void {
   core.talk = 'none';
   cancelTimer(core, 'listen');
+  const heldMs = core.options.clock.now().getTime() - core.pressedAt;
+  core.heldTranscriptsOwed += 1;
   arm(core, {
-    name: 'transcription',
-    delayMs: TRANSCRIPTION_GRACE_MS,
+    name: HELD_TRANSCRIPT,
+    delayMs: Math.max(TRANSCRIPTION_GRACE_MS, heldMs),
     task: () => {
       if (core.phase === 'listening' && core.talk === 'none') leaveListening(core);
     },
   });
+}
+
+function settleHeldTranscript(core: Core): boolean {
+  const owed = core.heldTranscriptsOwed > 0;
+  core.heldTranscriptsOwed = Math.max(0, core.heldTranscriptsOwed - 1);
+  return owed;
+}
+
+function heldTranscriptDropped(core: Core): void {
+  settleHeldTranscript(core);
+  if (!awaitsHeldTranscript(core)) return;
+  cancelTimer(core, HELD_TRANSCRIPT);
+  if (core.beforeSpeech !== null) return;
+  if (core.phase === 'listening' && core.talk === 'none') leaveListening(core);
+}
+
+function keepUntakenHeldTranscript(
+  core: Core,
+  untaken: { heard: HeardUtterance; owed: boolean },
+): void {
+  const { heard, owed } = untaken;
+  if (!owed || heard.text.trim() === '') return;
+  personLine(core, { id: heard.id, text: heard.text, at: heard.at, outcome: 'failed' });
 }
 
 function refreshHours(core: Core): void {
@@ -1017,9 +1050,9 @@ function capturedBeforeTheHangUp(core: Core, heard: HeardUtterance): boolean {
 
 function addressedKind(
   core: Core,
-  utterance: { heard: HeardUtterance; before: Phase | null },
+  utterance: { heard: HeardUtterance; before: Phase | null; owed: boolean },
 ): Addressed | null {
-  const { heard, before } = utterance;
+  const { heard, before, owed } = utterance;
   const inTheCall = core.conversation === 'open' || capturedBeforeTheHangUp(core, heard);
   const listeningOpen = inTheCall && core.phase !== 'speaking' && core.talk === 'none';
   if (listeningOpen && heard.overlapsOwnVoice) {
@@ -1027,7 +1060,10 @@ function addressedKind(
     return null;
   }
   const addressed = core.phase !== 'idle' || core.talk !== 'none' || inTheCall;
-  if (!addressed || core.reason !== null) return null;
+  if (!addressed || core.reason !== null) {
+    keepUntakenHeldTranscript(core, { heard, owed });
+    return null;
+  }
   const current = core.options.settings();
   const kind = interruptionOf(heard.text, {
     wakePhrases: wakePhrasesOf(current),
@@ -1157,13 +1193,14 @@ function onUtterance(core: Core, heard: HeardUtterance): void {
   core.beforeSpeech = null;
   const joining = core.continuing ? core.continuable : null;
   core.continuing = false;
+  const owed = settleHeldTranscript(core);
   if (deliverDictation(core, heard)) return;
-  const kind = addressedKind(core, { heard, before });
+  const kind = addressedKind(core, { heard, before, owed });
   if (kind === null) return;
   if (!heard.overlapsOwnVoice) speechAlreadyEnded(core);
   cancelTimer(core, 'noise');
   cancelTimer(core, 'listen');
-  cancelTimer(core, 'transcription');
+  cancelTimer(core, HELD_TRANSCRIPT);
   if (heldOrDropped(core, { heard, kind })) return;
   if (passedToTheTurn(core, { heard, kind, joining })) return;
   const person = showPersonRequest(core, { heard, kind, joining });
@@ -1222,7 +1259,6 @@ function onSpeechStarted(core: Core, started: SpeechStarted): void {
     core.beforeSpeech ??= core.phase;
     core.phase = 'listening';
     cancelTimer(core, 'heard_nothing');
-    cancelTimer(core, 'transcription');
   }
   if (!overlapsAssistant && core.phase !== 'speaking') cancelTimer(core, 'conversation');
   if ((core.phase === 'speaking' || overlapsAssistant) && !core.ducked && core.turn !== null) {
@@ -1295,6 +1331,7 @@ function followVoice(core: Core, event: VoiceEvent): void {
       break;
     case 'utterance_dropped':
       cancelTimer(core, 'request_text');
+      heldTranscriptDropped(core);
       backFromSpeech(core);
       break;
     case 'utterance':
@@ -1528,7 +1565,7 @@ interface TalkStep {
 function hangUp(core: Core, sleep: { tone: boolean }): void {
   core.talk = 'none';
   cancelTimer(core, 'listen');
-  cancelTimer(core, 'transcription');
+  cancelTimer(core, HELD_TRANSCRIPT);
   if (core.phase === 'listening') leaveListening(core);
   else if (core.phase === 'waiting') core.phase = 'idle';
   fallAsleep(core, { ...sleep, keepCapturedSpeech: true });
@@ -1584,7 +1621,7 @@ function talkFrom(core: Core, action: TalkAction): TalkStep {
 function stopListening(core: Core): void {
   core.talk = 'none';
   cancelTimer(core, 'listen');
-  cancelTimer(core, 'transcription');
+  cancelTimer(core, HELD_TRANSCRIPT);
   if (core.phase === 'listening') leaveListening(core);
   core.dictation = null;
   core.awaitingDictation = null;
