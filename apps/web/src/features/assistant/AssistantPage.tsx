@@ -42,7 +42,15 @@ import {
   VolumeIcon,
   WarningIcon,
 } from '@crowd-control/ui';
-import { type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type PointerEvent,
+  type ReactNode,
+  type RefCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
@@ -53,6 +61,7 @@ import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
+import { useMeasuredHeight } from './useMeasuredHeight.ts';
 import { faceFolderOf } from './faceFolder.ts';
 import {
   fullWindowFaceSmallestSideOf,
@@ -97,6 +106,7 @@ const GLASS_TINT = 'bg-canvas/20';
 const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
 const COLUMN = 'mx-auto w-full max-w-186';
+const FACE_MAKES_ROOM = 'transition-[max-height] duration-200 motion-reduce:transition-none';
 const STATUS_TEXT: StatusText = 'hidden';
 const STATUS_TEXT_PARAMETER = 'statusText';
 const WATERMARK_SHORTEST = 3;
@@ -908,7 +918,7 @@ function CornerControls({
   );
 }
 
-function FullFace(props: AssistantLayoutProps) {
+function FullFace(props: AssistantLayoutProps & { belowTheControls: number }) {
   const { view, settings, statusText, place, face, pointerInside, handOver } = props;
   const { inTab, fillsWindow } = props;
   const { status } = view;
@@ -939,9 +949,10 @@ function FullFace(props: AssistantLayoutProps) {
         data-face=""
         className={cx(
           'relative shrink-0 overflow-hidden [container-type:size]',
+          fillsWindow && FACE_MAKES_ROOM,
           !fillsWindow && (statusText === 'shown' ? LINE_HEIGHT : LINE_HEIGHT_WITHOUT_STATUS_ROW),
         )}
-        {...(fillsWindow ? { style: fullWindowFaceStyle(statusText) } : {})}
+        {...(fillsWindow ? { style: fullWindowFaceStyle(statusText, props.belowTheControls) } : {})}
       >
         {settings.nameWatermark ? <Watermark name={settings.name} /> : null}
         <div data-face-line="" className="absolute inset-0">
@@ -1101,7 +1112,10 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
   );
 }
 
-function FullControlsColumn(props: AssistantLayoutProps & VolumeToggle) {
+function FullControlsColumn({
+  belowRef,
+  ...props
+}: AssistantLayoutProps & VolumeToggle & { belowRef: RefCallback<HTMLDivElement> }) {
   if (!props.fillsWindow) {
     return (
       <div className="flex flex-col gap-3">
@@ -1112,9 +1126,9 @@ function FullControlsColumn(props: AssistantLayoutProps & VolumeToggle) {
     );
   }
   return (
-    <div className={cx('relative flex flex-col gap-3', COLUMN)}>
+    <div className={cx('flex flex-col gap-3', COLUMN)}>
       <FullControls {...props} />
-      <div className="absolute inset-x-0 top-full flex flex-col gap-3 py-3">
+      <div ref={belowRef} className="flex flex-col gap-3">
         <FullNotices {...props} />
         <FullBelowControls {...props} />
       </div>
@@ -1127,6 +1141,7 @@ type FullAssistantProps = AssistantLayoutProps & VolumeToggle & { surface: Surfa
 function FullAssistant(props: FullAssistantProps) {
   const { surface, settings, onPointerInside, fillsWindow } = props;
   const { view, pointerInside, handOver } = props;
+  const [belowRef, belowTheControls] = useMeasuredHeight<HTMLDivElement>();
   return (
     <TouchScope growth="coarse">
       <div
@@ -1147,8 +1162,8 @@ function FullAssistant(props: FullAssistantProps) {
         >
           <h1 className="sr-only">{settings.name}</h1>
           <div className={cx('flex flex-col gap-3', fillsWindow && 'my-auto')}>
-            <FullFace {...props} />
-            <FullControlsColumn {...props} />
+            <FullFace {...props} belowTheControls={belowTheControls} />
+            <FullControlsColumn {...props} belowRef={belowRef} />
           </div>
         </div>
         {fillsWindow ? (

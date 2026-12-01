@@ -16,12 +16,16 @@ export function fullWindowFaceSmallestSideOf(statusText: StatusText): number {
   return FULL_WINDOW_FACE[statusText].smallestHeight;
 }
 
-export function fullWindowFaceStyle(statusText: StatusText): CSSProperties {
+export function fullWindowFaceStyle(
+  statusText: StatusText,
+  belowTheControls: number,
+): CSSProperties {
   const { smallestHeight, roomForTheRestOfTheWindow } = FULL_WINDOW_FACE[statusText];
+  const room = roomForTheRestOfTheWindow + Math.max(0, belowTheControls);
   return {
     width: '100%',
     aspectRatio: '1 / 1',
     minHeight: `${String(smallestHeight)}px`,
-    maxHeight: `calc(100vh - ${String(roomForTheRestOfTheWindow)}px)`,
+    maxHeight: `calc(100vh - ${String(room)}px)`,
   };
 }

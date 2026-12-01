@@ -1578,6 +1578,16 @@ describe('the native window of the helper', () => {
     },
   );
 
+  it('maximized, the face gives up the room that what is shown below the controls needs', () => {
+    resizeTo(1280, 800);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ width: 744, height: 300 }),
+    );
+    renderFace({ items: [item()] });
+    const face = document.querySelector<HTMLElement>('[data-face]');
+    expect(face?.style.maxHeight).toContain('396px');
+  });
+
   it('in the side panel the face keeps its fixed size and its own open button', () => {
     window.history.replaceState(null, '', '/assistant');
     resizeTo(1920, 1080);
