@@ -569,9 +569,9 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   - asleep (only answers to its name): the line, straight and still, with no wave at all;
   - in conversation, with nobody speaking: the flat line;
   - listening: a loop in the middle of the line, which trembles with the microphone;
-  - thinking: three dots that rise and fall in sequence. While you speak during the turn, the dots stay and a line
-    crosses the face behind them, trembling with the microphone like the listening line, at half its reach and a
-    little fainter. When you stop, the line fades and the dots stay alone;
+  - thinking: three dots that rise and fall in sequence. While you speak during the turn, the dots give way to the
+    listening shape, drawn exactly as when it listens; when you stop, the dots come back if it is still thinking.
+    Never both at once **(decided on 01/12/2026)**;
   - speaking: the voice wave, which never goes flat while it speaks;
   - waiting for you: the padlock, in amber, pulsing, with the wave calmer so the padlock reads well;
   - on mute: the line dimmed and broken in the middle.
