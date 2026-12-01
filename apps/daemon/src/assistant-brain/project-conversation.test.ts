@@ -1095,6 +1095,7 @@ describe('several VS Code windows, one in front', () => {
     projects.follow(BLOG);
     stopped(projects, { sessionId: 'shop-session', answer: 'Passaram.' });
     expect(brainEvents).toEqual([
+      { kind: 'started', turnId: 'voice-1', text: 'roda os testes', source: 'voice' },
       { kind: 'piece', turnId: 'voice-1', text: 'Passaram.' },
       { kind: 'done', turnId: 'voice-1', waitsForYou: false },
     ]);

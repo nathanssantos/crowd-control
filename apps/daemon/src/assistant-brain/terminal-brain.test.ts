@@ -12,6 +12,8 @@ import {
   mainThreadModel,
   mainThreadTexts,
   NO_ANSWER_TEXT,
+  NOT_TAKEN,
+  QUEUED_TAKE_WAIT_MS,
   NOT_TYPED,
   STOP_TEXT_WAIT_MS,
   SERVICE_MARK,
@@ -230,6 +232,7 @@ describe('the conversation open in the terminal, by voice', () => {
     write(assistantText('a2', 'O build passou.'));
     brain.stopped({ transcriptPath: transcript });
     expect(events).toEqual([
+      { kind: 'started', turnId: 'turn-1', text: SAID.text, source: 'voice' },
       { kind: 'piece', turnId: 'turn-1', text: 'Vou olhar.' },
       { kind: 'piece', turnId: 'turn-1', text: ' O build passou.' },
       { kind: 'done', turnId: 'turn-1', waitsForYou: false },
@@ -265,6 +268,7 @@ describe('the conversation open in the terminal, by voice', () => {
     write(assistantText('a1', 'Preciso da sua autorização.'));
     brain.stopped({ transcriptPath: transcript });
     expect(events.map((event) => (event.kind === 'piece' ? event.text : event.kind))).toEqual([
+      'started',
       'Preciso da sua autorização.',
       ' Espera sua autorização: Publicar.',
       'done',
@@ -284,6 +288,7 @@ describe('the conversation open in the terminal, by voice', () => {
     write(assistantText('a1', 'The build passed.\n\n```\npnpm gate\n```'));
     brain.stopped({ transcriptPath: transcript });
     expect(events.map((event) => (event.kind === 'piece' ? event.text : event.kind))).toEqual([
+      'started',
       'The build passed.',
       ' Waiting for your approval: Publish the report.',
       'done',
@@ -297,6 +302,7 @@ describe('the conversation open in the terminal, by voice', () => {
     write(assistantText('a1', 'O build passou.\n\n```\npnpm gate\n```\n\nDetalhes abaixo.'));
     brain.stopped({ transcriptPath: transcript });
     expect(events).toEqual([
+      { kind: 'started', turnId: 'turn-1', text: SAID.text, source: 'voice' },
       { kind: 'piece', turnId: 'turn-1', text: 'O build passou.' },
       { kind: 'done', turnId: 'turn-1', waitsForYou: false },
     ]);
@@ -319,6 +325,7 @@ describe('the conversation open in the terminal, by voice', () => {
     brain.send({ ...TURN, turnId: 'turn-2', text: 'e o deploy?' });
     brain.closed();
     expect(events).toEqual([
+      { kind: 'started', turnId: 'turn-1', text: SAID.text, source: 'voice' },
       { kind: 'failed', turnId: 'turn-2', reason: TERMINAL_CLOSED },
       { kind: 'failed', turnId: 'turn-1', reason: TERMINAL_CLOSED },
     ]);
@@ -418,7 +425,7 @@ describe('a turn the person interrupts in the terminal', () => {
     write(interruptedLine('[Request interrupted by user for tool use]'));
     poll();
     brain.stopped({ transcriptPath: transcript, lastMessage: 'Rodando.' });
-    expect(events).toEqual([{ kind: 'done', turnId: 'voice-1', waitsForYou: false }]);
+    expect(turnsOf(events)).toEqual(['started:voice-1', 'done:voice-1']);
   });
 
   it('an interrupt found only when a stop arrives still ends the turn without a word', async () => {
@@ -857,7 +864,7 @@ describe('a project conversation speaks only its final answer', () => {
     expect(brain.busy()).toBe(false);
   });
 
-  it('a new prompt before the summary arrives drops it: the old answer is never spoken over the new turn', async () => {
+  it('a prompt typed before the summary arrives never leaves the old answer open: it ends before the new turn starts', async () => {
     let answer: (summary: { spoken: string; leftOut: boolean }) => void = (_summary) => undefined;
     const { brain, transcript, events, settle } = rig({
       speech: 'final_answer',
@@ -869,10 +876,15 @@ describe('a project conversation speaks only its final answer', () => {
     await brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript, source: 'user' });
     brain.stopped({ transcriptPath: transcript, lastMessage: TWO_AGENTS_ANSWER });
     await brain.prompted({ prompt: 'e agora?', transcriptPath: transcript, source: 'user' });
+    expect(turnsOf(events)).toEqual(['started:terminal-typed-1']);
     answer({ spoken: TWO_AGENTS_SUMMARY, leftOut: false });
     await settle();
-    expect(pieces(events)).toEqual([]);
-    expect(events.filter((event) => event.kind === 'done')).toEqual([]);
+    expect(turnsOf(events)).toEqual([
+      'started:terminal-typed-1',
+      'piece:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:terminal-typed-2',
+    ]);
   });
 
   it('a thought is never spoken nor captioned, in either mode', async () => {
@@ -980,18 +992,414 @@ describe('a turn Claude Code starts on its own schedule', () => {
   });
 
   it('a notice of the service still goes through while the scheduled task runs', async () => {
-    const { brain, transcript, events, settle } = rig({ speech: 'final_answer' });
+    const { brain, transcript, events, settle, write } = rig({ speech: 'final_answer' });
     brain.stopped(scheduled([LOOP_PROMPT]));
     await brain.prompted({ prompt: LOOP_PROMPT, transcriptPath: transcript });
     expect(brain.serviceTurn('a sessão pergunta qual item seguir')).toBe(true);
     await settle();
     const text = `${SERVICE_MARK} a sessão pergunta qual item seguir`;
     await brain.prompted({ prompt: text, transcriptPath: transcript });
+    write(queuedCommand(text));
     brain.stopped({
       ...scheduled([LOOP_PROMPT]),
       lastMessage: 'A sessão pergunta qual item seguir.',
     });
     expect(events.map((event) => event.kind)).toEqual(['started', 'piece', 'done']);
     expect(events[0]).toMatchObject({ source: 'service' });
+  });
+});
+
+const LOOP_TICK = '/workflow-loop resume SOSU-2179';
+const LOOP_TICK_ENTRY = [
+  '<command-message>workflow-loop</command-message>',
+  '<command-name>/workflow-loop</command-name>',
+  '<command-args>resume SOSU-2179</command-args>',
+].join('\n');
+const STILL_RUNNING_TICK =
+  '⏳ revisor de cobranças, testes, acessibilidade: ainda rodando, sem relatório novo.';
+const HAND_BACK =
+  '<agent-message from="a9e10412bc4e46b02">\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to.\n  ## Verdict\n  CHANGES REQUIRED.\n</agent-message>';
+const TASK_NOTIFICATION =
+  '<task-notification>\n<task-id>a9e10412bc4e46b02</task-id>\n<status>completed</status>\n<summary>Agent "Test review SOSU-2179" finished</summary>\n</task-notification>';
+
+function enqueued(content: string): string {
+  return line({
+    type: 'queue-operation',
+    operation: 'enqueue',
+    timestamp: '2026-12-01T19:02:58.698Z',
+    content,
+  });
+}
+
+function absorbedMidTurn(content: string): string {
+  return line({
+    type: 'queue-operation',
+    operation: 'remove',
+    timestamp: '2026-12-01T19:03:04.882Z',
+    content,
+    reason: 'absorbed_mid_turn',
+  });
+}
+
+function dequeued(): string {
+  return line({
+    type: 'queue-operation',
+    operation: 'dequeue',
+    timestamp: '2026-12-01T19:30:05.232Z',
+  });
+}
+
+function queuedCommand(
+  prompt: string,
+  kind: 'human' | 'peer' | 'task-notification' = 'human',
+): string {
+  return line({
+    parentUuid: '2bc5e9cf-2533-4f09-90a1-7bf5cce80f7f',
+    isSidechain: false,
+    attachment: {
+      type: 'queued_command',
+      prompt,
+      source_uuid: 'efe425ec-49fb-4725-9528-5377c66e733e',
+      delivery_id: 'a45e617a-0aeb-481d-9051-4527561289d4',
+      commandMode: kind === 'task-notification' ? 'task-notification' : 'prompt',
+      origin: { kind },
+      timestamp: '2026-12-01T19:02:58.691Z',
+      ...(kind === 'human' ? { humanTurn: true } : {}),
+    },
+    type: 'attachment',
+    uuid: 'efe295c9-6c8e-47fa-b1bf-920043cd6a34',
+    timestamp: '2026-12-01T19:02:58.691Z',
+  });
+}
+
+function humanPrompt(uuid: string, text: string): string {
+  return line({
+    parentUuid: '5e591ef0-83b2-477a-89b1-7db6e35e67dc',
+    isSidechain: false,
+    promptId: `${uuid}-prompt`,
+    type: 'user',
+    message: { role: 'user', content: text },
+    uuid,
+    timestamp: '2026-12-01T19:19:49.793Z',
+    permissionMode: 'auto',
+    origin: { kind: 'human' },
+    promptSource: 'typed',
+    turnOrigin: 'human',
+  });
+}
+
+function scheduledPrompt(uuid: string): string {
+  return [
+    line({
+      type: 'system',
+      subtype: 'scheduled_task_fire',
+      isSidechain: false,
+      uuid: `${uuid}-fire`,
+    }),
+    line({
+      parentUuid: `${uuid}-fire`,
+      isSidechain: false,
+      type: 'user',
+      message: { role: 'user', content: LOOP_TICK_ENTRY },
+      uuid,
+      wakeupSource: 'schedule_wakeup',
+      turnOrigin: 'scheduled',
+    }),
+    line({
+      parentUuid: uuid,
+      isSidechain: false,
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'text', text: 'Base directory for this skill' }] },
+      isMeta: true,
+      uuid: `${uuid}-meta`,
+    }),
+  ].join('');
+}
+
+function finalAnswer(uuid: string, text: string): string {
+  return [
+    entry(uuid, 'end_turn', [{ type: 'text', text }]),
+    STOP_SUMMARY,
+    line({ type: 'system', subtype: 'turn_duration', isSidechain: false, durationMs: 334196 }),
+  ].join('');
+}
+
+const turnsOf = (events: BrainEvent[]) => events.map((event) => `${event.kind}:${event.turnId}`);
+const piecesOf = (events: BrainEvent[]) =>
+  events.flatMap((event) =>
+    event.kind === 'piece' ? [`${event.turnId}:${event.text.trim()}`] : [],
+  );
+
+describe('a spoken request Claude Code folds into the turn it is running', () => {
+  const LOOP = 'roda o workflow-loop na SOSU-2179';
+  const SUMMARY_ASKED = 'Me dá um resumo aí de como você vai executar o card.';
+  const ASKED_AGAIN = 'Eu te pedi o resumo, cara. Você não vai falar o resumo?';
+  const THE_PLAN = 'Vou corrigir o vencimento, os seis tipos e os testes, nessa ordem.';
+
+  it('stays open while the turn runs, and the final answer of that turn is spoken as its reply', async () => {
+    const { brain, transcript, events, settle, poll, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: LOOP, transcriptPath: transcript });
+    write(toolWork('loop'));
+    brain.send({ ...TURN, turnId: 'voice-1', text: SUMMARY_ASKED });
+    await settle();
+    await brain.prompted({ prompt: SUMMARY_ASKED, transcriptPath: transcript });
+    write(enqueued(SUMMARY_ASKED) + queuedCommand(SUMMARY_ASKED) + absorbedMidTurn(SUMMARY_ASKED));
+    write(toolWork('more'));
+    poll();
+    expect(turnsOf(events)).toEqual([
+      'started:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:voice-1',
+    ]);
+    write(finalAnswer('final', THE_PLAN));
+    brain.stopped({ transcriptPath: transcript, lastMessage: THE_PLAN });
+    expect(piecesOf(events)).toEqual([`voice-1:${THE_PLAN}`]);
+    expect(events.at(-1)).toEqual({ kind: 'done', turnId: 'voice-1', waitsForYou: false });
+    expect(events.some((event) => event.kind === 'failed')).toBe(false);
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('a second spoken request folded into the same turn takes the reply, and the first closes without words, never as failed', async () => {
+    const { brain, transcript, events, settle, poll, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: LOOP, transcriptPath: transcript });
+    for (const [turnId, said] of [
+      ['voice-1', SUMMARY_ASKED],
+      ['voice-2', ASKED_AGAIN],
+    ] as const) {
+      brain.send({ ...TURN, turnId, text: said });
+      await settle();
+      await brain.prompted({ prompt: said, transcriptPath: transcript });
+      write(enqueued(said) + queuedCommand(said) + toolWork(turnId));
+      poll();
+    }
+    write(finalAnswer('final', THE_PLAN));
+    brain.stopped({ transcriptPath: transcript, lastMessage: THE_PLAN });
+    expect(turnsOf(events)).toEqual([
+      'started:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:voice-1',
+      'done:voice-1',
+      'started:voice-2',
+      'piece:voice-2',
+      'done:voice-2',
+    ]);
+  });
+
+  it('is found even when Claude Code wrote the folded request before its prompt hook arrived', async () => {
+    const { brain, transcript, events, settle, poll, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: LOOP, transcriptPath: transcript });
+    brain.send({ ...TURN, turnId: 'voice-1', text: SUMMARY_ASKED });
+    await settle();
+    write(enqueued(SUMMARY_ASKED) + queuedCommand(SUMMARY_ASKED));
+    poll();
+    await brain.prompted({ prompt: SUMMARY_ASKED, transcriptPath: transcript });
+    write(finalAnswer('final', THE_PLAN));
+    brain.stopped({ transcriptPath: transcript, lastMessage: THE_PLAN });
+    expect(piecesOf(events)).toEqual([`voice-1:${THE_PLAN}`]);
+    expect(events.some((event) => event.kind === 'failed')).toBe(false);
+  });
+
+  it('one typed while the turn runs but taken as the next turn is answered by that next turn, never by the running one', async () => {
+    const { brain, transcript, events, settle, poll, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'roda os testes', transcriptPath: transcript });
+    write(toolWork('tests'));
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'e olha o lint' });
+    await settle();
+    await brain.prompted({ prompt: 'e olha o lint', transcriptPath: transcript });
+    write(enqueued('e olha o lint'));
+    write(finalAnswer('tests-final', 'Os testes passaram.'));
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'Os testes passaram.' });
+    write(dequeued() + humanPrompt('lint-prompt', 'e olha o lint'));
+    poll();
+    write(finalAnswer('lint-final', 'O lint passou.'));
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'O lint passou.' });
+    expect(piecesOf(events)).toEqual([
+      'terminal-typed-1:Os testes passaram.',
+      'voice-1:O lint passou.',
+    ]);
+    expect(turnsOf(events)).toEqual([
+      'started:terminal-typed-1',
+      'piece:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:voice-1',
+      'piece:voice-1',
+      'done:voice-1',
+    ]);
+  });
+
+  it('one Claude Code never takes fails with the reason once the session sat idle for the bound, and never stays open', async () => {
+    const { brain, transcript, events, settle, poll, write } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'roda os testes', transcriptPath: transcript });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'e olha o lint' });
+    await settle();
+    await brain.prompted({ prompt: 'e olha o lint', transcriptPath: transcript });
+    write(enqueued('e olha o lint') + finalAnswer('tests-final', 'Os testes passaram.'));
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'Os testes passaram.' });
+    for (let waited = 0; waited < QUEUED_TAKE_WAIT_MS - 100; waited += 100) poll();
+    expect(events.some((event) => event.turnId === 'voice-1')).toBe(false);
+    expect(brain.busy()).toBe(true);
+    poll();
+    expect(events.at(-1)).toEqual({ kind: 'failed', turnId: 'voice-1', reason: NOT_TAKEN });
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('hand-backs and task notifications queued into the same turn never close nor take the pending reply', async () => {
+    const { brain, transcript, events, settle, poll, write } = rig({ speech: 'final_answer' });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'A gente não pegou o aval do produto ainda.' });
+    await settle();
+    await brain.prompted({
+      prompt: 'A gente não pegou o aval do produto ainda.',
+      transcriptPath: transcript,
+    });
+    write(toolWork('work'));
+    await brain.prompted({ prompt: HAND_BACK, transcriptPath: transcript });
+    await brain.prompted({ prompt: TASK_NOTIFICATION, transcriptPath: transcript });
+    write(enqueued(HAND_BACK) + queuedCommand(HAND_BACK, 'peer'));
+    write(enqueued(TASK_NOTIFICATION) + queuedCommand(TASK_NOTIFICATION, 'task-notification'));
+    brain.send({
+      ...TURN,
+      turnId: 'voice-2',
+      text: 'Se o script não souber editar, apaga e lança de novo.',
+    });
+    await settle();
+    await brain.prompted({
+      prompt: 'Se o script não souber editar, apaga e lança de novo.',
+      transcriptPath: transcript,
+    });
+    write(queuedCommand('Se o script não souber editar, apaga e lança de novo.'));
+    poll();
+    write(finalAnswer('final', 'O revisor de testes pediu mudanças.'));
+    brain.stopped({
+      transcriptPath: transcript,
+      lastMessage: 'O revisor de testes pediu mudanças.',
+    });
+    expect(turnsOf(events)).toEqual([
+      'started:voice-1',
+      'done:voice-1',
+      'started:voice-2',
+      'piece:voice-2',
+      'done:voice-2',
+    ]);
+  });
+});
+
+describe('the turns that follow an answer still being summarized', () => {
+  it('a spoken request is always reported when Claude Code takes it, even with nothing else running', async () => {
+    const { brain, transcript, events, settle } = rig({ speech: 'final_answer' });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'Aquele Z do horário não é para mostrar.' });
+    await settle();
+    await brain.prompted({
+      prompt: 'Aquele Z do horário não é para mostrar.',
+      transcriptPath: transcript,
+    });
+    expect(events).toEqual([
+      {
+        kind: 'started',
+        turnId: 'voice-1',
+        text: 'Aquele Z do horário não é para mostrar.',
+        source: 'voice',
+      },
+    ]);
+  });
+
+  it('a new spoken request never drops the summary on the way: the old answer ends spoken, then the new turn starts', async () => {
+    let answer: (summary: { spoken: string; leftOut: boolean }) => void = (_summary) => undefined;
+    const { brain, transcript, events, settle, write } = rig({
+      speech: 'final_answer',
+      summarize: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'toca por voz' });
+    await settle();
+    await brain.prompted({ prompt: 'toca por voz', transcriptPath: transcript });
+    write(finalAnswer('final', TWO_AGENTS_ANSWER));
+    brain.stopped({ transcriptPath: transcript, lastMessage: TWO_AGENTS_ANSWER });
+    brain.send({ ...TURN, turnId: 'voice-2', text: 'Também lança duas horas na outra tarefa.' });
+    await settle();
+    await brain.prompted({
+      prompt: 'Também lança duas horas na outra tarefa.',
+      transcriptPath: transcript,
+    });
+    expect(turnsOf(events)).toEqual(['started:voice-1']);
+    answer({ spoken: TWO_AGENTS_SUMMARY, leftOut: false });
+    await settle();
+    expect(turnsOf(events)).toEqual([
+      'started:voice-1',
+      'piece:voice-1',
+      'done:voice-1',
+      'started:voice-2',
+    ]);
+    expect(brain.busy()).toBe(true);
+  });
+});
+
+describe('a spoken request and the loop ticks of the same session', () => {
+  it('folded into a tick, it is answered even when the answer starts with the hourglass', async () => {
+    const { brain, transcript, events, settle, poll, write } = rig({ speech: 'final_answer' });
+    brain.stopped({ transcriptPath: transcript, scheduledPrompts: [LOOP_TICK] });
+    write(scheduledPrompt('tick'));
+    await brain.prompted({ prompt: LOOP_TICK, transcriptPath: transcript });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'como está o loop?' });
+    await settle();
+    await brain.prompted({ prompt: 'como está o loop?', transcriptPath: transcript });
+    write(queuedCommand('como está o loop?'));
+    poll();
+    write(finalAnswer('tick-final', STILL_RUNNING_TICK));
+    brain.stopped({
+      transcriptPath: transcript,
+      lastMessage: STILL_RUNNING_TICK,
+      scheduledPrompts: [LOOP_TICK],
+    });
+    expect(piecesOf(events)).toEqual([`voice-1:${STILL_RUNNING_TICK}`]);
+    expect(events.at(-1)).toEqual({ kind: 'done', turnId: 'voice-1', waitsForYou: false });
+  });
+
+  it('typed during a tick and taken as the next turn, the tick answer is never its answer', async () => {
+    const { brain, transcript, events, settle, poll, write } = rig({ speech: 'final_answer' });
+    brain.stopped({ transcriptPath: transcript, scheduledPrompts: [LOOP_TICK] });
+    write(scheduledPrompt('tick'));
+    await brain.prompted({ prompt: LOOP_TICK, transcriptPath: transcript });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'esse rodapé já existia?' });
+    await settle();
+    await brain.prompted({ prompt: 'esse rodapé já existia?', transcriptPath: transcript });
+    write(enqueued('esse rodapé já existia?') + finalAnswer('tick-final', STILL_RUNNING_TICK));
+    brain.stopped({
+      transcriptPath: transcript,
+      lastMessage: STILL_RUNNING_TICK,
+      scheduledPrompts: [LOOP_TICK],
+    });
+    write(dequeued() + humanPrompt('footer', 'esse rodapé já existia?'));
+    poll();
+    write(finalAnswer('footer-final', 'Ele já existia.'));
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'Ele já existia.' });
+    expect(piecesOf(events)).toEqual(['voice-1:Ele já existia.']);
+  });
+
+  it('a tick that starts in the same second as the answer, before its stop arrives, never takes the answer', async () => {
+    const { brain, transcript, events, settle, write } = rig({ speech: 'final_answer' });
+    brain.stopped({ transcriptPath: transcript, scheduledPrompts: [LOOP_TICK] });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'esse rodapé já existia?' });
+    await settle();
+    await brain.prompted({ prompt: 'esse rodapé já existia?', transcriptPath: transcript });
+    write(humanPrompt('footer', 'esse rodapé já existia?'));
+    write(finalAnswer('footer-final', 'Ele já existia.') + enqueued(LOOP_TICK) + dequeued());
+    write(scheduledPrompt('tick'));
+    await brain.prompted({ prompt: LOOP_TICK, transcriptPath: transcript });
+    brain.stopped({
+      transcriptPath: transcript,
+      lastMessage: 'Ele já existia.',
+      scheduledPrompts: [LOOP_TICK],
+    });
+    write(finalAnswer('tick-final', STILL_RUNNING_TICK));
+    brain.stopped({
+      transcriptPath: transcript,
+      lastMessage: STILL_RUNNING_TICK,
+      scheduledPrompts: [LOOP_TICK],
+    });
+    expect(piecesOf(events)).toEqual(['voice-1:Ele já existia.']);
+    expect(turnsOf(events)).toEqual(['started:voice-1', 'piece:voice-1', 'done:voice-1']);
+    expect(brain.busy()).toBe(false);
   });
 });
