@@ -1,7 +1,15 @@
 import type { AssistantStatus } from '@crowd-control/protocol';
-import { CancelRequestIcon, IconButton, SendNowIcon } from '@crowd-control/ui';
+import {
+  CancelRequestIcon,
+  cx,
+  IconButton,
+  type IconButtonSize,
+  SendNowIcon,
+} from '@crowd-control/ui';
 import { type CSSProperties, useEffect, useState } from 'react';
 import { messages } from '../../messages.ts';
+import { CIRCLE_BOTTOM_ROW, CIRCLE_ROW, ICON_HALO } from './circleRow.ts';
+import { useCircleControlSize } from './useCircleControlSize.ts';
 
 const words = messages.assistant;
 const TYPING_TARGETS = 'input, textarea, select, [contenteditable="true"], [role="combobox"]';
@@ -140,26 +148,39 @@ function Ring({
   );
 }
 
-function PendingRequestControls({
-  onSend,
-  onCancel,
-}: {
+interface PendingButtonsProps {
   onSend: () => void;
   onCancel: () => void;
-}) {
+  size?: IconButtonSize;
+}
+
+function PendingRequestButtons({ onSend, onCancel, size = 'sm' }: PendingButtonsProps) {
   return (
-    <div className="flex items-center gap-1">
-      <IconButton label={words.sendNow} tooltip={words.sendNowHint} size="sm" onClick={onSend}>
+    <>
+      <IconButton label={words.sendNow} tooltip={words.sendNowHint} size={size} onClick={onSend}>
         <SendNowIcon />
       </IconButton>
       <IconButton
         label={words.cancelRequest}
         tooltip={words.cancelRequestHint}
-        size="sm"
+        size={size}
         onClick={onCancel}
       >
         <CancelRequestIcon />
       </IconButton>
+    </>
+  );
+}
+
+function CircleRowOfPendingButtons(props: Omit<PendingButtonsProps, 'size'>) {
+  const size = useCircleControlSize();
+  return (
+    <div
+      data-window-no-drag=""
+      data-pending-controls=""
+      className={cx(CIRCLE_ROW, CIRCLE_BOTTOM_ROW, ICON_HALO)}
+    >
+      <PendingRequestButtons {...props} size={size} />
     </div>
   );
 }
@@ -191,7 +212,9 @@ export function PendingRequest({
           <p className="text-dense font-medium text-pretty wrap-break-word">{pending.text}</p>
           <p className="text-xs text-ink-muted">{destination}</p>
         </div>
-        <PendingRequestControls onSend={onSend} onCancel={onCancel} />
+        <div className="flex items-center gap-1">
+          <PendingRequestButtons onSend={onSend} onCancel={onCancel} />
+        </div>
       </div>
       <Countdown
         key={pending.id + pending.sendsAt}
@@ -236,9 +259,7 @@ export function PendingRequestInTheCircle({
         </p>
         <p className="sr-only">{words.pendingInTheCircle(pending.text, destination)}</p>
       </div>
-      <div data-window-no-drag="" className="absolute bottom-[18%] rounded-full bg-canvas/70">
-        <PendingRequestControls onSend={onSend} onCancel={onCancel} />
-      </div>
+      <CircleRowOfPendingButtons onSend={onSend} onCancel={onCancel} />
     </>
   );
 }

@@ -653,6 +653,47 @@ describe('a request waiting before it goes to a project', () => {
   });
 });
 
+describe('the request waiting, in the circle', () => {
+  const pendingRequest = {
+    id: 'pending-2',
+    text: 'roda os testes',
+    sendsAt: new Date(Date.now() + 3000).toISOString(),
+  };
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    resizeTo(1024, 768);
+  });
+
+  it.each([168, 300])(
+    'at %i points, send and cancel are the buttons of the circle rows, with no background of their own',
+    (side) => {
+      window.history.replaceState(null, '', '/assistant?surface=widget');
+      resizeTo(side, side);
+      const { unmount } = renderFace();
+      const rowButton = screen.getByRole('button', { name: /^Modelo/ }).className;
+      const rowClass = document.querySelector('[data-controls]')?.className ?? '';
+      unmount();
+      renderFace({ status: { pendingRequest } });
+      const send = screen.getByRole('button', { name: 'Mandar agora' });
+      const cancel = screen.getByRole('button', { name: 'Cancelar o pedido' });
+      expect(send.className).toBe(rowButton);
+      expect(cancel.className).toBe(rowButton);
+      const row = document.querySelector('[data-pending-controls]');
+      expect(row?.className.split(' ').filter((name) => name.startsWith('bg-'))).toEqual([]);
+      expect(row?.className.split(' ').filter((name) => !name.startsWith('opacity-'))).toEqual(
+        rowClass.split(' ').filter((name) => !name.startsWith('opacity-')),
+      );
+    },
+  );
+
+  it('in the panel, send and cancel keep their size, outside the rows of the circle', () => {
+    renderFace({ status: { pendingRequest } });
+    expect(screen.getByRole('button', { name: 'Mandar agora' }).className).toContain('size-8');
+    expect(document.querySelector('[data-pending-controls]')).toBeNull();
+  });
+});
+
 describe('the model and the effort on the face', () => {
   it('the tab shows the model and the effort the service publishes, and a choice saves it', async () => {
     const { updateSettings, user } = renderFace({ settings: { model: 'sonnet', effort: 'high' } });

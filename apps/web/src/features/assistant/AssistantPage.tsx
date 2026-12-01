@@ -63,6 +63,7 @@ import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { useCircleControlSize } from './useCircleControlSize.ts';
+import { CIRCLE_BOTTOM_ROW, CIRCLE_ROW, ICON_HALO } from './circleRow.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
 import { faceFolderOf } from './faceFolder.ts';
 import {
@@ -121,8 +122,6 @@ const WATERMARK_LARGEST_PX = 96;
 const DEFAULT_EFFORT = 'default';
 const NOT_READ_YET = 'not-read-yet';
 const FADES_IN = 'transition-opacity duration-150 group-focus-within:opacity-100';
-const ICON_HALO =
-  '[&_svg]:[filter:drop-shadow(0_0_1px_var(--color-canvas))_drop-shadow(0_0_3px_var(--color-canvas))]';
 const CIRCLE_FADE = [
   '[--line-fade-solid:30%] [--line-fade-clear:72%]',
   '[&:has(canvas[data-sign=drawing])]:[--line-fade-solid:75%] [&:has(canvas[data-sign=drawing])]:[--line-fade-clear:100%]',
@@ -758,9 +757,6 @@ function shownWhen(visible: boolean): string {
   return visible ? 'opacity-100' : 'opacity-0';
 }
 
-const CIRCLE_ROW =
-  'absolute flex items-center gap-0.5 rounded-full transition-opacity duration-150 group-focus-within:opacity-100';
-
 type CircleRowProps = AssistantLayoutProps & { size: IconButtonSize };
 
 function CircleTopRow({ view, pointerInside, actions, choice, handOver, size }: CircleRowProps) {
@@ -794,7 +790,7 @@ function CircleBottomRow(props: CircleRowProps) {
     <div
       data-window-no-drag=""
       data-controls=""
-      className={cx(CIRCLE_ROW, 'bottom-[18%]', ICON_HALO, shownWhen(pointerInside))}
+      className={cx(CIRCLE_ROW, CIRCLE_BOTTOM_ROW, ICON_HALO, shownWhen(pointerInside))}
     >
       <CallButton
         status={status}
