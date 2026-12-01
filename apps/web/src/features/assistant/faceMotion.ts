@@ -42,28 +42,6 @@ export const NO_LOOK_WEIGHTS: FaceWeights = {
   muted: 0,
 };
 
-export const HEARD_LINE_SHARE = 0.5;
-
-export interface FaceHeard {
-  look: FaceLook;
-  hearingWhileThinking: boolean;
-}
-
-export function hearingTargetOf({ look, hearingWhileThinking }: FaceHeard): number {
-  return look === 'thinking' && hearingWhileThinking ? 1 : 0;
-}
-
-export function heardLineWeights(hearing: number): FaceWeights {
-  return {
-    idle: 0,
-    listening: HEARD_LINE_SHARE * hearing,
-    thinking: 0,
-    speaking: 0,
-    waiting: 0,
-    muted: 0,
-  };
-}
-
 export interface Approach<Value> {
   target: Value;
   elapsedS: number;
@@ -91,10 +69,6 @@ export function weightsToward(
     waiting: state('waiting'),
     muted: state('muted'),
   };
-}
-
-export function hearingToward(current: number, { target, elapsedS }: Approach<number>): number {
-  return eased(current, { target, elapsedS, settlesS: STATE_SETTLES_S });
 }
 
 export function levelToward(current: number, { target, elapsedS }: Approach<number>): number {

@@ -66,6 +66,7 @@ interface GallerySettings {
   look: FaceLook;
   conversation: Conversation;
   stateShapes: boolean;
+  hearingWhileThinking: boolean;
   level: number;
   spectrum: SpectrumPreset;
   size: GallerySize;
@@ -209,6 +210,7 @@ function FacePreview({ settings, levels, sign, stillAt }: FacePreviewProps) {
           lineColor={THEME_LINE_COLOR}
           conversation={settings.conversation}
           stateShapes={settings.stateShapes}
+          hearingWhileThinking={settings.hearingWhileThinking}
           sign={sign}
           {...(stillAt === null ? {} : { stillAt })}
         />
@@ -292,6 +294,7 @@ export function SignsGalleryPage() {
     look: asked.look,
     conversation: asked.conversation,
     stateShapes: asked.stateShapes,
+    hearingWhileThinking: asked.hearingWhileThinking,
     level: asked.level,
     spectrum: asked.spectrum,
     size: asked.size,

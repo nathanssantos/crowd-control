@@ -10,6 +10,7 @@ import {
   type FaceState,
   restKeyOf,
   restOf,
+  shownStateOf,
 } from './signs/stateShapes.ts';
 
 export interface OscilloscopeLineProps {
@@ -29,7 +30,7 @@ const PLAIN_LINE: FaceRest = { kind: 'line' };
 
 interface FaceInputsOptions {
   state: AssistantState;
-  hearingWhileThinking: boolean;
+  shownState: AssistantState;
   reducedMotion: boolean;
   conversation: Conversation;
   stateShapes: boolean;
@@ -40,7 +41,7 @@ interface FaceInputsOptions {
 
 function useFaceInputs({
   state,
-  hearingWhileThinking,
+  shownState,
   reducedMotion,
   conversation,
   stateShapes,
@@ -48,8 +49,7 @@ function useFaceInputs({
   sign,
   rest,
 }: FaceInputsOptions) {
-  const look = useRef(lookOf(state));
-  const hearing = useRef(hearingWhileThinking);
+  const look = useRef(lookOf(shownState));
   const reduced = useRef(reducedMotion);
   const still = useRef(stillAt ?? null);
   const drawn = useRef(sign);
@@ -57,12 +57,11 @@ function useFaceInputs({
   const resting = useRef(rest);
 
   useEffect(() => {
-    look.current = lookOf(state);
-    hearing.current = hearingWhileThinking;
+    look.current = lookOf(shownState);
     reduced.current = reducedMotion;
     still.current = stillAt ?? null;
     resting.current = rest;
-  }, [state, hearingWhileThinking, reducedMotion, stillAt, rest]);
+  }, [shownState, reducedMotion, stillAt, rest]);
 
   useEffect(() => {
     drawn.current = sign;
@@ -75,7 +74,7 @@ function useFaceInputs({
     if (entry !== null) drawn.current = { kind: 'symbol', id: entry, holdMs: DEFAULT_HOLD_MS };
   }, [state, conversation, stateShapes]);
 
-  return { look, hearing, reduced, still, drawn, resting };
+  return { look, reduced, still, drawn, resting };
 }
 
 interface StartedFace {
@@ -89,13 +88,12 @@ function useStartedFace(
   canvas: RefObject<HTMLCanvasElement | null>,
   { inputs, levels, lineColor, weightReferenceSide }: StartedFace,
 ) {
-  const { look, hearing, reduced, still, drawn, resting } = inputs;
+  const { look, reduced, still, drawn, resting } = inputs;
   useLayoutEffect(() => {
     const element = canvas.current;
     if (element === null) return undefined;
     return startFace(element, {
       look: () => look.current,
-      hearingWhileThinking: () => hearing.current,
       levels: () => levels.current,
       reduced: () => reduced.current,
       stillAt: () => still.current,
@@ -104,18 +102,7 @@ function useStartedFace(
       lineColor,
       weightReferenceSide,
     });
-  }, [
-    canvas,
-    levels,
-    lineColor,
-    weightReferenceSide,
-    look,
-    hearing,
-    reduced,
-    still,
-    drawn,
-    resting,
-  ]);
+  }, [canvas, levels, lineColor, weightReferenceSide, look, reduced, still, drawn, resting]);
 }
 
 export function OscilloscopeLine({
@@ -131,10 +118,11 @@ export function OscilloscopeLine({
   weightReferenceSide = null,
 }: OscilloscopeLineProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const rest = stateShapes ? restOf({ state, conversation }) : PLAIN_LINE;
+  const shownState = shownStateOf(state, hearingWhileThinking);
+  const rest = stateShapes ? restOf({ state: shownState, conversation }) : PLAIN_LINE;
   const inputs = useFaceInputs({
     state,
-    hearingWhileThinking,
+    shownState,
     reducedMotion,
     conversation,
     stateShapes,
@@ -148,7 +136,7 @@ export function OscilloscopeLine({
     <canvas
       ref={canvas}
       aria-hidden="true"
-      data-look={lookOf(state)}
+      data-look={lookOf(shownState)}
       data-hearing={hearingWhileThinking && state === 'thinking' ? 'true' : 'false'}
       data-rest={restKeyOf(rest)}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}

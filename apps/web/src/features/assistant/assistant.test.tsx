@@ -1063,10 +1063,21 @@ describe('the levels of the line', () => {
     expect(document.querySelector('canvas')).toHaveAttribute('data-rest', 'line');
   });
 
-  it('while it thinks and hears the person, the line is told so and the thinking dots stay the figure', () => {
-    renderFace({ status: { state: 'thinking', hearingWhileThinking: true } });
+  it('while it thinks and hears the person, the face shows only the listening line, and the dots come back when they stop', () => {
+    const { store } = renderFace({ status: { state: 'thinking', hearingWhileThinking: true } });
     const line = document.querySelector('canvas');
     expect(line).toHaveAttribute('data-hearing', 'true');
+    expect(line).toHaveAttribute('data-look', 'listening');
+    expect(line).toHaveAttribute('data-rest', 'figure:listening');
+    act(() => {
+      const workspace = store.getState().workspace;
+      const view = workspace.assistant ?? emptyAssistantView();
+      store.getState().seedWorkspace({
+        ...workspace,
+        assistant: { ...view, status: { ...view.status, hearingWhileThinking: false } },
+      });
+    });
+    expect(line).toHaveAttribute('data-hearing', 'false');
     expect(line).toHaveAttribute('data-look', 'thinking');
     expect(line).toHaveAttribute('data-rest', 'sign:thinking');
   });

@@ -164,7 +164,6 @@ uniform float u_amplitude;
 uniform float u_cutoff;
 uniform float u_fold;
 uniform float u_presence;
-uniform float u_strength;
 uniform vec4 u_path[${String(PATH_POINTS)}];
 uniform vec4 u_chunks[${String(PATH_CHUNKS)}];
 
@@ -315,6 +314,6 @@ void main() {
 
   float alpha = clamp(strength + baseline, 0.0, 1.0);
   float echoAlpha = clamp(echo, 0.0, 1.0) * (1.0 - alpha);
-  gl_FragColor = vec4(color * alpha + u_ghost * echoAlpha, alpha + echoAlpha) * u_strength;
+  gl_FragColor = vec4(color * alpha + u_ghost * echoAlpha, alpha + echoAlpha);
 }
 `;

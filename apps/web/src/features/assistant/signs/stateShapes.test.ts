@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entrySignOf, restKeyOf, restOf } from './stateShapes.ts';
+import { entrySignOf, restKeyOf, restOf, shownStateOf } from './stateShapes.ts';
 
 describe('which shape the line keeps in each state', () => {
   it.each([
@@ -57,4 +57,19 @@ describe('the short sign when a state begins', () => {
       ),
     ).toBeNull();
   });
+});
+
+describe('the state the face shows', () => {
+  it('thinking while the person speaks shows listening, and thinking again once they stop', () => {
+    expect(shownStateOf('thinking', true)).toBe('listening');
+    expect(shownStateOf('thinking', false)).toBe('thinking');
+  });
+
+  it.each(['idle', 'listening', 'speaking', 'waiting', 'muted'] as const)(
+    '%s shows as itself, heard or not',
+    (state) => {
+      expect(shownStateOf(state, true)).toBe(state);
+      expect(shownStateOf(state, false)).toBe(state);
+    },
+  );
 });

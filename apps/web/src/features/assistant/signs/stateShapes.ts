@@ -18,6 +18,10 @@ export type FaceRest =
 const LINE: FaceRest = { kind: 'line' };
 const STILL_LINE: FaceRest = { kind: 'stillLine' };
 
+export function shownStateOf(state: AssistantState, hearingWhileThinking: boolean): AssistantState {
+  return state === 'thinking' && hearingWhileThinking ? 'listening' : state;
+}
+
 export function restOf(face: FaceState): FaceRest {
   switch (face.state) {
     case 'idle':
