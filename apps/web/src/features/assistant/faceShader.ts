@@ -152,7 +152,7 @@ void main() {
 
 export const FACE_FRAGMENT_SHADER = `${COMMON}
 uniform vec2 u_size;
-uniform float u_dpr;
+uniform float u_lineUnit;
 uniform vec3 u_line;
 uniform vec3 u_ghost;
 uniform vec3 u_wait;
@@ -240,20 +240,20 @@ vec2 lineOf(vec4 mask, vec4 here, vec4 ahead, vec4 behind, vec4 n0, vec4 n1, vec
   float slope = (dot(ahead, mask) - dot(behind, mask)) * middle * 0.5;
   float d = abs(py - y * middle) * inversesqrt(1.0 + min(slope * slope, 9.0));
   float near = abs(py - y * middle);
-  near = min(near, length(vec2(float(-2) * 4.5 * u_dpr, py - dot(n0, mask) * middle)));
-  near = min(near, length(vec2(float(-1) * 4.5 * u_dpr, py - dot(n1, mask) * middle)));
-  near = min(near, length(vec2(float(0) * 4.5 * u_dpr, py - y * middle)));
-  near = min(near, length(vec2(float(1) * 4.5 * u_dpr, py - dot(n3, mask) * middle)));
-  near = min(near, length(vec2(float(2) * 4.5 * u_dpr, py - dot(n4, mask) * middle)));
+  near = min(near, length(vec2(float(-2) * 4.5 * u_lineUnit, py - dot(n0, mask) * middle)));
+  near = min(near, length(vec2(float(-1) * 4.5 * u_lineUnit, py - dot(n1, mask) * middle)));
+  near = min(near, length(vec2(float(0) * 4.5 * u_lineUnit, py - y * middle)));
+  near = min(near, length(vec2(float(1) * 4.5 * u_lineUnit, py - dot(n3, mask) * middle)));
+  near = min(near, length(vec2(float(2) * 4.5 * u_lineUnit, py - dot(n4, mask) * middle)));
   float core = 1.0 - smoothstep(width * 0.5, width * 1.6, d);
-  float glow = (exp(-near / (7.0 * u_dpr)) * 0.4 + exp(-near / (22.0 * u_dpr)) * 0.1) * u_halo;
+  float glow = (exp(-near / (7.0 * u_lineUnit)) * 0.4 + exp(-near / (22.0 * u_lineUnit)) * 0.1) * u_halo;
   return vec2(core, glow);
 }
 
 float echoDistance(float along, float echo, float py, float middle) {
   float near = abs(py - echo * middle);
   for (int k = -2; k <= 2; k++) {
-    float dx = float(k) * 3.0 * u_dpr;
+    float dx = float(k) * 3.0 * u_lineUnit;
     near = min(near, length(vec2(dx, py - columnsAt(along + dx * DENSITY).w * middle)));
   }
   return near;
@@ -264,9 +264,9 @@ void main() {
   float middle = u_size.y * 0.5;
   float py = (uv.y - 0.5) * u_size.y;
   float t = u_time;
-  float width = 1.15 * u_dpr;
+  float width = 1.15 * u_lineUnit;
   float active = u_lookA.y + u_lookA.z + u_lookB.x;
-  float baseline = (1.0 - smoothstep(0.0, u_dpr, abs(py))) * 0.08 * (1.0 - u_lookB.z * 0.5) * (1.0 - u_fold);
+  float baseline = (1.0 - smoothstep(0.0, u_lineUnit, abs(py))) * 0.08 * (1.0 - u_lookB.z * 0.5) * (1.0 - u_fold);
   vec3 color = mix(u_line, u_wait, u_lookB.y);
 
   float x = uv.x;
@@ -291,17 +291,17 @@ void main() {
   vec4 here = columnsAt(along);
   vec4 ahead = columnsAt(along + DENSITY);
   vec4 behind = columnsAt(along - DENSITY);
-  vec4 n0 = columnsAt(along + float(-2) * 4.5 * u_dpr * DENSITY);
-  vec4 n1 = columnsAt(along + float(-1) * 4.5 * u_dpr * DENSITY);
-  vec4 n3 = columnsAt(along + float(1) * 4.5 * u_dpr * DENSITY);
-  vec4 n4 = columnsAt(along + float(2) * 4.5 * u_dpr * DENSITY);
+  vec4 n0 = columnsAt(along + float(-2) * 4.5 * u_lineUnit * DENSITY);
+  vec4 n1 = columnsAt(along + float(-1) * 4.5 * u_lineUnit * DENSITY);
+  vec4 n3 = columnsAt(along + float(1) * 4.5 * u_lineUnit * DENSITY);
+  vec4 n4 = columnsAt(along + float(2) * 4.5 * u_lineUnit * DENSITY);
 
   vec2 main1 = lineOf(vec4(1.0, 0.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width);
   vec2 side1 = lineOf(vec4(0.0, 1.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width * 0.8);
   vec2 side2 = lineOf(vec4(0.0, 0.0, 1.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width * 0.7);
 
   float ed = echoDistance(along, here.w, across, reach);
-  float echo = u_lookB.x * ((1.0 - smoothstep(width, width * 3.0, ed)) * 0.3 + exp(-ed / (12.0 * u_dpr)) * 0.1 * u_halo) * ink;
+  float echo = u_lookB.x * ((1.0 - smoothstep(width, width * 3.0, ed)) * 0.3 + exp(-ed / (12.0 * u_lineUnit)) * 0.1 * u_halo) * ink;
 
   float scan = u_lookA.z * scanLight(x, t);
   float flicker = 1.0 - u_lookA.z * 0.3 * step(0.86, hash(floor(t * 17.0))) * u_glitches;

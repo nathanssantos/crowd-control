@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HEARD_LINE_SHARE } from './faceMotion.ts';
-import { startFace } from './faceRenderer.ts';
+import { lineScaleOf, startFace } from './faceRenderer.ts';
 import { SIGNS } from './signs/signLibrary.ts';
 import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
 import { faceColorsFrom, THEME_LINE_COLOR } from './tokenColors.ts';
@@ -407,5 +407,70 @@ describe('the face renderer with WebGL', () => {
       stop();
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe('the weight of the line in a window that grows', () => {
+  it.each([
+    { height: 188, weightReferenceHeight: null, scale: 1 },
+    { height: 600, weightReferenceHeight: null, scale: 1 },
+    { height: 120, weightReferenceHeight: 188, scale: 1 },
+    { height: 188, weightReferenceHeight: 188, scale: 1 },
+    { height: 376, weightReferenceHeight: 188, scale: 2 },
+    { height: 479, weightReferenceHeight: 188, scale: 479 / 188 },
+    { height: 300, weightReferenceHeight: 0, scale: 1 },
+  ])(
+    'a face $height px tall against $weightReferenceHeight px draws the line $scale times as thick',
+    ({ height, weightReferenceHeight, scale }) => {
+      expect(lineScaleOf({ height, weightReferenceHeight })).toBeCloseTo(scale);
+    },
+  );
+
+  function grownCanvas(contexts: { webgl: unknown; flat: unknown }) {
+    const canvas = canvasWith(contexts);
+    Object.defineProperty(canvas, 'clientWidth', { value: 1488 });
+    Object.defineProperty(canvas, 'clientHeight', { value: 376 });
+    return canvas;
+  }
+
+  it('with WebGL, the line, its glow and its reach grow with the face height over the reference', async () => {
+    const gl = fakeWebgl();
+    const stop = startFace(grownCanvas({ webgl: gl.context, flat: flatContext() }), {
+      ...STILL_FACE,
+      sign: () => null,
+      weightReferenceHeight: 188,
+    });
+    await vi.waitFor(() => {
+      expect(uniformSet(gl, 'u_lineUnit').length).toBeGreaterThan(0);
+    });
+    expect(uniformSet(gl, 'u_lineUnit').at(-1)).toBe(2);
+    stop();
+  });
+
+  it('without a reference the same tall canvas keeps the line of one pixel per pixel', async () => {
+    const gl = fakeWebgl();
+    const stop = startFace(grownCanvas({ webgl: gl.context, flat: flatContext() }), {
+      ...STILL_FACE,
+      sign: () => null,
+    });
+    await vi.waitFor(() => {
+      expect(uniformSet(gl, 'u_lineUnit').length).toBeGreaterThan(0);
+    });
+    expect(uniformSet(gl, 'u_lineUnit').at(-1)).toBe(1);
+    stop();
+  });
+
+  it('without WebGL, the fallback line grows the same way', async () => {
+    const flat = flatContext();
+    const stop = startFace(grownCanvas({ webgl: null, flat }), {
+      ...STILL_FACE,
+      sign: () => null,
+      weightReferenceHeight: 188,
+    });
+    await vi.waitFor(() => {
+      expect(flat.stroke).toHaveBeenCalled();
+    });
+    expect(flat.lineWidth).toBe(3);
+    stop();
   });
 });
