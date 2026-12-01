@@ -1547,6 +1547,25 @@ describe('the native window of the helper', () => {
     expect(screen.getByRole('button', { name: 'Volume e voz' })).toBeInTheDocument();
   });
 
+  it('maximized or in full screen, the face takes the fluid size of the large window and the open button leaves it for the window corner', () => {
+    resizeTo(1920, 1080);
+    renderFace();
+    const face = document.querySelector<HTMLElement>('[data-face]');
+    expect(face?.style.minHeight).toBe('188px');
+    expect(face?.style.aspectRatio).toBe('744 / 188');
+    const open = screen.getByRole('button', { name: 'Abrir no Claude Code' });
+    expect(face?.contains(open)).toBe(false);
+  });
+
+  it('in the side panel the face keeps its fixed size and its own open button', () => {
+    window.history.replaceState(null, '', '/assistant');
+    resizeTo(1920, 1080);
+    renderFace();
+    const face = document.querySelector<HTMLElement>('[data-face]');
+    expect(face?.getAttribute('style')).toBeNull();
+    expect(face?.contains(screen.getByRole('button', { name: 'Abrir no Claude Code' }))).toBe(true);
+  });
+
   it.each([
     { size: [360, 140], surface: 'widget-compact' },
     { size: [1280, 800], surface: 'widget-full' },
