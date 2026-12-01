@@ -24,6 +24,7 @@ do {
     case "wait-mic-user": report = try waitForOtherMicrophoneUser(options)
     case "loopback": report = try loopback(options)
     case "tone": report = try playLongTone(options)
+    case "headset": report = try headsetProbe(options)
     case "spectrum": report = try spectrumOnDevices(options)
     case "spectrum-capture": report = try spectrumOfACaptureFile(options)
     case "window":
