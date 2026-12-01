@@ -30,7 +30,9 @@ The owner decided:
    the conversation) ends the listening: it does not cut the running turn, and it does not stop the speech in
    progress. This holds for an answer of the root conversation and of a project conversation, and for every runtime
    of ADR-0046, whose background answers are already spoken in their project's voice. Calar, Parar, the stop phrases,
-   "fica quieto", a new request said over the voice and the mute route keep silencing as before.
+   "fica quieto", a new request said over the voice and the mute route keep silencing as before, and they now also stop
+   an announcement in progress (a voice sample, a line of the service). Before, they reported rest while the
+   announcement kept playing, and the next phrase was taken as the assistant's own voice and ignored.
 2. **A press over the speech waits for a tap to pass before it silences.** A press while the assistant speaks lowers
    the voice at once (`duck`). Held past a tap (`TAP_MS`, 350 ms), it silences the answer, as before. Released before,
    it is a tap: the voice comes back up, the answer goes on, and the call opens or hangs up.
