@@ -424,11 +424,13 @@ function unduck(core: Core): void {
   send(core, { kind: 'duck', ducked: false });
 }
 
+const SHOWN_ONLY_WITH_TEXT: ReadonlySet<AssistantCaption['outcome']> = new Set(['open', 'done']);
+
 function showTurn(core: Core, change: Partial<AssistantCaption>): void {
   const { turn } = core;
   if (turn === null) return;
   turn.caption = { ...turn.caption, ...change };
-  if (turn.caption.text === '' && turn.caption.outcome === 'open') return;
+  if (turn.caption.text === '' && SHOWN_ONLY_WITH_TEXT.has(turn.caption.outcome)) return;
   const signature = JSON.stringify(turn.caption);
   if (signature === turn.published) return;
   turn.published = signature;

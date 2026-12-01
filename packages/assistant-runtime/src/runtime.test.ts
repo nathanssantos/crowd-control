@@ -2955,6 +2955,20 @@ describe('what the person says while a project conversation is working', () => {
     });
   });
 
+  it('a reply that closes with no text shows no caption at all, and one with text shows as before', () => {
+    const { raw, thinker, rig, first } = working();
+    raw.emit(heard('e olha o lint'));
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false });
+    const lint = thinker.last();
+    thinker.emit({ kind: 'started', turnId: lint, text: 'e olha o lint', source: 'voice' });
+    thinker.emit({ kind: 'piece', turnId: lint, text: 'O lint passou.' });
+    thinker.emit({ kind: 'done', turnId: lint, waitsForYou: false });
+    const replies = rig.publishedCaptions().filter((caption) => caption.role === 'assistant');
+    expect(replies.some((caption) => caption.id === first)).toBe(false);
+    expect(replies.at(-1)).toMatchObject({ id: lint, text: 'O lint passou.', outcome: 'done' });
+    expect(rig.state()).not.toBe('thinking');
+  });
+
   it('with a delay, what is said while it works is shown for the delay first and then typed ahead', () => {
     const { raw, thinker, rig } = working({ projectRequestDelayMs: 3000 });
     raw.emit(heard('e olha o lint'));

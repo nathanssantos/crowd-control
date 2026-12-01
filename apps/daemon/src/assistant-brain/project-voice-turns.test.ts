@@ -336,6 +336,7 @@ describe('voice requests to a running project conversation, from the face to the
       outcome: 'done',
     });
     expect(live.replies().filter((caption) => caption.outcome === 'failed')).toEqual([]);
+    expect(live.replies().filter((caption) => caption.text === '')).toEqual([]);
     live.finishSpeaking();
     expect(live.state()).not.toBe('thinking');
   });
