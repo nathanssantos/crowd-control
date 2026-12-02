@@ -243,8 +243,14 @@ test('the volume opens from the speaker button, and the voice switch turns the v
   await slider.focus();
   await window().keyboard.press('ArrowLeft');
   await expect.poll(async () => (await assistantOf(TARGET)).settings.speechVolume).toBe(0.79);
-  await face().getByRole('button', { name: 'Voz', exact: true }).click();
+  const panel = await face()
+    .getByRole('button', { name: 'Volume e voz' })
+    .getAttribute('aria-controls');
+  if (panel === null) throw new Error('the volume arrow controls no panel');
+  const voice = face().locator(`[id="${panel}"]`).getByRole('switch', { name: 'Voz' });
+  await voice.click();
   await expect.poll(async () => (await assistantOf(TARGET)).settings.voiceOn).toBe(false);
+  await expect(voice).toHaveAttribute('aria-checked', 'false');
   await expect(face().getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
   await saveShot(window(), 'assistant-volume');
   await changeAssistant(TARGET, { voiceOn: true, speechVolume: 0.8 });
