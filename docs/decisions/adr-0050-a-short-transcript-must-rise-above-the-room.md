@@ -125,3 +125,25 @@ noise and 20 for the speech.
   log shows it: a false caption with a large `snr`.
 - A voice as loud as the owner's still becomes a message. That needs a different signal, such as the owner's own level
   or his voice, and it is not decided here.
+
+## Amendment (02/12/2026): a subtitle credit at the end of a real sentence
+
+A long request from the owner reached his session as "… com um X do lado para remover. Legenda por Sônia Ruberti".
+He never said the last sentence. Whisper writes these subtitle credits over the silence at the end of an utterance. The
+rules above judge the whole utterance, and a real sentence carried this one through.
+
+1. **The engine cuts a subtitle credit that ends the utterance** (`subtitle_credit.py`), right after the large
+   whisper, before every other check. It only looks at whole sentences at the end, after a `.`, `!`, `?` or `…`. The
+   match ignores case and accents.
+2. **The list is short and explicit:** a subtitle word (legenda, legendas, legendado, legendagem, transcrição e
+   legendas, tradução e legendas, subtítulos, subtitulado, subtitles, captions, sous-titres, sous-titrage,
+   Untertitel, Untertitelung) followed by `por`, `pela`, `pelo`, `by`, `par`, `von` or `:` and a name of up to four
+   words. Plus a few fixed lines: "Legenda Adriana Zanotto", "Untertitel der Amara.org-Community", "Untertitel im
+   Auftrag des ZDF", "Obrigado por assistir", "Inscreva-se no canal", "Se inscreva no canal", "Thanks for watching",
+   "Thank you for watching", "Merci d'avoir regardé", "Vielen Dank fürs Zuschauen".
+3. **A sentence that only mentions a caption stays:** "A legenda do botão está errada.", "Legenda por favor." and a
+   credit in the middle of the text are not cut.
+4. **A credit that is the whole utterance drops** with the reason `subtitleCredit`, whatever the voice. Unlike
+   "Obrigado.", nobody dictates a subtitle credit to the assistant.
+5. **The service log says only the length of the cut**, in the `voice heard` line. The event carries it as
+   `strippedTailCharacters`. The cut words never reach the log.

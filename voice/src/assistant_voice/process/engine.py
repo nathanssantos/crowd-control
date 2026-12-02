@@ -24,6 +24,7 @@ from assistant_voice.speech_evidence import (
     evidence_between,
     frame_level,
 )
+from assistant_voice.subtitle_credit import SUBTITLE_CREDIT, CreditScreen, strip_subtitle_credit
 from assistant_voice.term_correction import correct_terms
 from assistant_voice.transcript_quality import screen_transcript
 from assistant_voice.transcription import Transcript
@@ -551,10 +552,10 @@ class VoiceEngine:
             self._emit_wake(job, match, heard_text, request_follows=False)
             return
         self._emit_wake(job, match, heard_text, request_follows=True)
-        text = self._transcribe_request(job).text
-        if rejected := screen_transcript(text):
-            self._drop(job, text, rejected)
+        screened = self._heard_request(job)
+        if screened is None:
             return
+        text = screened.text
         request = request_from(text, settings.matcher)
         if request.wake is None:
             request = heard_request
@@ -567,13 +568,13 @@ class VoiceEngine:
         if faint := screen_faint(text, job.evidence):
             self._drop(job, text, faint)
             return
-        self._deliver(job, request.text)
+        self._deliver(job, request.text, screened.stripped_characters)
 
     def _run_spoken_request(self, job: TranscriptionJob) -> None:
-        text = self._transcribe_request(job).text
-        if rejected := screen_transcript(text):
-            self._drop(job, text, rejected)
+        screened = self._heard_request(job)
+        if screened is None:
             return
+        text = screened.text
         request = request_from(
             text, self._settings.matcher, strip_name_alone=False, continuation=job.continuation
         )
@@ -592,9 +593,20 @@ class VoiceEngine:
         if job.source == FOLLOW_UP_SOURCE:
             with self._lock:
                 self._awaiting_request_until = 0.0
-        self._deliver(job, request.text)
+        self._deliver(job, request.text, screened.stripped_characters)
 
-    def _deliver(self, job: TranscriptionJob, text: str) -> None:
+    def _heard_request(self, job: TranscriptionJob) -> CreditScreen | None:
+        heard = self._transcribe_request(job).text
+        screened = strip_subtitle_credit(heard)
+        if screened.credit_only:
+            self._drop(job, heard, SUBTITLE_CREDIT)
+            return None
+        if rejected := screen_transcript(screened.text):
+            self._drop(job, screened.text, rejected)
+            return None
+        return screened
+
+    def _deliver(self, job: TranscriptionJob, text: str, stripped_tail_characters: int) -> None:
         corrected = correct_terms(text, self._settings.correction_terms(job.utterance_terms))
         self._emit(
             "utterance",
@@ -611,6 +623,7 @@ class VoiceEngine:
                 "audioEndAt": round(job.end_time * 1000),
                 "overlappedOwnSpeech": self._timeline.overlaps(job.start_time, job.end_time),
                 "model": self._large.name,
+                "strippedTailCharacters": stripped_tail_characters,
                 "evidence": job.evidence.describe(),
             },
         )
