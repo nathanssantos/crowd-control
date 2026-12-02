@@ -35,6 +35,11 @@ The gate runs once, on the final state, before a review opens. During the work o
 The heavy checks (dependency advisories, licences, secrets in the history, unused Swift code, Swift data races) run
 apart, when a batch closes: `pnpm static-analysis`. The licence check runs in both, because it takes about a second.
 
+The tests of `packages/quality` read a recorded `pnpm licenses list --prod --json`
+(`packages/quality/fixtures/pnpm-licenses-prod.json`), never the real one. Spawning pnpm over the whole install inside
+the parallel coverage run took more than the 5 s test limit on a loaded machine. `pnpm --filter @crowd-control/quality
+record:licence-listing` records it again, without the install paths.
+
 ## What the lint enforces
 
 - **Strict typed typescript-eslint** (`strictTypeChecked` and `stylisticTypeChecked`): no `any`, no floating promise,

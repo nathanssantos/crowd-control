@@ -4,7 +4,9 @@ import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   LICENCE_POLICY_FILE,
+  PNPM_PRODUCTION_LICENCES_ARGS,
   productionLicencesFromPnpm,
+  type PnpmRequest,
   type QualityProcess,
   RATCHETS_FILE,
   runFromProcess,
@@ -15,7 +17,10 @@ const USAGE = [
   'Usage: quality licences | quality ratchet <name> <count> | quality record <name> <count>',
   'Usage: quality baseline-check|baseline-shrink|baseline-accept <name> <ruff|swiftlint|mypy|knip|jscpd> <folder the tool ran in> <report file>',
 ].join('\n');
-const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../..');
+const RECORDED_PNPM_LISTING = readFileSync(
+  resolve(import.meta.dirname, '../fixtures/pnpm-licenses-prod.json'),
+  'utf8',
+);
 
 function workspace(): string {
   const root = mkdtempSync(join(tmpdir(), 'quality-'));
@@ -139,8 +144,24 @@ describe('quality command', () => {
     expect(out).toEqual(['quality: Every production dependency has an allowed licence.\n']);
   });
 
-  it('reads the real production licences of this repository with pnpm', () => {
-    const listing: unknown = JSON.parse(productionLicencesFromPnpm(REPOSITORY_ROOT));
-    expect(Object.keys(listing as object)).toContain('MIT');
+  it('asks pnpm for the production licences as JSON at the given root', () => {
+    const requests: PnpmRequest[] = [];
+    const listed = productionLicencesFromPnpm('/repository', (request) => {
+      requests.push(request);
+      return RECORDED_PNPM_LISTING;
+    });
+    expect(requests).toEqual([{ args: PNPM_PRODUCTION_LICENCES_ARGS, cwd: '/repository' }]);
+    expect(listed).toBe(RECORDED_PNPM_LISTING);
+  });
+
+  it('checks a listing recorded from pnpm licenses: MIT passes and every other licence is named', () => {
+    const outcome = run(workspace(), ['licences'], JSON.parse(RECORDED_PNPM_LISTING));
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.lines).toContainEqual(
+      expect.stringMatching(
+        /^@anthropic-ai\/claude-agent-sdk@[\d.]+ uses Unknown, which is not allowed\.$/u,
+      ),
+    );
+    expect(outcome.lines.filter((line) => line.includes(' uses MIT,'))).toEqual([]);
   });
 });

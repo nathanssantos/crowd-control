@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "record:licence-listing": "node scripts/record-licence-listing.ts"
   },
   "dependencies": {
     "zod": "^4.0.0"

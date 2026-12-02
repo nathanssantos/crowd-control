@@ -197,7 +197,7 @@ export default tseslint.config(
   {
     files: [
       'packages/{account-probe,assistant-brain,assistant-helper-client,assistant-voice-pipeline,harness-memory,quality}/src/**/*.ts',
-      'packages/assistant-brain/scripts/**/*.ts',
+      'packages/{assistant-brain,quality}/scripts/**/*.ts',
     ],
     ...typeChecked,
     languageOptions: { ...typeChecked.languageOptions, globals: globals.node },

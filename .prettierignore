@@ -11,3 +11,4 @@ docs/assistant/sim.json
 eslint-suppressions.json
 tools/static-analysis/gitleaks-baseline.json
 tools/static-analysis/periphery-baseline.json
+packages/quality/fixtures/pnpm-licenses-prod.json

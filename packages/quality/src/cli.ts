@@ -70,12 +70,22 @@ export function runQuality(environment: CliEnvironment): CliOutcome {
   return { exitCode: 1, lines: [USAGE] };
 }
 
-export function productionLicencesFromPnpm(root: string): string {
+export interface PnpmRequest {
+  args: readonly string[];
+  cwd: string;
+}
+
+export type PnpmOutput = (request: PnpmRequest) => string;
+
+export const PNPM_PRODUCTION_LICENCES_ARGS = ['licenses', 'list', '--prod', '--json'] as const;
+
+function pnpmOutput(request: PnpmRequest): string {
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- the gate runs the developer's own pnpm, the one that installed the workspace
-  return execFileSync('pnpm', ['licenses', 'list', '--prod', '--json'], {
-    cwd: root,
-    encoding: 'utf8',
-  });
+  return execFileSync('pnpm', request.args, { cwd: request.cwd, encoding: 'utf8' });
+}
+
+export function productionLicencesFromPnpm(root: string, output: PnpmOutput = pnpmOutput): string {
+  return output({ args: PNPM_PRODUCTION_LICENCES_ARGS, cwd: root });
 }
 
 export interface QualityProcess {
