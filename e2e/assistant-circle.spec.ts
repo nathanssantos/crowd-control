@@ -13,6 +13,7 @@ const SMALL_CONTROL_PX = 32;
 const LINE_CLEARANCE_PX = 8;
 const GLASS_ALPHA = 0.25;
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
+const REVIEW_BEFORE_SENDING = 'Revisar antes de enviar';
 const FACE_FADE_CLEAR = 0.72;
 const LUMINANCE_WEIGHTS = [0.2126, 0.7152, 0.0722];
 const HELD_LONGER_THAN_A_TAP_MS = 400;
@@ -760,7 +761,7 @@ for (const side of [160, 168, 240, 300, 480]) {
         { row: 'top' as const, labels: await enabledLabelsOf(widget, '[data-controls-top]') },
         { row: 'bottom' as const, labels: await enabledLabelsOf(widget, '[data-controls]') },
       ];
-      expect(rows.map(({ labels }) => labels.length)).toEqual([3, 3]);
+      expect(rows.map(({ labels }) => labels.length)).toEqual([4, 3]);
       for (const { row, labels } of rows) {
         for (const label of labels) {
           await tabTo(page, widget, label);
@@ -995,7 +996,7 @@ for (const side of [168, 300]) {
           expect(band.right).toBeLessThanOrEqual(side - margin + 1);
           expect(Math.abs((band.left + band.right) / 2 - centre)).toBeLessThanOrEqual(1);
         }
-        expect(geometry.sizes).toHaveLength(7);
+        expect(geometry.sizes).toHaveLength(8);
         expect(new Set(geometry.sizes).size).toBe(1);
         test.info().annotations.push({
           type: 'circle rows',
@@ -1049,6 +1050,91 @@ for (const side of [168, 300]) {
       }
     } finally {
       await postToService(page, '/settings', { assistant: { voiceOn: true } });
+    }
+  });
+}
+
+async function reviewsBeforeSending(page: Page): Promise<boolean> {
+  const answer = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+    headers: { origin: E2E_ORIGIN },
+  });
+  return ((await answer.json()) as { settings: { reviewBeforeSending: boolean } }).settings
+    .reviewBeforeSending;
+}
+
+for (const side of [168, 300]) {
+  test(`at ${String(side)} points, review before sending closes the top row inside the circle, switches by click and keyboard, and reaches the tab`, async ({
+    page,
+  }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const engine = test.info().project.name;
+    const centre = side / 2;
+    await page.setViewportSize({ width: side, height: side });
+    await postToService(page, '/settings', { assistant: { reviewBeforeSending: false } });
+    try {
+      for (const theme of ['dark', 'light'] as const) {
+        const widget = await openCircle(page, theme, BACKDROPS[theme]);
+        await relayPointer(widget, 'h1');
+        await expect.poll(opacityOf(widget)).toBe('1');
+        await waitUntilAnimationsEnd(widget.locator('html'));
+        const top = widget.locator('[data-controls-top]');
+        const review = top.getByRole('switch', { name: REVIEW_BEFORE_SENDING });
+        await expect(review).toHaveAttribute('aria-checked', 'false');
+        expect(
+          await top
+            .locator('button')
+            .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
+        ).toHaveLength(4);
+        await expect(top.locator('button').last()).toHaveAccessibleName(REVIEW_BEFORE_SENDING);
+        const corners = await review.evaluate((button) => {
+          const rect = button.getBoundingClientRect();
+          return [
+            [rect.left, rect.top],
+            [rect.right, rect.top],
+            [rect.left, rect.bottom],
+            [rect.right, rect.bottom],
+          ];
+        });
+        for (const [x = 0, y = 0] of corners) {
+          expect(Math.hypot(x - centre, y - centre)).toBeLessThanOrEqual(centre);
+        }
+        const drawingOf = async () => review.locator('svg').innerHTML();
+        const offDrawing = await drawingOf();
+        await page.screenshot({
+          path: join(SHOTS, `${engine}-circle-review-${String(side)}-${theme}-off.png`),
+        });
+
+        await review.click();
+        await expect.poll(() => reviewsBeforeSending(page)).toBe(true);
+        await expect(review).toHaveAttribute('aria-checked', 'true');
+        expect(await drawingOf()).not.toBe(offDrawing);
+        await relayPointer(widget, 'h1');
+        await waitUntilAnimationsEnd(widget.locator('html'));
+        await page.screenshot({
+          path: join(SHOTS, `${engine}-circle-review-${String(side)}-${theme}-on.png`),
+        });
+
+        const tab = await page.context().newPage();
+        await tab.goto(`/assistant?theme=${theme}`);
+        const tabReview = tab.getByRole('switch', { name: REVIEW_BEFORE_SENDING });
+        await expect(tabReview).toHaveAttribute('aria-checked', 'true');
+        await tabReview.click();
+        await expect(review).toHaveAttribute('aria-checked', 'false');
+        expect(await drawingOf()).toBe(offDrawing);
+        await tab.close();
+
+        await openCircle(page, theme, BACKDROPS[theme]);
+        await tabTo(page, widget, REVIEW_BEFORE_SENDING);
+        await expect.poll(opacityOf(widget)).toBe('1');
+        await page.keyboard.press('Space');
+        await expect.poll(() => reviewsBeforeSending(page)).toBe(true);
+        await expect(review).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => reviewsBeforeSending(page)).toBe(false);
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+      }
+    } finally {
+      await postToService(page, '/settings', { assistant: { reviewBeforeSending: false } });
     }
   });
 }

@@ -15,6 +15,7 @@ const SHORT_TOOLTIPS = [
   { role: 'button', name: 'Ligação', text: 'Ligar' },
   { role: 'button', name: `Escutar o "Ei ${NAME}"`, text: `Escutar "ei ${NAME}"` },
   { role: 'switch', name: 'Voz', text: 'Desligar a voz' },
+  { role: 'switch', name: 'Revisar antes de enviar', text: 'Revisar antes de enviar' },
   { role: 'button', name: 'Abrir no Claude Code', text: 'Abrir no Claude Code' },
 ] as const;
 
@@ -139,6 +140,42 @@ function expectInsideTheViewport(box: { x: number; y: number; width: number; hei
   expect(box.x + box.width).toBeLessThanOrEqual(SIDEBAR.width);
   expect(box.y + box.height).toBeLessThanOrEqual(SIDEBAR.height);
 }
+
+test('in a tab of VS Code, review before sending switches from the face of the tab and shows filled while on', async ({
+  page,
+}) => {
+  mkdirSync(SHOTS, { recursive: true });
+  await post(page, '/settings', { assistant: { reviewBeforeSending: false } });
+  const settingOf = async () => {
+    const answer = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+      headers: { origin: E2E_ORIGIN },
+    });
+    return ((await answer.json()) as { settings: { reviewBeforeSending: boolean } }).settings
+      .reviewBeforeSending;
+  };
+  try {
+    for (const theme of ['dark', 'light'] as const) {
+      const face = await openInATab(page, theme);
+      const controls = face.locator('[data-controls]');
+      const names = await controls
+        .locator('button')
+        .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+      expect(names[names.indexOf('Volume e voz') + 1]).toBe('Revisar antes de enviar');
+      const review = controls.getByRole('switch', { name: 'Revisar antes de enviar' });
+      await expect(review).toHaveAttribute('aria-checked', 'false');
+      const offDrawing = await review.locator('svg').innerHTML();
+      await review.click();
+      await expect.poll(settingOf).toBe(true);
+      await expect(review).toHaveAttribute('aria-checked', 'true');
+      expect(await review.locator('svg').innerHTML()).not.toBe(offDrawing);
+      await page.screenshot({ path: join(SHOTS, `tab-${theme}-review-on.png`) });
+      await review.click();
+      await expect.poll(settingOf).toBe(false);
+    }
+  } finally {
+    await post(page, '/settings', { assistant: { reviewBeforeSending: false } });
+  }
+});
 
 const SURFACES = {
   tab: (page: Page, theme: 'dark' | 'light') => openInATab(page, theme),
