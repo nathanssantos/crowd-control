@@ -1,6 +1,6 @@
 # ADR-0054: an image pasted on the face goes with the next request
 
-- **Status:** accepted for the service and the paste; the indicator on each surface waits for a layout choice
+- **Status:** accepted
 - **Date:** 02/12/2026
 - **Builds on:** [ADR-0010](adr-0010-request-project-agent-and-attachment.md) (the attachment is material of the
   request, not an instruction) and [ADR-0046](adr-0046-one-assistant-per-window.md) (one face per window)
@@ -47,6 +47,21 @@ text the brain remembers.
 6. **The paste is taken on the whole page of the face**, on every surface (circle, tab, side panel, larger window): an
    image file in the clipboard is attached; a file of another kind is refused with the message; text, and anything
    pasted into a field, are left alone.
+7. **The face shows what is attached** (layout chosen by the owner on 02/12/2026):
+   - **Compact circle:** a chip under the status line, always visible, inside the safe square, without moving the face
+     or the rows: the image icon, the count and an X that removes the last image pasted. Tooltips "Imagem anexada" and
+     "Remover imagem". A refused paste shows its short sentence in the place of the chip for 4 seconds.
+   - **Tab, side panel and larger window:** one row of chips between the face and the controls, one chip per image
+     ("Imagem PNG · 120 KB"), each with its own X. A refused paste shows in the failure notice the face already has.
+   - A live region says "1 imagem anexada" / "N imagens anexadas" when the list grows.
+8. **The helper lets Cmd+V reach the page.**
+   - A click that reaches the page of the compact circle makes it the key window, so it takes the keyboard until the
+     person clicks another app (VS Code included); then it gives the keyboard back and needs another click. Hovering,
+     and a press that drags the circle, never take the keyboard. The panel stays non-activating: VS Code stays the
+     active app.
+   - The helper has a standard Edit menu ("Editar": Recortar ⌘X, Copiar ⌘C, Colar ⌘V, Selecionar tudo ⌘A). A
+     `WKWebView` gets ⌘V only through that menu: without it, the paste reached neither the circle nor the larger
+     window in the helper's tests.
 
 ## Privacy
 
@@ -58,18 +73,6 @@ text the brain remembers.
   covered by the same 30 minutes.
 - **The service stops or starts:** the folder is emptied. Nothing attached survives a restart.
 
-## What the native helper does not do yet
-
-Measured in the code on 02/12/2026, not on the screen:
-
-- The compact circle is a `WidgetPanel` whose `canBecomeKey` is `false`, so VS Code keeps the focus when the person
-  clicks the circle. A panel that never becomes key gets no keyboard, so Cmd+V never reaches the page of the circle.
-- The helper runs as an accessory app with no main menu. A `WKWebView` maps Cmd+V to a paste through the Edit menu, so
-  even the larger window (a normal window that becomes key) has no paste until the helper has an Edit menu.
-
-The page of the face already takes the paste on these surfaces (the browser proofs paste on the circle), so the native
-part is one change in the helper, its own decision: an Edit menu with Paste, and a circle that becomes key on a click.
-
 ## Alternatives set aside
 
 - **Keep the list in the screen and send it with the request.** A spoken request never passes through the screen, and
@@ -79,9 +82,13 @@ part is one change in the helper, its own decision: an Edit menu with Paste, and
 - **Type `@path` instead of the bare path.** The documented form is the bare path; `@` also brings the `CLAUDE.md` of
   the image folder into the context.
 - **Delete a sent file at once.** The project conversation would find no file when a queued request runs.
+- **A circle that becomes key on hover, or always.** It would take the keyboard from VS Code without a click.
+- **Read the pasteboard in the helper and hand the image to the page.** The Edit menu already brings the paste event
+  to the page, the same path the tab and the side panel use.
 
 ## Consequences
 
 - A request with images costs the image tokens on the model or on Claude Code.
 - The paths of the data folder show in the Claude Code prompt and transcript, as any pasted path does.
-- Until the indicator lands, an attached image shows nowhere on the face, but goes with the next request.
+- After a click on the circle, VS Code's own shortcuts wait until the person clicks back into VS Code.
+- In window format the menu bar shows the Edit menu of the helper.
