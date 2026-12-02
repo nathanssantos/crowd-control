@@ -323,7 +323,7 @@ button, the alerts and the face itself. The manifest only says "Assistente" ("As
 | Part | What it does |
 |---|---|
 | The assistant tab, first in the Crowd Control container | Shows the face of this window's assistant: the page opens with `?folder=` and the window's front folder, so a turn of another window's project never shows here ([ADR-0046](decisions/adr-0046-one-assistant-per-window.md)). The front folder is the project folder of the Claude Code session in the active terminal, and the first folder of the window when that terminal runs none; the status bar button follows it too. The configured name is in the title. The theme follows VS Code's. It starts open |
-| The status bar button, on the right | The name and the state of this window's assistant. Its tooltip and accessible name also carry the title of the conversation the voice is connected to ("Conversa ligada: …"), as the face's tooltip does ([ADR-0043](decisions/adr-0043-keep-the-session-last-used.md)). At rest with the microphone closed (wake listening off and no call), it shows the closed microphone, without standing out. Waiting for you, it gets the warning background. With the Mac helper, it shows or hides the native window (`POST /api/assistant/window`). Without it, it brings the tab to the front |
+| The status bar button, on the right | The name and the state of this window's assistant. Its tooltip and accessible name also carry the title of the conversation the voice is connected to ("Conversa ligada: …"), as the face's tooltip does ([ADR-0043](decisions/adr-0043-keep-the-session-last-used.md)). At rest with the microphone closed (wake listening off and no call), it shows the closed microphone, without standing out. Waiting for you, it gets the warning background. With the Mac helper, it shows or hides the native window (`POST /api/assistant/window`). A shown window the person cannot see (minimized, on another Space, covered) comes back to the person instead of hiding. Without it, it brings the tab to the front |
 | The face's speaker | Opens the volume, in percent, and the voice switch. With the voice off, or the volume at 0, the answer comes as text only |
 | The items waiting for you | Each one shows the summary, the class (asks for authorization or screen only), the before and after of a setting and the Negar ("Deny") and Aprovar ("Approve") buttons. The face tells the service when the item appeared |
 | "Abrir no Claude Code" ("Open in Claude Code"), on the face and in the command "Crowd Control: Abrir no Claude Code" | The service opens the conversation in a terminal and the extension shows that terminal. The face says "Aberto no Claude Code" ("Open in Claude Code") until the conversation comes back |
@@ -342,9 +342,11 @@ button, the alerts and the face itself. The manifest only says "Assistente" ("As
   face spans the window and grows with it, its line too, centered with the toolbar. Notices and waiting items open
   below the toolbar, and the face shrinks to make room for them ([ADR-0036](decisions/adr-0036-native-helper.md), round 14).
 
-There is one native window for the machine. It shows the face in front, and only the person shows or hides it: focus,
-terminals, Spaces, displays and VS Code windows opening or closing never change its visibility. The full matrix of
-scenarios and transitions, and the owner's manual checklist, are in
+There is one native window for the machine. It shows the face in front. The front belongs to the VS Code window focused
+last: that window claims it even without focus, and hands it to the window focused most recently when it closes. Only
+the person shows or hides the native window. Focus, terminals, Spaces, displays and VS Code windows opening or closing
+never change its visibility. The service remembers it across restarts. The full matrix of scenarios and transitions,
+and the owner's manual checklist, are in
 [ADR-0057](decisions/adr-0057-where-the-compact-widget-shows-and-hides.md).
 
 The face's controls are small icons, with no text and no background, with the tooltip on mouse hover and on keyboard
