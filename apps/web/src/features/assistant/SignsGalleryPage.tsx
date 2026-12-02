@@ -319,12 +319,14 @@ export function SignsGalleryPage() {
           <FaceStateControls settings={settings} onChange={change} />
           <LineControls settings={settings} onChange={change} />
         </div>
-        <SignsGuessStrip
-          levels={levels}
-          reducedMotion={settings.reducedMotion}
-          stateShapes={settings.stateShapes}
-          stillAt={asked.stillAt}
-        />
+        {asked.guessStrip ? (
+          <SignsGuessStrip
+            levels={levels}
+            reducedMotion={settings.reducedMotion}
+            stateShapes={settings.stateShapes}
+            stillAt={asked.stillAt}
+          />
+        ) : null}
         <SignButtons onSign={setSign} />
         <TextSignForm firstText={asked.text ?? ''} onSign={setSign} />
         <FontCredit />
