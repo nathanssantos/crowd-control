@@ -525,6 +525,10 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   long sentence hints are gone. The names for screen readers do not change.
 - **In the circle, send and cancel of a waiting request are buttons like the others (decided on 01/12/2026):** same
   size, same halo, no background of their own.
+- **Review before sending is a switch on every face (decided on 02/12/2026):** the note with a pencil, filled while on.
+  In the circle it closes the top row; on the other surfaces it follows the speaker and its volume arrow. On, a spoken
+  request waits in the Claude Code input box for the person to send
+  ([ADR-0058](decisions/adr-0058-review-a-spoken-request-before-sending-it.md)).
 - **Each button has its own drawing (decided on 28/11/2026).** The microphone is the call. The ear is wake
   listening on or off. The state of each button
   reads from the drawing, without hovering. In the first version, talk and mute were two microphones.

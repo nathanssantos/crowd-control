@@ -1,6 +1,6 @@
 # ADR-0058: review a spoken request in the Claude Code input box before sending it
 
-- **Status:** proposed. The behaviour is built; the place of the switch on each surface waits for the owner
+- **Status:** accepted. The place of the switch was chosen by the owner on 02/12/2026
 - **Date:** 02/12/2026
 - **Builds on:** [ADR-0039](adr-0039-voice-on-a-project-conversation.md) (the voice on a project conversation, typed
   into its terminal), [ADR-0040](adr-0040-one-settings-registry.md) (one settings registry) and
@@ -33,7 +33,7 @@ prompt, and the terminal brain already follows a prompt the person typed as a tu
    `type_into_terminal`). The extension pastes the text in bracketed paste and leaves out the Enter. The typing still
    waits while the session shows a permission prompt, as any typing does.
 3. **A placed request opens no turn.** No "thinking", no preview, no countdown, no automatic send, no person line on
-   the face. The call stays open and listening as after any request. A request said while the conversation works is
+   the face: the text in the Claude Code box is the feedback (the owner's choice on 02/12/2026). The call stays open and listening as after any request. A request said while the conversation works is
    placed too, and the running answer goes on. A second request placed before any send goes after a space, so the
    words do not join.
 4. **The send is the person's.** When he presses Enter in Claude Code, the prompt arrives as a typed prompt and the
@@ -43,8 +43,8 @@ prompt, and the terminal brain already follows a prompt the person typed as a tu
    the time the text waits in the box.
 6. **Where text can be placed:** an attached project conversation in a VS Code terminal, and the assistant's own
    conversation while it is open in Claude Code. Where it cannot (a project conversation in another terminal program,
-   the assistant's own conversation through the Agent SDK), the request goes as with the mode off, until the owner
-   decides otherwise.
+   the assistant's own conversation through the Agent SDK), the request goes as with the mode off (the owner's choice
+   on 02/12/2026).
 7. **A text that does not reach the box leaves a failed person line** with the words, so they are not lost silently.
 8. **An answer to a notice of the service is not placed.** It belongs to the assistant, which asked the question.
 
@@ -61,4 +61,16 @@ prompt, and the terminal brain already follows a prompt the person typed as a tu
 
 - With the mode on, a project conversation answers only after the person presses Enter in the terminal.
 - `projectRequestDelayMs` has no effect while the mode is on and the conversation can be typed into.
-- The switch on the surfaces is recorded in a later section of this decision, once its place is chosen.
+
+## The switch on the face (02/12/2026)
+
+The owner chose the place, the icon and the words.
+
+1. **One component on every surface:** a switch (`role="switch"`, `aria-checked`) named "Revisar antes de enviar".
+   Its tooltip says what the click does: "Revisar antes de enviar" while off, "Enviar direto" while on. The icon is the
+   note with a pencil of the set (Phosphor `NotePencil`), drawn filled while on.
+2. **Compact circle:** it closes the top row, after Abrir no Claude Code: Modelo, Esforço, Abrir, Revisar. Both rows
+   keep four controls, so the rule that picks the size of the circle controls does not change.
+3. **Tab, side panel and larger window:** right after the speaker and its volume arrow: Ligação, Escutar, Calar,
+   Voz ▸, Revisar, then Abrir (in the tab), Modelo and Esforço.
+4. A click saves the setting in the service; every window and face follows it.
