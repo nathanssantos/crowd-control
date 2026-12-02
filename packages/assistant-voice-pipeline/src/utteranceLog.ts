@@ -18,11 +18,16 @@ export function describeEvidence(evidence: SpeechEvidence | undefined): string {
   );
 }
 
+function describeStrippedTail(characters: number | undefined): string {
+  return characters ? `subtitle tail of ${String(characters)} characters cut, ` : '';
+}
+
 export function describeHeard(
-  utterance: Pick<HeardUtterance, 'source' | 'text' | 'evidence'>,
+  utterance: Pick<HeardUtterance, 'source' | 'text' | 'strippedTailCharacters' | 'evidence'>,
 ): string {
   return (
     `voice heard (${utterance.source}): ${String(utterance.text.length)} characters, ` +
+    describeStrippedTail(utterance.strippedTailCharacters) +
     describeEvidence(utterance.evidence)
   );
 }
