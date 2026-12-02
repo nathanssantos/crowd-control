@@ -91,6 +91,7 @@ for (const frame of FRAMES) {
       level: String(LEVEL),
       still: String(STILL_AT),
       theme: frame.theme,
+      guesses: '0',
       ...(frame.shaped ?? { shapes: '0' }),
       ...(frame.reduced === true ? { reduced: '1' } : {}),
     });

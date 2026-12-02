@@ -5,6 +5,7 @@ import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
 import { faceColorsFrom, THEME_LINE_COLOR } from './tokenColors.ts';
 
 const TEAL = 'rgb(0, 128, 128)';
+const FEW_FRAMES_MS = 100;
 const REFUSED: FaceSign = { kind: 'symbol', id: 'refused', holdMs: DEFAULT_HOLD_MS };
 
 function pixelPainted(fillStyle: string): number[] {
@@ -341,6 +342,34 @@ describe('the face renderer with WebGL', () => {
     });
     expect(canvas.dataset.sign).toBe('drawing');
     expect(gl.calls.get('uniform4fv')?.length).toBeGreaterThan(0);
+    stop();
+  });
+
+  it('a still face draws its frame once and again only when what it shows changes', async () => {
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    let sign: FaceSign | null = null;
+    const stop = startFace(canvas, { ...STILL_FACE, sign: () => sign });
+    const draws = () => gl.calls.get('drawArrays')?.length ?? 0;
+    await vi.waitFor(() => {
+      expect(draws()).toBe(2);
+    });
+    await new Promise((resolve) => setTimeout(resolve, FEW_FRAMES_MS));
+    expect(draws()).toBe(2);
+    sign = REFUSED;
+    await vi.waitFor(() => {
+      expect(draws()).toBe(4);
+    });
+    stop();
+  });
+
+  it('a moving face draws every frame', async () => {
+    const gl = fakeWebgl();
+    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
+    const stop = startFace(canvas, { ...STILL_FACE, stillAt: () => null, sign: () => null });
+    await vi.waitFor(() => {
+      expect(gl.calls.get('drawArrays')?.length).toBeGreaterThanOrEqual(6);
+    });
     stop();
   });
 

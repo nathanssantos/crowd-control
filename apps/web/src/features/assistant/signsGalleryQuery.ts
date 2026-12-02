@@ -15,6 +15,7 @@ export interface GalleryQuery {
   spectrum: SpectrumPreset;
   size: GallerySize;
   reducedMotion: boolean;
+  guessStrip: boolean;
   stillAt: number | null;
   sign: string | null;
   text: string | null;
@@ -51,6 +52,7 @@ export function galleryQueryOf(search: string): GalleryQuery {
     spectrum: oneOf(SPECTRUM_PRESETS, { asked: query.get('spectrum'), fallback: 'none' }),
     size: oneOf(GALLERY_SIZES, { asked: query.get('size'), fallback: 'tab' }),
     reducedMotion: query.get('reduced') === ON,
+    guessStrip: query.get('guesses') !== OFF,
     stillAt: numberOf(query.get('still')),
     sign: query.get('sign'),
     text: query.get('text'),

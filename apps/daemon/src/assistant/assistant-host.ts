@@ -404,7 +404,7 @@ function createFaceRuntime(basics: HostBasics, parts: FaceRuntimeOptions): Assis
   const { options, clock, persona, levels } = basics;
   const { manager } = options;
   const { link } = parts;
-  return createAssistantRuntime({
+  const runtime = createAssistantRuntime({
     assistantId: ROOT_ASSISTANT_ID,
     voice: parts.voice,
     brain: parts.brainFor(link),
@@ -432,6 +432,8 @@ function createFaceRuntime(basics: HostBasics, parts: FaceRuntimeOptions): Assis
       manager.recordDictation(heard);
     },
   });
+  if (basics.state.windowStatus !== NO_WINDOW) runtime.setWindow(basics.state.windowStatus);
+  return runtime;
 }
 
 function followHandOver(runtime: AssistantRuntime, event: EventEnvelope): void {

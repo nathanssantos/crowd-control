@@ -1,6 +1,6 @@
 import type { AssistantState } from '@crowd-control/protocol';
 import { Button, Switch } from '@crowd-control/ui';
-import { type RefObject, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 import { signsGalleryWords } from './signsGalleryWords.ts';
 import type { FaceLevels } from './faceRenderer.ts';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
@@ -44,21 +44,39 @@ interface StripFaces {
 interface GuessFaceProps extends StripFaces {
   guess: Guess;
   showNames: boolean;
+  started: boolean;
 }
 
-function GuessFace({ guess, showNames, stillAt, ...faces }: GuessFaceProps) {
+function useFacesStartedOnePerFrame(total: number): number {
+  const [started, setStarted] = useState(0);
+  useEffect(() => {
+    if (started >= total) return undefined;
+    const frame = requestAnimationFrame(() => {
+      setStarted((count) => count + 1);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [started, total]);
+  return started;
+}
+
+function GuessFace({ guess, showNames, started, stillAt, ...faces }: GuessFaceProps) {
+  const still = stillAt === null ? {} : { stillAt };
   return (
     <li data-guess={guess.key} className="flex w-42 flex-col items-center gap-1">
       <div className="relative size-42 overflow-hidden rounded-full bg-surface">
-        <OscilloscopeLine
-          state={guess.state}
-          conversation={guess.conversation}
-          levels={faces.levels}
-          reducedMotion={faces.reducedMotion}
-          stateShapes={faces.stateShapes}
-          lineColor={THEME_LINE_COLOR}
-          {...(stillAt === null ? {} : { stillAt })}
-        />
+        {started ? (
+          <OscilloscopeLine
+            state={guess.state}
+            conversation={guess.conversation}
+            levels={faces.levels}
+            reducedMotion={faces.reducedMotion}
+            stateShapes={faces.stateShapes}
+            lineColor={THEME_LINE_COLOR}
+            {...still}
+          />
+        ) : null}
       </div>
       {showNames ? (
         <span className="text-xs text-ink-muted">{words.guessNames[guess.key]}</span>
@@ -70,6 +88,7 @@ function GuessFace({ guess, showNames, stillAt, ...faces }: GuessFaceProps) {
 export function SignsGuessStrip(faces: StripFaces) {
   const [order, setOrder] = useState<Guess[]>([...GUESSES]);
   const [showNames, setShowNames] = useState(false);
+  const startedFaces = useFacesStartedOnePerFrame(GUESSES.length);
   return (
     <section aria-labelledby="guess-title" className="flex flex-col gap-2">
       <h2 id="guess-title" className="text-dense font-semibold">
@@ -90,7 +109,13 @@ export function SignsGuessStrip(faces: StripFaces) {
       </div>
       <ul className="flex flex-wrap gap-3">
         {order.map((guess) => (
-          <GuessFace key={guess.key} guess={guess} showNames={showNames} {...faces} />
+          <GuessFace
+            key={guess.key}
+            guess={guess}
+            showNames={showNames}
+            started={GUESSES.indexOf(guess) < startedFaces}
+            {...faces}
+          />
         ))}
       </ul>
     </section>

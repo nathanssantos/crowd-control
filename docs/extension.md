@@ -342,6 +342,11 @@ button, the alerts and the face itself. The manifest only says "Assistente" ("As
   face spans the window and grows with it, its line too, centered with the toolbar. Notices and waiting items open
   below the toolbar, and the face shrinks to make room for them ([ADR-0036](decisions/adr-0036-native-helper.md), round 14).
 
+There is one native window for the machine. It shows the face in front, and only the person shows or hides it: focus,
+terminals, Spaces, displays and VS Code windows opening or closing never change its visibility. The full matrix of
+scenarios and transitions, and the owner's manual checklist, are in
+[ADR-0057](decisions/adr-0057-where-the-compact-widget-shows-and-hides.md).
+
 The face's controls are small icons, with no text and no background, with the tooltip on mouse hover and on keyboard
 focus. The line has the same drawing everywhere. It keeps the same height everywhere except in the large native
 window, where it grows. Only what surrounds it changes. The line's color is a single parameter, which today comes from the theme.

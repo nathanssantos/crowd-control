@@ -59,6 +59,7 @@ async function traceOf(page: Page, query: Record<string, string>): Promise<Trace
   await page.goto(
     `/assistant/signs?${new URLSearchParams({
       theme: 'dark',
+      guesses: '0',
       size: 'tab',
       shapes: '0',
       conversation: 'open',
