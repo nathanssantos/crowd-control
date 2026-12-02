@@ -6,7 +6,7 @@ import { ICON_HALO, tooltipPropsOf } from './circleRow.ts';
 import type { Refused } from './useImageAttachments.ts';
 
 const words = messages.assistant;
-export const CIRCLE_REFUSAL_SHOWN_MS = 4000;
+const CIRCLE_REFUSAL_SHOWN_MS = 4000;
 
 function Announcement({ count }: { count: number }) {
   return (
