@@ -17,7 +17,8 @@ export type VoiceEvent =
       delivering: boolean;
       problem?: 'silent' | 'permission' | 'permission_unasked' | 'permission_pending';
     }
-  | { kind: 'utterance_dropped'; reason: string };
+  | { kind: 'utterance_dropped'; reason: string }
+  | { kind: 'capture_flowing'; flowing: boolean };
 
 export type VoiceCommand =
   | { kind: 'open_microphone'; glossary: string[] }
@@ -42,6 +43,7 @@ export type VoiceCommand =
 export interface VoicePipeline {
   listen: (listener: (event: VoiceEvent) => void) => () => void;
   send: (command: VoiceCommand) => void;
+  captureFlowing?: () => boolean;
 }
 
 export interface PersonaForTurn {

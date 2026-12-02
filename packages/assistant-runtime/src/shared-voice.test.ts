@@ -69,6 +69,27 @@ describe('one voice shared by the faces of several windows', () => {
     expect(heardInDocs.map((event) => event.kind)).toEqual(['microphone_health']);
   });
 
+  it('every lane hears when the capture starts and stops delivering audio, and can ask whether it flows', () => {
+    const { pipeline, emit } = recordingPipeline();
+    const capture = { flowing: false };
+    pipeline.captureFlowing = () => capture.flowing;
+    const voice = createSharedVoice(pipeline, { firstOwner: SHOP });
+    const shop = laneEvents(voice.lane(SHOP));
+    const docsLane = voice.lane(DOCS);
+    const docs = laneEvents(docsLane);
+    capture.flowing = true;
+    emit({ kind: 'capture_flowing', flowing: true });
+    expect(shop).toEqual([{ kind: 'capture_flowing', flowing: true }]);
+    expect(docs).toEqual([{ kind: 'capture_flowing', flowing: true }]);
+    expect(docsLane.captureFlowing?.()).toBe(true);
+  });
+
+  it('a lane of a pipeline that does not report its capture does not claim to', () => {
+    const { pipeline } = recordingPipeline();
+    const voice = createSharedVoice(pipeline, { firstOwner: SHOP });
+    expect(voice.lane(SHOP).captureFlowing).toBeUndefined();
+  });
+
   it('a speech of another lane waits until the speech in progress ends, and keeps its voice', () => {
     const rig = recordingPipeline();
     const shared = createSharedVoice(rig.pipeline, { firstOwner: SHOP });
