@@ -103,35 +103,22 @@ test('a reload of the tab keeps it signed in, with the token only handed over in
   await fresh.close();
 });
 
-test("in a tab of VS Code, with a project conversation attached, the mode button names that conversation's Claude Code mode and follows its change", async ({
+test('in a tab of VS Code, attached to a project conversation or not, the face shows no mode button', async ({
   page,
 }) => {
-  const readOnly = 'O modo muda no próprio Claude Code, com shift+tab.';
-  await post(page, '/settings', { assistant: { autonomy: 'manual' } });
   await postToService(page, '/assistant/conversation', {
     project: { sessionId: 'scripted-vscode' },
   });
   try {
     const face = await openInATab(page);
     const row = face.locator('[data-controls]');
-    const automatic = row.getByRole('button', {
-      name: `Modo do Claude Code: automático. ${readOnly}`,
-    });
-    await expect(automatic).toHaveAttribute('aria-pressed', 'true');
-    await automatic.hover();
-    await expect(face.getByRole('tooltip')).toHaveText('Modo do Claude Code: automático');
-    await postToService(page, '/assistant/simulate', {
-      kind: 'conversation_mode',
-      permissionMode: 'acceptEdits',
-    });
-    await expect(
-      row.getByRole('button', { name: `Modo do Claude Code: aceitar edições. ${readOnly}` }),
-    ).toHaveAttribute('aria-pressed', 'false');
+    await expect(row.getByRole('button', { name: 'Ligação' })).toBeVisible();
+    await expect(face.getByRole('button', { name: /modo/iu })).toHaveCount(0);
     await postToService(page, '/assistant/conversation', { sessionId: null });
-    await expect(row.getByRole('button', { name: 'Modo manual' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Ligação' })).toBeVisible();
+    await expect(face.getByRole('button', { name: /modo/iu })).toHaveCount(0);
   } finally {
     await postToService(page, '/assistant/conversation', { sessionId: null });
-    await post(page, '/settings', { assistant: { autonomy: 'auto' } });
   }
 });
 

@@ -529,7 +529,7 @@ async function tabTo(page: Page, widget: FrameLocator, label: string) {
 }
 
 for (const side of [168, 300]) {
-  test(`at ${String(side)} points the circle shows Calar between wake listening and the mode, off at rest, and it silences the voice by click and by keyboard`, async ({
+  test(`at ${String(side)} points the circle shows Calar after wake listening, off at rest, and it silences the voice by click and by keyboard`, async ({
     page,
   }) => {
     mkdirSync(SHOTS, { recursive: true });
@@ -546,7 +546,7 @@ for (const side of [168, 300]) {
         await row
           .getByRole('button')
           .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-      ).toEqual(['Ligação', `Escutar o "Ei ${NAME}"`, 'Calar', 'Modo manual']);
+      ).toEqual(['Ligação', `Escutar o "Ei ${NAME}"`, 'Calar']);
       const stop = row.getByRole('button', { name: 'Calar' });
       await expect(stop).toBeDisabled();
       const geometry = await widget.locator('[data-window-drag]').evaluate((circle) => {
@@ -756,7 +756,7 @@ for (const side of [160, 168, 240, 300, 480]) {
         { row: 'top' as const, labels: await enabledLabelsOf(widget, '[data-controls-top]') },
         { row: 'bottom' as const, labels: await enabledLabelsOf(widget, '[data-controls]') },
       ];
-      expect(rows.map(({ labels }) => labels.length)).toEqual([3, 3]);
+      expect(rows.map(({ labels }) => labels.length)).toEqual([3, 2]);
       for (const { row, labels } of rows) {
         for (const label of labels) {
           await tabTo(page, widget, label);
@@ -779,26 +779,6 @@ for (const side of [160, 168, 240, 300, 480]) {
     }
   });
 }
-
-test('the mode shows only with the other controls, and the button that comes back shows the mode chosen', async ({
-  page,
-}) => {
-  const widget = await openCircle(page, 'dark', BACKDROPS.dark);
-  const opacity = opacityOf(widget);
-  await expect.poll(opacity).toBe('0');
-  await expect(widget.locator('[data-mode-mark]')).toHaveCount(0);
-  await relayPointer(widget, 'h1');
-  await expect.poll(opacity).toBe('1');
-  await widget.getByRole('button', { name: 'Modo manual' }).click();
-  await relayPointer(widget, null);
-  await expect.poll(opacity).toBe('0');
-  await relayPointer(widget, 'h1');
-  await expect.poll(opacity).toBe('1');
-  await expect(widget.getByRole('button', { name: 'Modo automático' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-});
 
 test('the page lets the glass show: no layer paints more than the light tint, the line and the watermark read, and the icons read on their halo', async ({
   page,
@@ -1118,10 +1098,9 @@ test('attached to a project conversation, the folder name marks the bottom of th
   }
 });
 
-test("attached to a project conversation, the mode button follows that conversation's Claude Code mode as it changes, and detached it shows the assistant's own again", async ({
+test('attached to a project conversation or not, the circle shows no mode button', async ({
   page,
 }) => {
-  const readOnly = 'O modo muda no próprio Claude Code, com shift+tab.';
   await postToService(page, '/assistant/conversation', {
     project: { sessionId: 'scripted-vscode' },
   });
@@ -1130,32 +1109,12 @@ test("attached to a project conversation, the mode button follows that conversat
     await relayPointer(widget, 'h1');
     await expect.poll(opacityOf(widget)).toBe('1');
     const controls = widget.locator('[data-controls]');
-    await expect(
-      controls.getByRole('button', { name: `Modo do Claude Code: automático. ${readOnly}` }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    await relayPointer(widget, '[data-controls] button[aria-label^="Modo do Claude Code"] svg');
-    await expect(widget.getByRole('tooltip')).toHaveText('Modo do Claude Code: automático');
-    await postToService(page, '/assistant/simulate', {
-      kind: 'conversation_mode',
-      permissionMode: 'plan',
-    });
-    const plan = controls.getByRole('button', { name: `Modo do Claude Code: plano. ${readOnly}` });
-    await expect(plan).toHaveAttribute('aria-pressed', 'false');
-    await expect(plan).toHaveAttribute('aria-disabled', 'true');
-    await relayPointer(widget, 'h1');
-    await relayPointer(widget, '[data-controls] button[aria-label^="Modo do Claude Code"] svg');
-    await expect(widget.getByRole('tooltip')).toHaveText('Modo do Claude Code: plano');
-    mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: join(SHOTS, 'circle-conversation-mode-plan.png') });
-    await plan.click({ force: true });
-    await expect(plan).toBeVisible();
+    await expect(controls.getByRole('button', { name: 'Ligação' })).toBeVisible();
+    await expect(widget.getByRole('button', { name: /modo/iu })).toHaveCount(0);
     await postToService(page, '/assistant/conversation', { sessionId: null });
-    await expect(controls.getByRole('button', { name: 'Modo manual' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    await expect(controls.getByRole('button', { name: 'Ligação' })).toBeVisible();
+    await expect(widget.getByRole('button', { name: /modo/iu })).toHaveCount(0);
   } finally {
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await postToService(page, '/assistant/conversation', { sessionId: null });
   }
 });
