@@ -20,7 +20,6 @@ import {
   DotsThreeIcon as DotsThreeGlyph,
   EarIcon as EarGlyph,
   EarSlashIcon as EarSlashGlyph,
-  FastForwardIcon as FastForwardGlyph,
   FolderIcon as FolderGlyph,
   GaugeIcon as GaugeGlyph,
   HandPalmIcon as HandPalmGlyph,
@@ -314,10 +313,6 @@ export function StopSpeakingIcon(props: IconProps) {
   return createElement(Drawn, { glyph: StopCircleGlyph, ...props });
 }
 
-export function ManualModeIcon(props: IconProps) {
-  return createElement(Drawn, { glyph: HandPalmGlyph, ...props });
-}
-
 export function ModelIcon(props: IconProps) {
   return createElement(Drawn, { glyph: BrainGlyph, ...props });
 }
@@ -340,8 +335,4 @@ export function PreviewVoiceIcon(props: IconProps) {
 
 export function InstallVoiceIcon(props: IconProps) {
   return createElement(Drawn, { glyph: CloudArrowDownGlyph, ...props });
-}
-
-export function AutoModeIcon(props: IconProps) {
-  return createElement(Drawn, { glyph: FastForwardGlyph, ...props });
 }
