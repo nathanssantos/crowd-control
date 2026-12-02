@@ -95,3 +95,11 @@ that mode, but only as a single `terminalPermissionMode`, and only from the prom
 **Limits.** A switch made while the session is idle reaches the face at the next transcript write or hook: Claude
 Code reports no switch at the moment of the key. Model and effort keep their two-way sync (`/model`, `/effort`, or a
 restart with flags).
+
+**The mode button was removed (01/12/2026).** The owner removed the mode button from every surface: the compact
+circle, the tab, the side panel and the large window. Points 1 to 5 above no longer hold. The project conversation no
+longer carries `permissionMode`, the service no longer reads it from the conversation's hooks or transcript, the
+scripted `conversation_mode` simulation is gone, and the VS Code status bar no longer names the conversation's mode.
+What stays: the single `terminalPermissionMode` from the prompt and stop hooks, as before this section, and the
+title that follows the observed session. The assistant's own `autonomy` setting stays. It still changes by voice and
+by the VS Code command "Trocar o modo do assistente", and the status bar tooltip still names it.

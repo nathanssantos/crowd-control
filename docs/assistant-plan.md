@@ -138,7 +138,7 @@ removing a connector, turning a switch off) is free. "Takes effect" says when th
 | One assistant per folder | **Each folder open in VS Code can have its own assistant, which you talk to the way you talk to TARS (decided).** It comes after the first conversation with TARS; the settings are born as a list already. See section 15 |
 | Each project's rules | **It follows what each project already follows (decided):** the rules in the `CLAUDE.md` files, the rule `.md` files and the memory come in when the subject is that project. See section 6.3 |
 | Secret files | **You can let it access the `.env` files and the like, to operate what needs them (decided).** See section 6.2 |
-| Autonomy | **Two modes, automatic and manual, switched by a button in its window.** The default is automatic **(decided on 29/11/2026)**. See section 9 |
+| Autonomy | **Two modes, automatic and manual, switched by voice or by the VS Code command (the button left the window on 01/12/2026).** The default is automatic **(decided on 29/11/2026)**. See section 9 |
 | How you authorize | **In any form, and in part (decided):** not only "pode" ("go ahead"), and it understands "só os dois primeiros" ("only the first two") |
 | Request to an agent | **Without asking only when it repeats what you asked (decided).** If the idea came from it, from a message, from a page or from another agent, it asks for authorization |
 | Screen only | **Production, irreversible deletion and agent permission (decided):** never by voice alone. It brings up the screen and you click |
@@ -517,7 +517,7 @@ accessibility and automation (apps and windows), screen recording (only if it ne
 - **The face buttons are discreet (decided):** icon only, small, with no label and no fill, with the tooltip on hover.
   The name of each one still exists for screen readers.
 - **In the compact circle the tooltips are short (decided on 01/12/2026):** a few words, with no period ("Ligar",
-  "Calar", "Modo: automático"). The top row opens its tooltips below the button and the bottom row above, toward the
+  "Calar", "Desligar"). The top row opens its tooltips below the button and the bottom row above, toward the
   middle, always inside the window.
 - **The same short tooltips on every format (decided on 01/12/2026):** the tab, the side panel and the large window
   show the same words as the circle for the same button, keeping their own placement and never cut by the window. The
@@ -525,10 +525,11 @@ accessibility and automation (apps and windows), screen recording (only if it ne
 - **In the circle, send and cancel of a waiting request are buttons like the others (decided on 01/12/2026):** same
   size, same halo, no background of their own.
 - **Each button has its own drawing (decided on 28/11/2026).** The microphone is the call. The ear is wake
-  listening on or off. The hand and the double arrow are manual and automatic mode. The state of each button
+  listening on or off. The state of each button
   reads from the drawing, without hovering. In the first version, talk and mute were two microphones.
-- **The mode button (decided on 28/11/2026)** switches between manual and automatic, like shift+tab in Claude Code.
-  See section 9.1.
+- **No mode button (decided on 01/12/2026).** The mode button left every surface: the circle, the tab, the side
+  panel and the large window. The mode of section 9.1 still changes by voice and by the VS Code command. Until then a
+  button switched between manual and automatic, like shift+tab in Claude Code.
 - **Model and effort on the face (decided on 28/11/2026).** Two selectors change the conversation model and the
   reasoning effort level. The list of models and the levels each one accepts come from Claude Code itself.
 - **The name is a watermark (decided on 28/11/2026).** The assistant's name sits in capitals, in large letters,
@@ -538,8 +539,8 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   takes the space from the top of the tab. It keeps only the name in the background, the line and the buttons that
   appear with the mouse. The state still exists for screen readers.
 - **At rest, the face shows no button at all (decided on 28/11/2026).** The controls only appear when the mouse enters
-  the face, and disappear when it leaves. The mode button follows the same rule: at rest there is no mode mark
-  **(decided on 29/11/2026)**. The mode is still announced to screen reader users and in the status bar tooltip.
+  the face, and disappear when it leaves. At rest there is no mode mark **(decided on 29/11/2026)**. The mode is
+  still named in the status bar tooltip.
 - **The compact circle is larger (decided on 29/11/2026):** 240 points by default, and it can grow up to 480.
 - The face shows what waits for authorization, item by item, with a button on each, and what only counts with a click.
 
