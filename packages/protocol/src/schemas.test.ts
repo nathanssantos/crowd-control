@@ -9,6 +9,7 @@ import {
   voiceInstallPath,
 } from './assistant.ts';
 import { featureIsOn } from './model.ts';
+import { PLAN_APPROVAL_TOOL, waitKindOf } from './observation.ts';
 import { DEFAULT_PORT, LOOPBACK_HOST, serviceRecordSchema } from './service.ts';
 import {
   connectionFixSchema,
@@ -239,5 +240,14 @@ describe('project conversation options', () => {
     expect(projectOptionsBodySchema.safeParse({ model: 'opus' }).success).toBe(true);
     expect(projectOptionsBodySchema.safeParse({ effort: 'high' }).success).toBe(true);
     expect(projectOptionsBodySchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('what a session of the terminal waits for', () => {
+  it('a plan approval is told apart from a permission, and the other kinds stay as they are', () => {
+    expect(waitKindOf({ kind: 'permission', toolName: PLAN_APPROVAL_TOOL })).toBe('plan');
+    expect(waitKindOf({ kind: 'permission', toolName: 'Bash' })).toBe('permission');
+    expect(waitKindOf({ kind: 'question', toolName: 'AskUserQuestion' })).toBe('question');
+    expect(waitKindOf({ kind: 'other', toolName: null })).toBe('other');
   });
 });
