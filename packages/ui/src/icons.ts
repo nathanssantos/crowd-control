@@ -41,6 +41,7 @@ import {
   SparkleIcon as SparkleGlyph,
   SpeakerHighIcon as SpeakerHighGlyph,
   SpeakerSlashIcon as SpeakerSlashGlyph,
+  StopIcon as StopGlyph,
   StopCircleIcon as StopCircleGlyph,
   TerminalWindowIcon as TerminalWindowGlyph,
   TrashIcon as TrashGlyph,
@@ -310,7 +311,7 @@ export function NotListeningIcon(props: IconProps) {
 }
 
 export function StopSpeakingIcon(props: IconProps) {
-  return createElement(Drawn, { glyph: StopCircleGlyph, ...props });
+  return createElement(Drawn, { glyph: StopGlyph, ...props });
 }
 
 export function ModelIcon(props: IconProps) {

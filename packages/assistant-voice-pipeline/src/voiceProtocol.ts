@@ -42,6 +42,7 @@ const voiceEventSchemas = {
     corrections: z
       .array(z.object({ heard: z.string(), term: z.string(), rule: z.string().optional() }))
       .optional(),
+    strippedTailCharacters: z.number().int().nonnegative().optional(),
     evidence: speechEvidenceSchema.optional(),
   }),
   'utterance.dropped': z.object({
