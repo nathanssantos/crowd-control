@@ -638,6 +638,7 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
     lookWeightsOf({ look: inputs.look(), rest: inputs.rest(), timeline, nowMs: last }),
   );
   let frameId = 0;
+  let lastStillFrame: string | null = null;
 
   const render = (now: number) => {
     const elapsedS = Math.min((now - last) / MS_PER_SECOND, LONGEST_STEP_S);
@@ -654,13 +655,16 @@ export function startFace(canvas: HTMLCanvasElement, inputs: FaceInputs): () => 
       sign: drawing === null ? 'none' : 'drawing',
       showing: showingOf(timeline),
     });
-    painter.draw({
+    const frame = {
       ...size,
       ...state,
       glitches: stepped.motion.glitches,
       colors: colors.current(),
       drawing,
-    });
+    };
+    const stillFrame = inputs.stillAt() === null ? null : JSON.stringify(frame);
+    if (stillFrame === null || stillFrame !== lastStillFrame) painter.draw(frame);
+    lastStillFrame = stillFrame;
     frameId = requestAnimationFrame(render);
   };
   frameId = requestAnimationFrame(render);
