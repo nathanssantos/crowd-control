@@ -224,6 +224,7 @@ export type WindowMenuEntry = z.input<typeof menuEntry>;
 const windowState = z.strictObject({
   visible: z.boolean(),
   onScreen: z.boolean(),
+  seen: z.boolean(),
   mode: windowMode,
   frame: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
   interactive: z.boolean(),
@@ -511,6 +512,8 @@ export const commandSchemas = {
     result: windowState,
   },
   'window.state': { params: empty, result: windowState },
+  'window.followPerson': { params: empty, result: windowState },
+  'test.windowReopen': { params: empty, result: windowState },
   'test.menuSelect': {
     params: z.strictObject({ id: z.string() }),
     result: z.strictObject({ selected: z.string() }),

@@ -43,6 +43,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     var pendingSave: DispatchWorkItem?
     var pendingCompact = false
     var glassChoice = StoredGlass.standard
+    var seenWhenLastTold = false
     var keyWait: NSObjectProtocol?
 
     static let storeFileName = "window.json"
@@ -193,7 +194,20 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     }
 
     func changed() {
+        seenWhenLastTold = seen
         onChange?(state())
+    }
+
+    var seen: Bool {
+        guard visible else { return false }
+        return offscreen || active.occlusionState.contains(.visible)
+    }
+
+    func reopen() {
+        guard currentURL != nil else { return }
+        visible = true
+        present()
+        changed()
     }
 
     func takeKeyboard() {
@@ -233,6 +247,11 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
             pendingCompact = false
             setMode(.widget)
         }
+        changed()
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === active, seen != seenWhenLastTold else { return }
         changed()
     }
 
@@ -278,10 +297,19 @@ extension AssistantWindowController {
             widget.orderFrontRegardless()
             widget.invalidateShadow()
         } else {
-            NSApp.activate()
-            window.makeKeyAndOrderFront(nil)
+            bringTheWindowToThePerson()
         }
         applyMouse()
+    }
+
+    func bringTheWindowToThePerson() {
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        let elsewhere = !fullScreen && !window.isOnActiveSpace
+        let kept = window.collectionBehavior
+        if elsewhere { window.collectionBehavior = kept.union(.moveToActiveSpace) }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        if elsewhere { window.collectionBehavior = kept }
     }
 
     func applyLevel() {

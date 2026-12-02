@@ -201,6 +201,8 @@ private func exerciseWindow(_ checker: ShapeChecker, _ client: HelperClient, dir
     try checker.command(client, CommandName.testMenuSelect, ["id": "ask.later"])
     try checker.event(try client.waitForEvent(EventName.windowMenuSelected, timeout: 2))
     try checker.command(client, CommandName.windowHide)
+    try checker.command(client, CommandName.testWindowReopen)
+    try checker.command(client, CommandName.windowFollowPerson)
 }
 
 @Suite(.serialized) struct TheRealHelperMatchesTheSharedFixture {

@@ -47,6 +47,20 @@ extension Helper {
                 return controller.state()
             }
         }
+        handlers[CommandName.windowFollowPerson] = { [unowned self] _, respond in
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.followPerson()
+                return controller.state()
+            }
+        }
+        handlers[CommandName.testWindowReopen] = { [unowned self] _, respond in
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.reopen()
+                return controller.state()
+            }
+        }
         handlers[CommandName.windowHide] = { [unowned self] _, respond in
             self.onMain(respond) {
                 let controller = self.windowController()

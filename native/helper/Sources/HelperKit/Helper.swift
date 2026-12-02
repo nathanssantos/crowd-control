@@ -116,6 +116,8 @@ public final class Helper {
             self.broadcast(phase == "pressed" ? EventName.hotkeyPressed : EventName.hotkeyReleased, ["hotkey": spec])
         }
         hotkeys.install()
+        dockReopen.reopened = { [weak self] in self?.assistantWindow?.reopen() }
+        NSApp.delegate = dockReopen
         watchLifetime()
         let ready: JSONValue = ["event": "helper.ready", "data": helloResult()]
         FileHandle.standardOutput.write(ready.lineEncoded)
@@ -255,6 +257,7 @@ public final class Helper {
     }
 
     var assistantWindow: AssistantWindowController?
+    let dockReopen = DockReopen()
 
 }
 

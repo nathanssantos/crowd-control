@@ -166,6 +166,7 @@ extension AssistantWindowController {
         return [
             "visible": .bool(visible),
             "onScreen": .bool(active.isVisible),
+            "seen": .bool(seen),
             "mode": .string(mode.rawValue),
             "frame": [
                 "x": .number(Double(frame.origin.x)),
