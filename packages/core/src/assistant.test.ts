@@ -59,6 +59,7 @@ describe('the view of the assistant', () => {
       audioDevices: null,
       front: null,
       windows: {},
+      attachments: [],
     });
   });
 
@@ -404,6 +405,29 @@ describe('the face of each window', () => {
     ]);
     expect(assistantViewOfWindow({ assistant: view }, SHOP).projectVoice?.voice).toBe('pf_dora');
     expect(view.projectVoice).toBeNull();
+  });
+
+  it('the images attached on the face of a window stay on that face, apart from the front one', () => {
+    const image = { id: 'image-1', mediaType: 'image/png' as const, bytes: 120 };
+    const view = applyAll([
+      { type: 'assistant.attachments_changed', payload: { attachments: [image], folder: SHOP } },
+    ]);
+    expect(assistantViewOfWindow({ assistant: view }, SHOP).attachments).toEqual([image]);
+    expect(assistantViewOfWindow({ assistant: view }, DOCS).attachments).toEqual([]);
+    expect(view.attachments).toEqual([]);
+  });
+
+  it('a list of attached images without a folder belongs to the face with no window', () => {
+    const image = { id: 'image-1', mediaType: 'image/webp' as const, bytes: 9 };
+    const attached = applyAll([
+      { type: 'assistant.attachments_changed', payload: { attachments: [image] } },
+    ]);
+    expect(attached.attachments).toEqual([image]);
+    const cleared = applyToAssistant(
+      attached,
+      envelope(9, { type: 'assistant.attachments_changed', payload: { attachments: [] } }),
+    );
+    expect(cleared.attachments).toEqual([]);
   });
 
   it('the face of a window is the same object while nothing changes, so a screen can select it', () => {

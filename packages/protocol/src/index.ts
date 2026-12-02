@@ -1,5 +1,6 @@
 export * from './accounts.ts';
 export * from './adapter.ts';
+export * from './assistant-attachments.ts';
 export * from './assistant-gate.ts';
 export * from './assistant-service.ts';
 export * from './api.ts';

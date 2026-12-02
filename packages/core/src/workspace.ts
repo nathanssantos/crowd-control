@@ -238,6 +238,7 @@ const WORKSPACE_HANDLERS: WorkspaceHandlers = {
   'assistant.persona_loaded': toAssistant,
   'assistant.project_voice_changed': toAssistant,
   'assistant.audio_devices_changed': toAssistant,
+  'assistant.attachments_changed': toAssistant,
   'assistant.gate.proposed': toAssistant,
   'assistant.gate.shown': toAssistant,
   'assistant.gate.read_out': toAssistant,
