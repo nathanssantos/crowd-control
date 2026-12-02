@@ -670,15 +670,12 @@ export const messages = {
       openInClaudeCode: 'Abrir no Claude Code',
       openingInClaudeCode: 'Abrindo no Claude Code',
       handedOver: 'Aberta no Claude Code',
-      sendNow: 'Mandar agora',
-      cancelRequest: 'Cancelar',
+      sendNow: 'Mandar agora (Enter)',
+      cancelRequest: 'Cancelar (Esc)',
+      voiceSwitch: (on: boolean) => (on ? 'Desligar a voz' : 'Ligar a voz'),
     },
     volume: 'Volume da voz',
     volumeButton: 'Volume e voz',
-    voiceSwitchHint: (on: boolean, percent: number) =>
-      on
-        ? `Voz ligada, volume em ${String(percent)}%. Clique para desligar.`
-        : 'Voz desligada: a resposta vem só em texto. Clique para ligar.',
     stopWork: 'Parar',
     modelLabel: 'Modelo',
     effortLabel: 'Esforço',

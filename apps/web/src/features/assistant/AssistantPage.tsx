@@ -1021,7 +1021,7 @@ function SpeakerSplitButton({
     <div data-speaker="" className="inline-flex items-center">
       <IconButton
         label={words.voiceOn}
-        tooltip={words.voiceSwitchHint(on, Math.round(settings.speechVolume * WHOLE))}
+        tooltip={words.tooltips.voiceSwitch(on)}
         size="sm"
         role="switch"
         aria-checked={on}

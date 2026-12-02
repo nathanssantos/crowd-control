@@ -656,7 +656,7 @@ describe('a request waiting before it goes to a project', () => {
     expect(regions).toContain('Pedido corrigido: roda os testes do carrinho');
   });
 
-  it('in the circle, the text fits two lines and the whole of it is in the accessible text, with send and cancel', () => {
+  it('in the circle, the text fits two lines and the whole of it is in the accessible text, with send and cancel and their keys', async () => {
     window.history.replaceState(null, '', '/assistant?surface=widget');
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 240 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 240 });
@@ -673,7 +673,11 @@ describe('a request waiting before it goes to a project', () => {
           },
         ),
       ).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Mandar agora' })).toBeInTheDocument();
+      const send = screen.getByRole('button', { name: 'Mandar agora' });
+      expect(await hoveredTooltipOf(send)).toBe('Mandar agora (Enter)');
+      expect(
+        await hoveredTooltipOf(screen.getByRole('button', { name: 'Cancelar o pedido' })),
+      ).toBe('Cancelar (Esc)');
       expect(screen.queryByRole('button', { name: 'Ligação' })).toBeNull();
     } finally {
       window.history.replaceState(null, '', '/');
@@ -1572,6 +1576,21 @@ describe.each(Object.keys(FULL_SURFACES) as (keyof typeof FULL_SURFACES)[])(
       expect(await hoveredTooltipOf(screen.getByRole('button', { name: 'Parar' }))).toBe('Parar');
     });
 
+    it('the voice switch says Desligar a voz when on and Ligar a voz when off', async () => {
+      const { unmount } = renderFace({ settings: { voiceOn: true } });
+      expect(await hoveredTooltipOf(screen.getByRole('switch', { name: 'Voz' }))).toBe(
+        'Desligar a voz',
+      );
+      expect(await hoveredTooltipOf(screen.getByRole('button', { name: 'Volume e voz' }))).toBe(
+        'Volume e voz',
+      );
+      unmount();
+      renderFace({ settings: { voiceOn: false } });
+      expect(await hoveredTooltipOf(screen.getByRole('switch', { name: 'Voz' }))).toBe(
+        'Ligar a voz',
+      );
+    });
+
     it('while it opens in Claude Code the button says Abrindo no Claude Code', async () => {
       const { user } = renderFace({
         client: { assistantOpenInClaudeCode: () => new Promise(() => undefined) },
@@ -1589,7 +1608,7 @@ describe.each(Object.keys(FULL_SURFACES) as (keyof typeof FULL_SURFACES)[])(
       ).toBe('Aberta no Claude Code');
     });
 
-    it('a request waiting says Mandar agora and Cancelar', async () => {
+    it('a request waiting says Mandar agora (Enter) and Cancelar (Esc)', async () => {
       renderFace({
         status: {
           projectConversation: {
@@ -1610,10 +1629,10 @@ describe.each(Object.keys(FULL_SURFACES) as (keyof typeof FULL_SURFACES)[])(
       const pending = screen.getByRole('region', { name: 'Pedido esperando' });
       expect(
         await hoveredTooltipOf(within(pending).getByRole('button', { name: 'Mandar agora' })),
-      ).toBe('Mandar agora');
+      ).toBe('Mandar agora (Enter)');
       expect(
         await hoveredTooltipOf(within(pending).getByRole('button', { name: 'Cancelar o pedido' })),
-      ).toBe('Cancelar');
+      ).toBe('Cancelar (Esc)');
     });
   },
 );
