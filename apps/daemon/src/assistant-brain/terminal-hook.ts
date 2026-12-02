@@ -38,7 +38,6 @@ export interface HookTarget {
   ended: () => void;
   sessionSeen?: (sessionId: string) => void;
   waiting?: (waits: boolean) => void;
-  modeSeen?: (permissionMode: string) => void;
 }
 
 const WAITS_FOR_AN_ANSWER = 'PermissionRequest';
@@ -110,7 +109,6 @@ const NO_CONTENT: HookAnswer = { status: 204 };
 
 function noteHookState(target: HookTarget, hook: ParsedHook): void {
   if (hook.session_id !== undefined) target.sessionSeen?.(hook.session_id);
-  if (hook.permission_mode !== undefined) target.modeSeen?.(hook.permission_mode);
   if (hook.hook_event_name === WAITS_FOR_AN_ANSWER) target.waiting?.(true);
   if (MOVED_ON.has(hook.hook_event_name)) target.waiting?.(false);
 }

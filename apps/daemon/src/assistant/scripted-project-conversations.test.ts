@@ -37,7 +37,6 @@ describe('the scripted project conversations', () => {
         canType: true,
         model: 'sonnet',
         effort: 'high',
-        permissionMode: 'auto',
         optionsControl: 'typed',
       },
     ]);
@@ -83,15 +82,5 @@ describe('the scripted project conversations', () => {
     expect(shown.at(-1)).toBeNull();
     expect(choice.list(FOLDER).attached).toBeNull();
     expect(choice.detach(FOLDER, ASKED)).toBe(false);
-  });
-
-  it('a mode switched in the attached conversation shows on it, and with none attached nothing is shown', async () => {
-    const { choice, shown } = scripted();
-    expect(choice.modeSeen('plan')).toBe(false);
-    expect(shown).toEqual([]);
-    await choice.attach(FOLDER, { sessionId: 'scripted-vscode' });
-    expect(choice.modeSeen('plan')).toBe(true);
-    expect(shown.at(-1)).toMatchObject({ sessionId: 'scripted-vscode', permissionMode: 'plan' });
-    expect(choice.list(FOLDER).attached?.permissionMode).toBe('plan');
   });
 });

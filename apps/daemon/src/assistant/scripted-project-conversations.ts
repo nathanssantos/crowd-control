@@ -22,7 +22,7 @@ const SCRIPTED_SESSIONS: readonly ProjectSession[] = [
   },
 ];
 const SCRIPTED_TERMINAL = 'scripted-terminal';
-const SCRIPTED_SEEN = { model: 'sonnet', effort: 'high', permissionMode: 'auto' } as const;
+const SCRIPTED_SEEN = { model: 'sonnet', effort: 'high' } as const;
 
 function optionsControlOf(place: ProjectSession['place'] | undefined) {
   if (place === 'vscode') return 'typed' as const;
@@ -30,13 +30,9 @@ function optionsControlOf(place: ProjectSession['place'] | undefined) {
   return 'restart' as const;
 }
 
-export interface ScriptedProjectConversations extends ProjectConversationChoice {
-  modeSeen: (permissionMode: string) => boolean;
-}
-
 export function createScriptedProjectConversations(
   setProjectConversation: (conversation: ProjectConversation | null) => void,
-): ScriptedProjectConversations {
+): ProjectConversationChoice {
   let attached: ProjectConversation | null = null;
   return {
     list: (folder) => ({ folder, attached, sessions: [...SCRIPTED_SESSIONS] }),
@@ -67,12 +63,6 @@ export function createScriptedProjectConversations(
       if (attached === null) return false;
       attached = null;
       setProjectConversation(null);
-      return true;
-    },
-    modeSeen: (permissionMode) => {
-      if (attached === null) return false;
-      attached = { ...attached, permissionMode };
-      setProjectConversation(attached);
       return true;
     },
   };

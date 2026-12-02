@@ -85,32 +85,6 @@ describe('the model and effort a transcript line shows', () => {
   });
 });
 
-const modeEntry = (permissionMode: string) =>
-  line({ type: 'permission-mode', permissionMode, sessionId: 'session-1' });
-const typedPrompt = (permissionMode: string, extra: object = {}) =>
-  line({
-    type: 'user',
-    isSidechain: false,
-    permissionMode,
-    message: { role: 'user', content: 'roda os testes' },
-    ...extra,
-  });
-
-describe('the permission mode a transcript line shows', () => {
-  it('the mode entry Claude Code writes, and a prompt typed in a mode, name the mode', () => {
-    expect(optionsSeenIn(modeEntry('auto'))).toEqual({ permissionMode: 'auto' });
-    expect(optionsSeenIn(typedPrompt('acceptEdits'))).toEqual({ permissionMode: 'acceptEdits' });
-  });
-
-  it('a subagent prompt, an empty mode and a mode on any other entry name nothing', () => {
-    expect(optionsSeenIn(typedPrompt('plan', { isSidechain: true }))).toBeNull();
-    expect(optionsSeenIn(modeEntry(''))).toBeNull();
-    expect(
-      optionsSeenIn(line({ type: 'mode', mode: 'normal', permissionMode: 'plan' })),
-    ).toBeNull();
-  });
-});
-
 function watched(initial: string) {
   const folder = mkdtempSync(join(tmpdir(), 'crowd-control-options-'));
   const first = join(folder, 'first.jsonl');
@@ -189,14 +163,6 @@ describe('watching the transcript of an attached conversation', () => {
     writeFileSync(second, `${answeredBy('claude-haiku-5-5')}\n`);
     tick();
     expect(reported).toEqual([{ model: 'claude-haiku-5-5' }]);
-  });
-
-  it('a mode switched in the terminal is reported from the line appended for it', () => {
-    const { first, reported, tick } = watched(`${modeEntry('auto')}\n`);
-    expect(reported).toEqual([{ permissionMode: 'auto' }]);
-    appendFileSync(first, `${modeEntry('plan')}\n`);
-    tick();
-    expect(reported).toEqual([{ permissionMode: 'auto' }, { permissionMode: 'plan' }]);
   });
 
   it('stopped, it reads no more', () => {
