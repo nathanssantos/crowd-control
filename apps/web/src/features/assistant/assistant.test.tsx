@@ -783,6 +783,84 @@ describe('the model and the effort in the circle', () => {
   });
 });
 
+describe('the voice switch in the circle', () => {
+  afterEach(backToTheBrowser);
+
+  function bottomRow(): HTMLElement {
+    const row = document.querySelector<HTMLElement>('[data-controls]');
+    if (row === null) throw new Error('the bottom row is missing');
+    return row;
+  }
+
+  it('comes after Calar in the bottom row, as the switch of the tab, with no volume arrow', async () => {
+    inCircle();
+    renderFace({ wakeByVoice: false, settings: { voiceOn: true, speechVolume: 0.6 } });
+    expect(document.documentElement.dataset.surface).toBe('widget-compact');
+    expect(
+      Array.from(bottomRow().querySelectorAll('button'), (button) =>
+        button.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Ligação', WAKE_LISTENING, 'Calar', 'Voz']);
+    const speaker = within(bottomRow()).getByRole('switch', { name: 'Voz' });
+    expect(speaker).toHaveAttribute('aria-checked', 'true');
+    expect(await hoveredTooltipOf(speaker)).toBe('Desligar a voz');
+    expect(screen.queryByRole('button', { name: 'Volume e voz' })).toBeNull();
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('one click turns the voice off without touching the volume, and the next turns it back on', async () => {
+    inCircle();
+    const { updateSettings, user, unmount } = renderFace({
+      settings: { voiceOn: true, speechVolume: 0.6 },
+    });
+    await user.click(within(bottomRow()).getByRole('switch', { name: 'Voz' }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+    unmount();
+    const off = renderFace({ settings: { voiceOn: false, speechVolume: 0.6 } });
+    const speaker = within(bottomRow()).getByRole('switch', { name: 'Voz' });
+    expect(speaker).toHaveAttribute('aria-checked', 'false');
+    expect(await hoveredTooltipOf(speaker)).toBe('Ligar a voz');
+    await off.user.click(speaker);
+    expect(off.updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: true } });
+  });
+
+  it('draws the same speaker as the tab, slashed when nothing would be spoken', () => {
+    const drawingOf = () =>
+      screen.getByRole('switch', { name: 'Voz' }).querySelector('svg')?.innerHTML ?? '';
+    const drawings = (settings: { voiceOn: boolean; speechVolume: number }) => {
+      const tab = renderFace({ settings });
+      const inTheTab = drawingOf();
+      tab.unmount();
+      inCircle();
+      const circle = renderFace({ settings });
+      const inTheCircle = drawingOf();
+      circle.unmount();
+      backToTheBrowser();
+      return { inTheTab, inTheCircle };
+    };
+    const on = drawings({ voiceOn: true, speechVolume: 0.6 });
+    const off = drawings({ voiceOn: false, speechVolume: 0.6 });
+    const quiet = drawings({ voiceOn: true, speechVolume: 0 });
+    expect(on.inTheCircle).toBe(on.inTheTab);
+    expect(off.inTheCircle).toBe(off.inTheTab);
+    expect(quiet.inTheCircle).toBe(off.inTheCircle);
+    expect(off.inTheCircle).not.toBe(on.inTheCircle);
+  });
+
+  it('Space switches the voice from the keyboard and keeps the focus while it saves', async () => {
+    inCircle();
+    const updateSettings = vi
+      .fn<ApiClient['updateSettings']>()
+      .mockReturnValue(new Promise(() => undefined));
+    const { user } = renderFace({ settings: { voiceOn: true }, client: { updateSettings } });
+    const speaker = within(bottomRow()).getByRole('switch', { name: 'Voz' });
+    speaker.focus();
+    await user.keyboard(' ');
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+    expect(speaker).toHaveFocus();
+  });
+});
+
 describe('the conversation the voice follows, on the face', () => {
   const FOLLOWED = {
     folder: '/projects/shop',

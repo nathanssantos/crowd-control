@@ -781,6 +781,7 @@ function CircleBottomRow(props: CircleRowProps) {
       />
       <WakeListeningButton {...control} />
       <StopButton status={status} actions={actions} size={size} circleRow="bottom" />
+      <VoiceSwitch settings={settings} save={save} size={size} circleRow="bottom" />
     </div>
   );
 }
@@ -1009,6 +1010,31 @@ interface VolumeToggle {
   onVolumeOpen: (change: (open: boolean) => boolean) => void;
 }
 
+interface VoiceSwitchProps {
+  settings: Settings;
+  save: Save;
+  size?: IconButtonSize;
+  circleRow?: CircleRowPlace;
+}
+
+function VoiceSwitch({ settings, save, size = 'sm', circleRow }: VoiceSwitchProps) {
+  const on = settings.voiceOn;
+  return (
+    <IconButton
+      label={words.voiceOn}
+      {...tooltipPropsOf(circleRow, words.tooltips.voiceSwitch(on))}
+      size={size}
+      role="switch"
+      aria-checked={on}
+      onClick={() => {
+        save({ voiceOn: !on });
+      }}
+    >
+      {speaksAloud(settings) ? <VolumeIcon /> : <SilenceIcon />}
+    </IconButton>
+  );
+}
+
 function SpeakerSplitButton({
   settings,
   save,
@@ -1016,21 +1042,9 @@ function SpeakerSplitButton({
   volumeOpen,
   onVolumeOpen,
 }: AssistantLayoutProps & VolumeToggle) {
-  const on = settings.voiceOn;
   return (
     <div data-speaker="" className="inline-flex items-center">
-      <IconButton
-        label={words.voiceOn}
-        tooltip={words.tooltips.voiceSwitch(on)}
-        size="sm"
-        role="switch"
-        aria-checked={on}
-        onClick={() => {
-          save({ voiceOn: !on });
-        }}
-      >
-        {speaksAloud(settings) ? <VolumeIcon /> : <SilenceIcon />}
-      </IconButton>
+      <VoiceSwitch settings={settings} save={save} />
       <IconButton
         label={words.volumeButton}
         size="sm"
