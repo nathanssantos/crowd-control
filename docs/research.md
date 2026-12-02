@@ -103,6 +103,7 @@ What Claude Code emits and what, in the old panel, served to draw a session's fl
 | Custom metadata in the skill header | Unknown keys are ignored, and there is no sign that they reach the host program. That is why the flow lives in a separate file |
 | Holding a call | `canUseTool` can stay pending with no deadline. Hook functions have a deadline, of unstated duration |
 | End of a turn the person interrupts | `Stop` does not run when the person interrupts, and `StopFailure` covers API errors only. No hook marks an interrupt, and the `idle_prompt` notification comes only about 60 seconds after Claude finishes responding. The transcript usually gets a main thread `user` entry starting with `[Request interrupted by user`, but not always (checked 2026-11-30) |
+| Session presence | **Not documented.** Each interactive session keeps `<config dir>/sessions/<pid>.json` with `sessionId`, `status` and `statusUpdatedAt`. The status is `busy` while a turn or a background agent runs, `waiting` on a permission prompt, a question or a dialog, `idle` when nothing runs, and `shell` when idle with a background shell left. It changes at Esc even when a prompt cancelled before any answer leaves nothing in the transcript ([ADR-0055](decisions/adr-0055-claude-code-presence-ends-a-turn-it-dropped.md), checked on 2.1.334, 2026-12-02) |
 
 ## 3. Source APIs
 
