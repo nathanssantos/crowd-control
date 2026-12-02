@@ -11,7 +11,7 @@ const CIRCLE = { width: 168, height: 168 };
 const SAFE_SIDE = CIRCLE.width / Math.SQRT2;
 const SMALL_CONTROL_PX = 32;
 const LINE_CLEARANCE_PX = 8;
-const GLASS_ALPHA = 0.2;
+const GLASS_ALPHA = 0.25;
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const FACE_FADE_CLEAR = 0.72;
 const LUMINANCE_WEIGHTS = [0.2126, 0.7152, 0.0722];
@@ -178,7 +178,7 @@ test('a circle the size of the window, with the name, the line and the state ins
   ]);
   expect(layout.box).toEqual(CIRCLE);
   expect(layout.body).toBe('rgba(0, 0, 0, 0)');
-  expect(layout.background).toMatch(/ 0\.2\)|, 0\.2\)/);
+  expect(layout.background).toMatch(/ 0\.25\)|, 0\.25\)/);
   const margin = (CIRCLE.width - SAFE_SIDE) / 2;
   for (const part of parts) {
     if (part === null) throw new Error('a part of the circle is missing');

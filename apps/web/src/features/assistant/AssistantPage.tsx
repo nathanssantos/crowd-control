@@ -110,7 +110,7 @@ const STATE_TONES: Record<AssistantState, string> = {
 
 const LINE_HEIGHT = 'h-36';
 const CIRCLE_LINE_HEIGHT = 'h-[86%]';
-const GLASS_TINT = 'bg-canvas/20';
+const GLASS_TINT = 'bg-canvas/25';
 const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
 const COLUMN = 'mx-auto w-full max-w-186';
