@@ -61,6 +61,8 @@ import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { useCircleControlSize } from './useCircleControlSize.ts';
+import { type ImageAttachments, useImageAttachments } from './useImageAttachments.ts';
+import { usePastedImages } from './usePastedImages.ts';
 import {
   CIRCLE_BOTTOM_ROW,
   CIRCLE_ROW,
@@ -698,11 +700,25 @@ function ModelAndEffort({
   );
 }
 
-function Failures({ actions, saver }: { actions: Actions; saver: Saver }) {
+function Failures({
+  actions,
+  saver,
+  attachments,
+}: {
+  actions: Actions;
+  saver: Saver;
+  attachments: ImageAttachments;
+}) {
   return (
     <>
       {actions.failure === null ? null : (
         <FailureNotice summary={words.actionFailed} error={actions.failure} />
+      )}
+      {attachments.refusal === null ? null : (
+        <FailureNotice summary={words.imageRefusals[attachments.refusal]} error={null} />
+      )}
+      {attachments.failure === null ? null : (
+        <FailureNotice summary={words.imageNotAttached} error={attachments.failure} />
       )}
       {saver.failed ? (
         <FailureNotice summary={messages.settings.saveFailed} error={saver.error} />
@@ -728,6 +744,7 @@ interface AssistantLayoutProps {
   save: Save;
   choice: ModelChoice;
   handOver: HandOver;
+  attachments: ImageAttachments;
   inTab: boolean;
   fillsWindow: boolean;
 }
@@ -1129,7 +1146,7 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
       ) : null}
       {silent ? <p className="text-xs text-pretty text-ink-muted">{words.voiceOff}</p> : null}
       <WaitingItems items={view.items} />
-      <Failures actions={actions} saver={saver} />
+      <Failures actions={actions} saver={saver} attachments={props.attachments} />
     </>
   );
 }
@@ -1239,6 +1256,8 @@ function useAssistantInputs() {
   const reducedMotion = useReducedMotion();
   const saver = useSaveSettings();
   const actions = useAssistantActions(folder);
+  const attachments = useImageAttachments(folder);
+  usePastedImages({ onImages: attachments.attach, onOthers: attachments.refuseOthers });
   const handOver = useOpenInClaudeCode();
   const choice = useModelChoice({
     settings,
@@ -1258,6 +1277,7 @@ function useAssistantInputs() {
     reducedMotion,
     saver,
     actions,
+    attachments,
     handOver,
     choice,
     heard,

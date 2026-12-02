@@ -2055,3 +2055,90 @@ describe('holding the call button to speak one phrase', () => {
     expect(callButton()).toHaveAttribute('aria-pressed', 'true');
   });
 });
+
+describe('an image pasted on the face', () => {
+  const SCREENSHOT = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'tela.png', {
+    type: 'image/png',
+  });
+  const REPORT = new File(['%PDF'], 'relatorio.pdf', { type: 'application/pdf' });
+
+  function paste(files: File[], target: EventTarget = document.body) {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: { files } });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+    return event;
+  }
+
+  function renderAttaching(answer?: Promise<never>) {
+    const assistantAttachImage = vi
+      .fn<ApiClient['assistantAttachImage']>()
+      .mockImplementation(
+        () => answer ?? Promise.resolve({ id: 'image-1', mediaType: 'image/png', bytes: 4 }),
+      );
+    renderFace({ client: { assistantAttachImage } });
+    return assistantAttachImage;
+  }
+
+  it('is attached to the face of its window, and the paste goes no further', async () => {
+    window.history.replaceState(null, '', '/assistant?folder=%2Fdev%2Fshop');
+    try {
+      const assistantAttachImage = renderAttaching();
+      const event = paste([SCREENSHOT]);
+      await waitFor(() => {
+        expect(assistantAttachImage).toHaveBeenCalledWith(SCREENSHOT, '/dev/shop');
+      });
+      expect(event.defaultPrevented).toBe(true);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('in the circle the paste attaches it too', async () => {
+    window.history.replaceState(null, '', '/assistant?surface=widget');
+    resizeTo(240, 240);
+    try {
+      const assistantAttachImage = renderAttaching();
+      paste([SCREENSHOT]);
+      await waitFor(() => {
+        expect(assistantAttachImage).toHaveBeenCalledWith(SCREENSHOT, null);
+      });
+    } finally {
+      window.history.replaceState(null, '', '/');
+      resizeTo(1024, 768);
+    }
+  });
+
+  it('a file that is not an image is refused with a short message and nothing is sent', async () => {
+    const assistantAttachImage = renderAttaching();
+    paste([REPORT]);
+    expect(
+      await screen.findByText('Só dá para anexar imagem PNG, JPEG, GIF ou WebP.'),
+    ).toBeInTheDocument();
+    expect(assistantAttachImage).not.toHaveBeenCalled();
+  });
+
+  it('text pasted with no file, or pasted into a field, is left alone', () => {
+    const assistantAttachImage = renderAttaching();
+    expect(paste([]).defaultPrevented).toBe(false);
+    const field = document.createElement('input');
+    document.body.append(field);
+    try {
+      expect(paste([SCREENSHOT], field).defaultPrevented).toBe(false);
+    } finally {
+      field.remove();
+    }
+    expect(assistantAttachImage).not.toHaveBeenCalled();
+  });
+
+  it('a refusal of the service shows its own message', async () => {
+    renderAttaching(
+      Promise.reject(
+        new ApiError({ status: 409, code: 'too_many', message: 'This request already has…' }),
+      ),
+    );
+    paste([SCREENSHOT]);
+    expect(await screen.findByText('O pedido já tem 5 imagens.')).toBeInTheDocument();
+  });
+});

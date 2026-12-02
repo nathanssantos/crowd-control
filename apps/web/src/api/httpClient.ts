@@ -10,7 +10,10 @@ import {
   adapterResponseSchema,
   adapterWrittenSchema,
   API_PREFIX,
+  ASSISTANT_ATTACHMENTS_ROUTE,
   ASSISTANT_LEVELS_SOCKET_PATH,
+  attachedImageResponseSchema,
+  FACE_FOLDER_PARAMETER,
   assistantSnapshotSchema,
   connectionsResponseSchema,
   directoryListingSchema,
@@ -73,6 +76,7 @@ export function createHttpClient({ onUnauthorized, token = null }: HttpClientOpt
     ...machineCalls(transport),
     ...assistantCalls(transport),
     ...assistantConversationCalls(transport),
+    ...attachmentCalls(transport),
     ...streamCalls({ transport, token }),
   };
 }
@@ -328,6 +332,25 @@ function assistantCalls({
     },
     changeAssistantIdentity: async (patch) => {
       await post('/assistant/identity', patch);
+    },
+  };
+}
+
+function withFaceFolder(route: string, folder: string | null | undefined): string {
+  const path = route.slice(API_PREFIX.length);
+  if (folder === null || folder === undefined) return path;
+  return `${path}?${new URLSearchParams({ [FACE_FOLDER_PARAMETER]: folder }).toString()}`;
+}
+
+function attachmentCalls({ send }: Transport): Calls<'assistantAttachImage'> {
+  return {
+    assistantAttachImage: async (image, folder) => {
+      const response = await send(withFaceFolder(ASSISTANT_ATTACHMENTS_ROUTE, folder), {
+        method: 'POST',
+        headers: { 'Content-Type': image.type, Accept: 'application/json' },
+        body: image,
+      });
+      return attachedImageResponseSchema.parse(await response.json()).attachment;
     },
   };
 }

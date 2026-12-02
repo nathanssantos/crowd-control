@@ -1,4 +1,9 @@
-import type { FlowNodeState } from '@crowd-control/protocol';
+import {
+  type AttachmentRefusal,
+  type FlowNodeState,
+  LARGEST_ATTACHED_IMAGE_BYTES,
+  MOST_ATTACHED_IMAGES,
+} from '@crowd-control/protocol';
 
 const FLOW_STATE_WORDS: Record<FlowNodeState, string> = {
   pending: 'Pendente',
@@ -52,6 +57,14 @@ const BYTES_PER_MEGABYTE = 1000 * 1000;
 function megabytes(bytes: number): string {
   return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(bytes / BYTES_PER_MEGABYTE)} MB`;
 }
+
+const IMAGE_REFUSAL_WORDS: Record<AttachmentRefusal, string> = {
+  not_an_image: 'Só dá para anexar imagem PNG, JPEG, GIF ou WebP.',
+  too_large: `A imagem passa de ${megabytes(LARGEST_ATTACHED_IMAGE_BYTES)}.`,
+  too_many: `O pedido já tem ${String(MOST_ATTACHED_IMAGES)} imagens.`,
+  not_here: 'Esta conversa não recebe imagens.',
+  unavailable: 'Anexar imagens não está disponível aqui.',
+};
 
 export const messages = {
   productName: 'Crowd Control',
@@ -773,6 +786,8 @@ export const messages = {
       unreadable: 'não deu para ler o arquivo.',
     },
     actionFailed: 'O assistente não respondeu ao pedido.',
+    imageNotAttached: 'A imagem não foi anexada.',
+    imageRefusals: IMAGE_REFUSAL_WORDS,
   },
 
   screens: {

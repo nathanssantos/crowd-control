@@ -1,5 +1,6 @@
 import type { WorkspaceState } from '@crowd-control/core';
 import type {
+  AttachedImage,
   PendingRequestAction,
   ProjectOptionsBody,
   AssistantVoice,
@@ -138,5 +139,6 @@ export interface ApiClient {
   assistantPreviewVoice: (voiceId: string, text: string) => Promise<void>;
   assistantPendingRequest: (action: PendingRequestAction, folder?: string | null) => Promise<void>;
   assistantProjectOptions: (patch: ProjectOptionsBody) => Promise<void>;
+  assistantAttachImage: (image: Blob, folder?: string | null) => Promise<AttachedImage>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }
