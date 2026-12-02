@@ -929,6 +929,24 @@ describe('one face per VS Code window', () => {
     ]);
   });
 
+  it('a window that tells its folder after the native window opened knows the window is there and shown, in front and behind', async () => {
+    const { voice, shop, garage, running, view } = await twoWindows();
+    voice.window({ kind: 'changed', state: windowState({ visible: true }) });
+    running.windowAssistant([shop]);
+    running.windowAssistant([garage]);
+    expect(view().status.window).toMatchObject({ available: true, visible: true });
+    expect(view().windows[garage]?.status.window).toMatchObject({ available: true, visible: true });
+    const third = join(shop, 'third');
+    mkdirSync(third, { recursive: true });
+    running.placeWindowFace(third);
+    expect(view().windows[third]?.status.window).toMatchObject({ available: true, visible: true });
+    voice.window({ kind: 'changed', state: windowState({ visible: false }) });
+    const fourth = join(shop, 'fourth');
+    mkdirSync(fourth, { recursive: true });
+    running.windowAssistant([fourth]);
+    expect(view().status.window).toMatchObject({ available: true, visible: false });
+  });
+
   it('an answer of the window behind waits for the speech of the window in front to end', async () => {
     const { voice, brain, garage, running, speeches, askInShop } = await twoWindows();
     const asked = askInShop();
