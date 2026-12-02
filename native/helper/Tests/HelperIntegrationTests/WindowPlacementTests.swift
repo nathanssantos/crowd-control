@@ -189,6 +189,40 @@ extension TheAssistantWindow {
         }
     }
 
+    @Test func aHiddenWindowStaysHiddenAndAShownOneStaysShownThroughEveryChangeOfModeOrShape() throws {
+        try withWindowHelper("winkeepsvisible") { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            func changeEverythingButVisibility() throws {
+                try client.send(CommandName.windowSetMode, ["mode": "window"]).unwrap()
+                try client.send(CommandName.windowPerform, ["action": "window.compact"]).unwrap()
+                try client.send(CommandName.windowPerform, ["action": "window.maximize"]).unwrap()
+                try client.send(CommandName.windowPerform, ["action": "window.compact"]).unwrap()
+                try client.send(CommandName.windowPerform, ["action": "window.larger"]).unwrap()
+                try client.send(CommandName.windowPerform, ["action": "window.smaller"]).unwrap()
+                try client.send(CommandName.windowPerform, ["action": "window.toggleAlwaysOnTop"]).unwrap()
+                try client.send(CommandName.windowPerform, ["action": "window.toggleAlwaysOnTop"]).unwrap()
+                try client.send(CommandName.windowSetFrame, ["x": 120, "y": 140]).unwrap()
+                try client.send(CommandName.windowSetInteractive, ["interactive": false]).unwrap()
+                try client.send(CommandName.windowSetInteractive, ["interactive": true]).unwrap()
+            }
+            func visibility() throws -> [JSONValue?] {
+                let state = try client.send(CommandName.windowState).unwrap()
+                return [state["visible"], state["mode"]]
+            }
+            try changeEverythingButVisibility()
+            #expect(try visibility() == [false, "widget"])
+            let url = try page(in: folder)
+            try client.send(CommandName.windowShow, ["url": .string(url.absoluteString)]).unwrap()
+            try changeEverythingButVisibility()
+            #expect(try visibility() == [true, "widget"])
+            try client.send(CommandName.windowSetMode, ["mode": "window"]).unwrap()
+            #expect(try visibility() == [true, "window"])
+            try client.send(CommandName.windowPerform, ["action": "window.hide"]).unwrap()
+            try changeEverythingButVisibility()
+            #expect(try visibility() == [false, "widget"])
+        }
+    }
+
     @Test func voiceGoesOnWhileTheWindowIsShownHiddenAndChangesMode() throws {
         let folder = HelperProcess.temporaryDataDirectory(label: "winvoice")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
