@@ -573,8 +573,11 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   apart from the other, and the glow showed a straight edge. Now those two shapes declare their loop. Over the second
   half of the loop, the wave fades into the wave of the point where the loop began. After the listening loop, the line
   fades back to its own wave. The glow of a dot reads its circle all the way round. In a bend, the loop reaches full
-  strength in the first 30% of the move. The other signs that close a stroke (the face of the smile and the wink, the
-  clock, the padlock body, among others) still meet themselves at two heights, waiting for a decision.
+  strength in the first 30% of the move. Only a drawing with a declared loop uses the shaders that know about it; every
+  other look and sign keeps the shaders it had, pixel for pixel. Two things stay open, waiting for a decision: the
+  other signs that close a stroke (the face of the smile and the wink, the clock, the padlock body, among others) still
+  meet themselves at two heights; and the glow of each part reaches only as far as the halfway line to the next part,
+  so a faint straight edge can show between the dots and inside a loop in the middle of a bend.
 - The sign sits in the center and takes 66% of the screen's shorter side. Every sign fits in the circle of the compact
   window.
 - **Each state has a shape, which stays while the state lasts:**
