@@ -176,3 +176,23 @@ export async function leaveTheScriptedConversation(browser: Browser): Promise<vo
   await postToService(page, '/assistant/conversation', { sessionId: null });
   await page.close();
 }
+
+export const WIDGET_BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
+
+export async function openTheWidgetOverABackdrop(
+  page: Page,
+  { theme, name }: { theme: keyof typeof WIDGET_BACKDROPS; name: string },
+): Promise<FrameLocator> {
+  await page.route(`${E2E_ORIGIN}/widget-backdrop`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html style="color-scheme:${theme}"><body style="margin:0;background:${WIDGET_BACKDROPS[theme]}">
+<iframe title="widget" src="/assistant?surface=widget&theme=${theme}" style="width:100vw;height:100vh;border:0;background:transparent" allowtransparency="true"></iframe>
+</body></html>`,
+    }),
+  );
+  await page.goto('/widget-backdrop');
+  const widget = page.frameLocator('iframe[title="widget"]');
+  await expect(widget.getByRole('heading', { level: 1, name })).toBeAttached();
+  return widget;
+}

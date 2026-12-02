@@ -7,8 +7,10 @@ import { E2E_DIRECTORY, E2E_HOME, E2E_ORIGIN } from '../playwright.config.ts';
 import {
   holdRequestsForTheScriptedConversation,
   leaveTheScriptedConversation,
+  openTheWidgetOverABackdrop,
   postToService,
   waitUntilAnimationsEnd,
+  WIDGET_BACKDROPS,
 } from './support.ts';
 
 const NAME = 'Case';
@@ -85,21 +87,9 @@ interface Box {
   right: number;
 }
 
-const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
-
 async function openTheCircle(page: Page, { side, theme }: { side: number; theme: Theme }) {
   await page.setViewportSize({ width: side, height: side });
-  await page.route(`${E2E_ORIGIN}/widget-backdrop`, (route) =>
-    route.fulfill({
-      contentType: 'text/html',
-      body: `<!doctype html><html style="color-scheme:${theme}"><body style="margin:0;background:${BACKDROPS[theme]}">
-<iframe title="widget" src="/assistant?surface=widget&theme=${theme}" style="width:100vw;height:100vh;border:0;background:transparent" allowtransparency="true"></iframe>
-</body></html>`,
-    }),
-  );
-  await page.goto('/widget-backdrop');
-  const widget = page.frameLocator('iframe[title="widget"]');
-  await expect(widget.getByRole('heading', { level: 1, name: NAME })).toBeAttached();
+  const widget = await openTheWidgetOverABackdrop(page, { theme, name: NAME });
   await clickTheFace(page, widget);
   return widget;
 }
@@ -130,7 +120,7 @@ function insideTheSafeSquare(box: Box, side: number): boolean {
   );
 }
 
-type Theme = keyof typeof BACKDROPS;
+type Theme = keyof typeof WIDGET_BACKDROPS;
 
 const TAB_BACKGROUNDS = { dark: 'rgb(24, 24, 24)', light: 'rgb(255, 255, 255)' } as const;
 

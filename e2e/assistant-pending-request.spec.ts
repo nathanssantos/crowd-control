@@ -6,6 +6,7 @@ import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
 import {
   holdRequestsForTheScriptedConversation,
   leaveTheScriptedConversation,
+  openTheWidgetOverABackdrop,
   postToService,
   waitUntilAnimationsEnd,
 } from './support.ts';
@@ -13,7 +14,6 @@ import {
 const NAME = 'Case';
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
 const TAB = { width: 300, height: 560 };
-const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const LONG_REQUEST =
   'roda os testes do checkout, depois abre o relatório de cobertura e me diz o que caiu desde ontem';
 const TIME_LEFT_ANIMATIONS = ['pending-request-countdown', 'pending-request-ring'];
@@ -85,17 +85,7 @@ for (const theme of ['dark', 'light'] as const) {
   }) => {
     const side = 240;
     await page.setViewportSize({ width: side, height: side });
-    await page.route(`${E2E_ORIGIN}/widget-backdrop`, (route) =>
-      route.fulfill({
-        contentType: 'text/html',
-        body: `<!doctype html><html style="color-scheme:${theme}"><body style="margin:0;background:${BACKDROPS[theme]}">
-<iframe title="widget" src="/assistant?surface=widget&theme=${theme}" style="width:100vw;height:100vh;border:0;background:transparent" allowtransparency="true"></iframe>
-</body></html>`,
-      }),
-    );
-    await page.goto('/widget-backdrop');
-    const widget = page.frameLocator('iframe[title="widget"]');
-    await expect(widget.getByRole('heading', { level: 1, name: NAME })).toBeAttached();
+    const widget = await openTheWidgetOverABackdrop(page, { theme, name: NAME });
     await postToService(page, '/assistant/simulate', {
       kind: 'pending_request',
       text: LONG_REQUEST,
