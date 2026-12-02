@@ -391,6 +391,8 @@ export const commandSchemas = {
       hitCornerIsNothing: z.boolean(),
       ignoresMouseEvents: z.boolean(),
       canBecomeKey: z.boolean(),
+      isKey: z.boolean(),
+      editMenu: z.array(z.string()),
       acceptsFirstMouse: z.boolean(),
       acceptsMouseMovedEvents: z.boolean(),
       tracksHoverWhenInactive: z.boolean(),
@@ -436,6 +438,14 @@ export const commandSchemas = {
       y: z.number().min(0).max(1).optional(),
     }),
     result: z.strictObject({ sent: z.string() }),
+  },
+  'test.windowKey': {
+    params: z.strictObject({ key: z.string().length(1) }),
+    result: z.strictObject({ sent: z.string() }),
+  },
+  'test.windowResignKey': {
+    params: empty,
+    result: z.strictObject({ key: z.boolean() }),
   },
   'notification.show': {
     params: z.strictObject({ title: z.string(), body: z.string().optional() }),

@@ -192,6 +192,8 @@ private func exerciseWindow(_ checker: ShapeChecker, _ client: HelperClient, dir
         client, CommandName.windowShow, ["url": .string(page.absoluteString), "token": "abc", "mode": "widget"])
     try checker.event(try client.waitForEvent(EventName.windowLoaded, timeout: 10))
     try checker.command(client, CommandName.testWindowScript, ["script": "location.hash"])
+    try checker.command(client, CommandName.testWindowKey, ["key": "v"])
+    try checker.command(client, CommandName.testWindowResignKey)
     try checker.command(client, CommandName.windowSetFrame, ["width": 400, "height": 150])
     try checker.command(client, CommandName.windowSetInteractive, ["interactive": true])
     try checker.command(client, CommandName.windowSetMode, ["mode": "window"])

@@ -32,6 +32,7 @@ import { WorkspaceManager } from './workspace-manager.ts';
 
 const REPOSITORY = fileURLToPath(new URL('../../..', import.meta.url));
 const ACCOUNT_REFRESH_MS = 1000 * 60 * 5; // 5 min
+const PASTED_IMAGES_FOLDER = 'pasted-images';
 
 const config = configFromEnvironment(process.env);
 const token = loadOrCreateToken(config.dataDirectory);
@@ -164,6 +165,7 @@ const assistant = createAssistantHost({
   ...(assistantBrain ? { takeUtterance: assistantBrain.flow.takeUtterance } : {}),
   takeBack: () => assistantBrain?.handOver.takeBack('asked') ?? false,
   projectVoices: createProjectVoices({ dataDirectory: config.dataDirectory }),
+  attachmentsDirectory: join(config.dataDirectory, PASTED_IMAGES_FOLDER),
   ...(assistantBrain ? { openInClaudeCode: assistantBrain.handOver.open } : {}),
 });
 const server = await buildServer({

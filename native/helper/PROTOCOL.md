@@ -161,10 +161,12 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 | `window.perform` | `action`: one of the built-in menu ids | — | `performed`, `reason` (when not performed), `state` |
 | `window.setMenu` | `items`: the menu (below) | — | the window state. Replaces the whole menu |
 | `window.state` | — | — | `visible` (asked to show), `onScreen` (AppKit says the window is ordered in), `mode`, `frame` {`x`, `y`, `width`, `height`}, `interactive`, `alwaysOnTop`, `fullScreen`, `url` (without the fragment), `offscreen`, `menu` |
-| `window.inspect` | — | — | What decides the mouse, measured on the real objects: `windowUnderCenter` and `windowUnderCorner` (is the widget the window macOS would hit at the center and at a corner of its square), `hitCenterIsPage`, `hitCornerIsNothing`, `ignoresMouseEvents`, `canBecomeKey`, `acceptsFirstMouse`, `acceptsMouseMovedEvents`, `tracksHoverWhenInactive`, `glass` (as `window.setGlass` returns it), `square`, `diameter`, `hasShadow`, `spaces` {`widget`, `window`} (the Spaces flags each window carries: `joinsAllSpaces`, `showsOverFullScreenApps`, `staysPutInMissionControl`, `skipsWindowCycling`, `opensItsOwnFullScreen`, `managedBySpaces`), `edgeBand` {`insideOwnedShare`, `outsideOwnedShare`} (the share of 96 points 2 pt inside and 2 pt outside the square's edge where macOS would hit the widget), `menuForRightClick` (the titles of the menu a right click in the middle opens), `dragRequests` (presses that started a drag), `pageLayout` {`dragAreas`, `controls`} (how many rectangles the page last reported) |
+| `window.inspect` | — | — | What decides the mouse, measured on the real objects: `windowUnderCenter` and `windowUnderCorner` (is the widget the window macOS would hit at the center and at a corner of its square), `hitCenterIsPage`, `hitCornerIsNothing`, `ignoresMouseEvents`, `canBecomeKey` (false until a click reaches the page of the compact window, and false again once it gives up the keyboard), `isKey`, `editMenu` (the entries of the Edit menu, as `title ⌘KEY action:`), `acceptsFirstMouse`, `acceptsMouseMovedEvents`, `tracksHoverWhenInactive`, `glass` (as `window.setGlass` returns it), `square`, `diameter`, `hasShadow`, `spaces` {`widget`, `window`} (the Spaces flags each window carries: `joinsAllSpaces`, `showsOverFullScreenApps`, `staysPutInMissionControl`, `skipsWindowCycling`, `opensItsOwnFullScreen`, `managedBySpaces`), `edgeBand` {`insideOwnedShare`, `outsideOwnedShare`} (the share of 96 points 2 pt inside and 2 pt outside the square's edge where macOS would hit the widget), `menuForRightClick` (the titles of the menu a right click in the middle opens), `dragRequests` (presses that started a drag), `pageLayout` {`dragAreas`, `controls`} (how many rectangles the page last reported) |
 | `window.setGlass` | any of `material` (one of the list below), `emphasized` bool, `state` (`active`, `inactive` or `followsWindow`), `alpha` (0 to 1), `clipped` bool | — | `glass` {`present`, `behindWindow`, `material`, `masked`, `belowPage`, `emphasized`, `state`, `alpha`, `clipped`, `materials`}. Changes the compact window's glass at once and keeps it in the window state. See "The glass" |
 | `window.replayDrag` | `x`, `y` (fractions of the page, default 0.5), `dx`, `dy` (points, default 0), `steps` (1 to 200, default 8) | — | `before`, `after` {`x`, `y`} (the widget's origin), `reachedPage` (the press went to the page). Builds a press, the drags and a release inside the app and sends them through its own event path to the compact window. For the devices test |
 | `test.windowPointer` | `kind`: `moved`, `down`, `up` or `rightDown`; `x`, `y`: fractions of the page (0 to 1, from the top left, default 0.5) | — | `sent`. Test mode only: a mouse event built for that point. `down`, `up` and `rightDown` go through the window, as a click would; `moved` goes to the page, as the hover tracking delivers it |
+| `test.windowKey` | `key`: one character | — | `sent`. Test mode only: a key down with ⌘ for that character, sent through the application as the keyboard delivers it, so the Edit menu answers ⌘X, ⌘C, ⌘V and ⌘A; it reaches the page only when the window is key, which the compact window becomes after a click reached its page |
+| `test.windowResignKey` | — | — | `key`: whether the active window is still key. Test mode only: the active window gives up the keyboard, as when the person clicks another app |
 | `test.menuSelect` | `id` | — | `selected`. Test mode only: the same path as a click on that menu item. Fails with `window.menuItemUnknown` or `window.menuItemDisabled` |
 | `test.windowScript` | `script` | — | `result` (a string or null). Test mode only: runs JavaScript in the page |
 
@@ -390,7 +392,7 @@ sends its own with `test.windowPointer`.
 | Kind | A panel that does not activate the app (`NSPanel`, `nonactivatingPanel`) | A normal window, with a title bar |
 | Level | Floating (above the windows of other apps); `window.toggleAlwaysOnTop` makes it normal | Normal; `window.toggleAlwaysOnTop` makes it floating |
 | Spaces | Every Space, and over full-screen apps (`canJoinAllSpaces`, `fullScreenAuxiliary`) | Its own: it can be zoomed and enter the macOS full screen in a Space of its own |
-| Focus | Clicking it does not take the focus from the app the person types in | Activates like any app. The app shows in the Dock and in Cmd+Tab while this mode is on |
+| Focus | Clicking it does not activate the app: the app the person types in stays active. A click that reaches the page makes it the key window, so it takes the keyboard (⌘V pastes on the face) until the person clicks another app; hovering or dragging it never does | Activates like any app. The app shows in the Dock and in Cmd+Tab while this mode is on |
 | Shape | A circle: a square frame (kept square when resized) with the content, the glass and the shadow masked to a circle | A rectangle |
 | Background | Glass: the blur of what is behind it (`NSVisualEffectView`, `hudWindow`, behind the window, following the system appearance), under a transparent page | The page's, opaque |
 | Default size | 240 pt across (160 to 480); `window.larger` and `window.smaller` step it by 40 pt | 960 × 640 |
@@ -442,11 +444,13 @@ The right-click menu is data. The service sends it with `window.setMenu` and may
   a time, kept at the same bottom right corner; in window mode they do nothing and answer `notCompact`),
   `window.toggleAlwaysOnTop` (its check mark follows the real state), `window.hide`. Any other id is only passed on.
 - Until the service sends a menu, the helper shows a fallback with the built-in ids and labels in Portuguese.
+- The helper's main menu has an Edit menu ("Editar": Recortar ⌘X, Copiar ⌘C, Colar ⌘V, Selecionar tudo ⌘A). It is
+  what brings those keys to the page in both modes.
 
 ### The glass
 
 The compact window's glass is an `NSVisualEffectView` behind the window, masked to the circle with `maskImage`, in the
-active state, so a panel that never becomes key keeps the active look. `window.setGlass` changes it while the window
+active state, so the panel keeps the active look whether or not it is the key window. `window.setGlass` changes it while the window
 is open, to choose by eye. The default is `hudWindow`.
 
 - `material`: the system's materials whose AppKit description is not opaque. `hudWindow` (heads-up display

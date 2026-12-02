@@ -1,4 +1,9 @@
-import type { SoundLevels, TalkAction, UserUtterance } from '@crowd-control/protocol';
+import type {
+  AttachedImageType,
+  SoundLevels,
+  TalkAction,
+  UserUtterance,
+} from '@crowd-control/protocol';
 
 export type MicrophoneUtterance = Extract<UserUtterance, { source: 'microphone' }>;
 
@@ -50,6 +55,11 @@ export interface PersonaForTurn {
   humor: number;
 }
 
+export interface TurnImage {
+  path: string;
+  mediaType: AttachedImageType;
+}
+
 export interface BrainTurn {
   turnId: string;
   text: string;
@@ -57,6 +67,7 @@ export interface BrainTurn {
   model: string;
   persona: PersonaForTurn;
   answersNotice?: string;
+  images?: readonly TurnImage[];
 }
 
 export type BrainEvent =

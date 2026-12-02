@@ -95,6 +95,30 @@ describe('the brain of the face of each window', () => {
     expect(sent).toEqual(['shop:v-1', 'root:v-2', 'root:v-3']);
   });
 
+  it('a project request carries the paths of its images in the text, and the root gets the images', () => {
+    const turns: BrainTurn[] = [];
+    const keeping = (brain: Brain): Brain => ({
+      ...brain,
+      send: (sentTurn) => {
+        turns.push(sentTurn);
+      },
+    });
+    const sent: string[] = [];
+    const brainFor = createFaceBrains({
+      root: keeping(recordingBrain('root', sent).brain),
+      projectOf: (folder) => (folder === SHOP ? keeping(recordingBrain('shop', sent).brain) : null),
+      projects: { listen: () => () => undefined, interrupt: () => undefined },
+      language: () => 'pt-BR',
+    });
+    const images = [{ path: '/data/pasted-images/a.png', mediaType: 'image/png' as const }];
+    brainFor({ folder: () => SHOP, front: () => true }).send(turn('v-1', { images }));
+    brainFor({ folder: () => BLOG, front: () => false }).send(turn('v-2', { images }));
+    expect(turns.map((each) => [each.text, each.images])).toEqual([
+      ['oi /data/pasted-images/a.png', undefined],
+      ['oi', images],
+    ]);
+  });
+
   it('a notice of the root goes to the face in front, marked when that face has a project conversation', () => {
     const { shop, blog, root } = rig();
     root.emit({ kind: 'piece', turnId: 'notice-1', text: 'A revisão foi aprovada.' });

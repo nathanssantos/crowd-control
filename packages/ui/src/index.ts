@@ -77,6 +77,7 @@ export { type TextScale, TextScaleScope, type TextScaleScopeProps } from './text
 export { CLAMPED_TEXT_ATTRIBUTE, FOCUS_RING, MODAL_DIALOG_ATTRIBUTE } from './focusRing.ts';
 export { TONE_RAIL_CLASSES, type Tone } from './tone.ts';
 export {
+  AttachedImageIcon,
   CallIcon,
   CallOpenIcon,
   CancelRequestIcon,

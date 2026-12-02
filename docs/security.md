@@ -113,6 +113,10 @@ control for the machine. That is why security comes in the first phase, not at t
 - Chat messages belong to other people. The panel keeps the minimum (who, when, a snippet) and for a short time.
 - A request attachment, such as a screenshot, can carry third parties' names and photos. It stays in a local folder, per
   request, with a deadline. It goes to no task source.
+- An image pasted on the assistant's face stays in `pasted-images` in the data folder, readable only by the owner. Its
+  path or its bytes go only to Claude Code or to the model, with the request. It is deleted when removed, 30 minutes
+  after the request is sent, and when the service starts or stops. No log or event carries it
+  ([ADR-0054](decisions/adr-0054-an-image-pasted-on-the-face-goes-with-the-next-request.md)).
 - Each project's last task collection is kept in the data folder: key, title, column and link of each card, and the
   open reviews. It lets the screen open without waiting for a new collection. The last delivery measurement is kept the
   same way. A card's description is not kept: it is read from the board when its page opens.

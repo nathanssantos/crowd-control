@@ -44,6 +44,8 @@ extension AssistantWindowController {
             "hitCornerIsNothing": .bool(hitCorner == nil),
             "ignoresMouseEvents": .bool(widget.ignoresMouseEvents),
             "canBecomeKey": .bool(widget.canBecomeKey),
+            "isKey": .bool(widget.isKeyWindow),
+            "editMenu": .array(editMenuEntries()),
             "acceptsFirstMouse": .bool(webView.acceptsFirstMouse(for: event)),
             "acceptsMouseMovedEvents": .bool(widget.acceptsMouseMovedEvents),
             "tracksHoverWhenInactive": .bool(webView.tracksHoverWhenInactive),
@@ -202,6 +204,23 @@ extension AssistantWindowController {
             "after": ["x": .number(Double(after.x)), "y": .number(Double(after.y))],
             "reachedPage": .bool(webView.lastPressReachedPage),
         ]
+    }
+
+    private func editMenuEntries() -> [JSONValue] {
+        let edit = NSApp.mainMenu?.item(withTitle: EditMenu.title)?.submenu
+        return (edit?.items ?? []).map { item in
+            .string("\(item.title) ⌘\(item.keyEquivalent.uppercased()) \(item.action.map(NSStringFromSelector) ?? "-")")
+        }
+    }
+
+    func sendCommandKey(_ key: String) throws {
+        guard
+            let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: active.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)
+        else { throw ControlFailure(code: ErrorCode.internalFailure, message: "The key could not be built.") }
+        NSApp.sendEvent(event)
     }
 
     func sendPointer(_ kind: String, fractionX: Double, fractionY: Double) throws {

@@ -84,6 +84,12 @@ import {
   windowStatusOf,
 } from './native-voice.ts';
 import { createScriptedService, type ScriptedService } from './scripted-service.ts';
+import type { AttachOutcome } from './attached-images.ts';
+import {
+  createFaceAttachments,
+  type FaceAttachments,
+  typingIntoScriptedSessions,
+} from './face-attachments.ts';
 import { createWakeDiagnostics, type WakeDiagnostics } from './wake-diagnostics.ts';
 import { followAudioDevices, recordAudioDevices } from './audio-devices.ts';
 import {
@@ -137,6 +143,8 @@ export interface AssistantHost {
   wakeDiagnostics: () => WakeDiagnostics | null;
   chooseConversation: (sessionId: string | null) => ChooseConversationOutcome;
   saveProjectVoice: (voice: string) => boolean;
+  attachImage: (bytes: Buffer, folder?: string) => AttachOutcome;
+  removeImage: (imageId: string, folder?: string) => boolean;
   levels: Pick<LevelsBroadcast, 'subscribe'>;
   start: () => void;
   stop: () => Promise<void>;
@@ -164,6 +172,7 @@ export interface AssistantHostOptions {
   openInClaudeCode?: () => Promise<{ opened: { inVsCode: boolean } }>;
   voiceCatalog?: VoiceCatalog;
   projectVoices?: ProjectVoices;
+  attachmentsDirectory?: string;
 }
 
 const OWNER_ONLY_DIRECTORY = 0o700;
@@ -235,6 +244,7 @@ interface HostBasics {
 
 interface HostParts extends HostBasics {
   faces: WindowFaces;
+  attachments: FaceAttachments;
   readonly runtime: AssistantRuntime;
   everyRuntime: (act: (runtime: AssistantRuntime) => void) => void;
   warn: (what: string) => (error: unknown) => void;
@@ -339,8 +349,42 @@ function faceBrains(basics: HostBasics): (link: FaceLink) => Brain | null {
   return (link) => routing.brainFor(link);
 }
 
-function createHostFaces(basics: HostBasics, faceSettings: (link: FaceLink) => AssistantSettings) {
-  const brainFor = faceBrains(basics);
+interface HostFacesParts {
+  faceSettings: (link: FaceLink) => AssistantSettings;
+  attachments: FaceAttachments;
+  conversationOf: (link: FaceLink) => ProjectConversation | null;
+}
+
+function scriptedTyping(
+  basics: HostBasics,
+  {
+    brainFor,
+    conversationOf,
+  }: Pick<HostFacesParts, 'conversationOf'> & {
+    brainFor: (link: FaceLink) => Brain | null;
+  },
+): (link: FaceLink) => Brain | null {
+  const service = basics.scriptedService;
+  if (service === null) return brainFor;
+  return (link) => {
+    const brain = brainFor(link);
+    if (brain === null) return null;
+    return typingIntoScriptedSessions(brain, {
+      conversation: () => conversationOf(link),
+      requestCommand: (command) => {
+        service.requestCommand(command);
+      },
+    });
+  };
+}
+
+function createHostFaces(
+  basics: HostBasics,
+  { faceSettings, attachments, conversationOf }: HostFacesParts,
+) {
+  const brainFor = attachments.brainFor(
+    scriptedTyping(basics, { brainFor: faceBrains(basics), conversationOf }),
+  );
   return createWindowFaces({
     voice: basics.voice ?? basics.deferred?.pipeline ?? null,
     createRuntime: (parts) => createFaceRuntime(basics, { ...parts, brainFor, faceSettings }),
@@ -910,6 +954,7 @@ async function stopHost(parts: HostParts): Promise<void> {
   state.wakeDiagnostics?.stop();
   state.wakeDiagnostics = null;
   parts.faces.stop();
+  parts.attachments.clear();
   const running = state.native;
   forgetVoice(parts);
   await running?.stop().catch(parts.warn('stop'));
@@ -939,12 +984,26 @@ function createHostParts(options: AssistantHostOptions): HostParts {
   const warn = (what: string) => (error: unknown) => {
     basics.log(`The assistant voice could not do ${what}: ${String(error)}`);
   };
-  const faces: WindowFaces = createHostFaces(basics, (link) =>
-    settingsWithProjectVoice(basics.baseSettings(), faceOfLink(faces, link)?.projectVoice ?? null),
-  );
+  const attachments = createFaceAttachments({
+    directory: options.attachmentsDirectory ?? null,
+    newId: options.newId,
+    after: basics.clock.after,
+    manager: options.manager,
+    faces: () => faces,
+  });
+  const faces: WindowFaces = createHostFaces(basics, {
+    faceSettings: (link) =>
+      settingsWithProjectVoice(
+        basics.baseSettings(),
+        faceOfLink(faces, link)?.projectVoice ?? null,
+      ),
+    attachments,
+    conversationOf: (link) => faceOfLink(faces, link)?.runtime.status().projectConversation ?? null,
+  });
   return {
     ...basics,
     faces,
+    attachments,
     get runtime() {
       return faces.front().runtime;
     },
@@ -1079,6 +1138,8 @@ export function createAssistantHost(options: AssistantHostOptions): AssistantHos
       conversationsOf(options.store.readStream(ASSISTANT_STREAM, 0), conversationFolder(parts)),
     chooseConversation: (sessionId) => chooseConversationOf(parts, sessionId),
     saveProjectVoice: (voice) => saveProjectVoiceOf(parts, voice),
+    attachImage: (bytes, folder) => parts.attachments.attach(bytes, folder),
+    removeImage: (imageId, folder) => parts.attachments.remove(imageId, folder),
     levels: parts.levels,
     start: () => {
       startHost(parts);

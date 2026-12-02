@@ -113,6 +113,30 @@ test('the face is the first view of the container, open, titled with the configu
   await saveShot(window(), 'assistant-view');
 });
 
+test('Cmd+V on the clicked face reaches the page of the face as a paste, without reading the clipboard here', async () => {
+  const page = face().locator('html');
+  await page.evaluate(() => {
+    const counted = globalThis as unknown as { pastes: number };
+    counted.pastes = 0;
+    globalThis.addEventListener(
+      'paste',
+      (event: Event) => {
+        counted.pastes += 1;
+        event.stopImmediatePropagation();
+      },
+      { capture: true },
+    );
+  });
+  await face().locator('[data-face]').click();
+  await window().keyboard.press('Meta+KeyV');
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as { pastes: number }).pastes))
+    .toBe(1);
+  await window()
+    .locator('.part.editor')
+    .click({ position: { x: 40, y: 40 } });
+});
+
 test('the talk shortcut turns the call on, a simulated phrase gets an answer, the tab shows no messages, and the states change', async () => {
   await window().keyboard.press('Control+Alt+KeyA');
   await expect(face().getByRole('status')).toContainText(CALL_OPEN);
