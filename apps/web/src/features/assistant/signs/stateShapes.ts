@@ -17,13 +17,13 @@ export interface EntrySign {
   holdMs: number;
 }
 
-export const WAIT_SIGNS: Readonly<Record<WaitKind, SignId>> = {
+const WAIT_SIGNS: Readonly<Record<WaitKind, SignId>> = {
   permission: 'lock',
   question: 'doubt',
   plan: 'magnifier',
   other: 'attention',
 };
-export const OWN_WAIT_SIGN: SignId = 'lock';
+const OWN_WAIT_SIGN: SignId = 'lock';
 export const UNLOCK_HOLD_MS = FOLD_MS;
 
 export type FaceRest =
