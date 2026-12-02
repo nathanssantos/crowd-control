@@ -1010,7 +1010,9 @@ for (const side of [168, 300]) {
         await expect(send).toBeVisible();
         const target = theme === 'dark' ? 'Mandar agora' : 'Cancelar o pedido';
         await tabTo(page, widget, target);
-        await expect(widget.getByRole('tooltip')).toHaveText(PENDING_TOOLTIPS[target]);
+        await expect(widget.locator('[role="tooltip"]:not([data-state="closed"])')).toHaveText(
+          PENDING_TOOLTIPS[target],
+        );
         const focused = theme === 'dark' ? send : cancel;
         const ring = await cornersOf(focused, true);
         expect(ring.outline).toBe('solid');
