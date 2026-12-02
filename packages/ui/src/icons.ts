@@ -32,6 +32,7 @@ import {
   MagnifyingGlassIcon as MagnifyingGlassGlyph,
   MicrophoneIcon as MicrophoneGlyph,
   MicrophoneSlashIcon as MicrophoneSlashGlyph,
+  NotePencilIcon as NotePencilGlyph,
   PackageIcon as PackageGlyph,
   PaperPlaneRightIcon as PaperPlaneRightGlyph,
   PhoneIcon as PhoneGlyph,
@@ -331,4 +332,8 @@ export function PreviewVoiceIcon(props: IconProps) {
 
 export function InstallVoiceIcon(props: IconProps) {
   return createElement(Drawn, { glyph: CloudArrowDownGlyph, ...props });
+}
+
+export function ReviewBeforeSendingIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: NotePencilGlyph, ...props });
 }

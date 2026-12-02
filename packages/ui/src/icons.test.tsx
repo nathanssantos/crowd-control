@@ -1,4 +1,8 @@
-import { ImageIcon as PictureGlyph, StopIcon as SquareGlyph } from '@phosphor-icons/react';
+import {
+  ImageIcon as PictureGlyph,
+  NotePencilIcon as NotePencilGlyph,
+  StopIcon as SquareGlyph,
+} from '@phosphor-icons/react';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +16,7 @@ import {
   FolderIcon,
   IconScope,
   RefreshIcon,
+  ReviewBeforeSendingIcon,
   StepsIcon,
   StoppedIcon,
   StopSpeakingIcon,
@@ -76,6 +81,15 @@ describe('icons of the panel', () => {
     const image = drawing(<AttachedImageIcon />);
     expect(image.markup).toBe(drawing(<PictureGlyph size={16} weight="regular" />).markup);
     expect(image.hidden).toBe('true');
+  });
+
+  it('review before sending is a note with a pencil, filled when it is on', () => {
+    const off = drawing(<ReviewBeforeSendingIcon />);
+    expect(off.markup).toBe(drawing(<NotePencilGlyph size={16} weight="regular" />).markup);
+    expect(drawing(<ReviewBeforeSendingIcon active />).markup).toBe(
+      drawing(<NotePencilGlyph size={16} weight="fill" />).markup,
+    );
+    expect(off.hidden).toBe('true');
   });
 
   it('without a size an icon is the one of dense rows', () => {
