@@ -1,14 +1,21 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
-import { E2E_HOME, E2E_ORIGIN } from '../playwright.config.ts';
-import { postToService, signIn } from './support.ts';
+import { expect, type FrameLocator, type Locator, type Page, test } from '@playwright/test';
+import { E2E_DIRECTORY, E2E_HOME, E2E_ORIGIN } from '../playwright.config.ts';
+import { postToService, signIn, waitUntilAnimationsEnd } from './support.ts';
 
 const NAME = 'Case';
 const TAB_PAGE = '/embedding-vscode-tab';
 const VIEW_BACKGROUND = 'rgb(24, 24, 24)';
 const TRANSPARENT = 'rgba(0, 0, 0, 0)';
 const SIDEBAR = { width: 340, height: 720 };
+const LIGHT_VIEW_BACKGROUND = 'rgb(255, 255, 255)';
+const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'short-tooltips');
+const SHORT_TOOLTIPS = [
+  { name: 'Ligação', text: 'Ligar' },
+  { name: `Escutar o "Ei ${NAME}"`, text: `Escutar "ei ${NAME}"` },
+  { name: 'Abrir no Claude Code', text: 'Abrir no Claude Code' },
+];
 
 async function post(page: Page, path: string, data: unknown): Promise<void> {
   const response = await page.request.post(`${E2E_ORIGIN}/api${path}`, {
@@ -18,14 +25,16 @@ async function post(page: Page, path: string, data: unknown): Promise<void> {
   expect(response.ok(), `${path}: ${String(response.status())}`).toBe(true);
 }
 
-async function openInATab(page: Page) {
+async function openInATab(page: Page, theme: 'dark' | 'light' = 'dark') {
+  const background = theme === 'dark' ? VIEW_BACKGROUND : LIGHT_VIEW_BACKGROUND;
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.route(`${E2E_ORIGIN}${TAB_PAGE}`, (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: `<!doctype html><html><head><style>
-html,body{margin:0;width:100%;height:100%;background:${VIEW_BACKGROUND}}
-iframe{border:0;width:100%;height:100%;background:transparent;color-scheme:dark}
-</style></head><body><iframe title="face" src="/assistant?theme=dark"></iframe></body></html>`,
+html,body{margin:0;width:100%;height:100%;background:${background}}
+iframe{border:0;width:100%;height:100%;background:transparent;color-scheme:${theme}}
+</style></head><body><iframe title="face" src="/assistant?theme=${theme}"></iframe></body></html>`,
     }),
   );
   await page.goto(TAB_PAGE);
@@ -110,7 +119,7 @@ test("in a tab of VS Code, with a project conversation attached, the mode button
     });
     await expect(automatic).toHaveAttribute('aria-pressed', 'true');
     await automatic.hover();
-    await expect(face.getByRole('tooltip')).toContainText('Claude Code no modo automático');
+    await expect(face.getByRole('tooltip')).toHaveText('Modo do Claude Code: automático');
     await postToService(page, '/assistant/simulate', {
       kind: 'conversation_mode',
       permissionMode: 'acceptEdits',
@@ -125,3 +134,51 @@ test("in a tab of VS Code, with a project conversation attached, the mode button
     await post(page, '/settings', { assistant: { autonomy: 'auto' } });
   }
 });
+
+async function shortTooltipOf(face: Page | FrameLocator, button: Locator, text: string) {
+  await button.hover();
+  await expect(face.getByRole('tooltip').filter({ hasText: text })).toHaveText(text);
+  await waitUntilAnimationsEnd(face.locator('html'));
+  const content = face.locator('[data-tooltip-placement]').filter({ hasText: text });
+  const box = await content.boundingBox();
+  if (box === null) throw new Error('the tooltip has no box');
+  return box;
+}
+
+function expectInsideTheViewport(box: { x: number; y: number; width: number; height: number }) {
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(SIDEBAR.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(SIDEBAR.height);
+}
+
+const SURFACES = {
+  tab: (page: Page, theme: 'dark' | 'light') => openInATab(page, theme),
+  'side panel': async (page: Page, theme: 'dark' | 'light') => {
+    await page.goto(`/assistant?theme=${theme}`);
+    await expect(page.getByRole('heading', { level: 1, name: NAME })).toBeAttached();
+    return page;
+  },
+};
+
+for (const [surface, open] of Object.entries(SURFACES)) {
+  test(`in the ${surface}, the buttons the circle also has show its short tooltips, inside the window`, async ({
+    page,
+  }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    await post(page, '/settings', { assistant: { wakeByVoice: false } });
+    for (const theme of ['dark', 'light'] as const) {
+      const face = await open(page, theme);
+      for (const { name, text } of SHORT_TOOLTIPS) {
+        const button = face.getByRole('button', { name, exact: true });
+        expectInsideTheViewport(await shortTooltipOf(face, button, text));
+        await page.screenshot({
+          path: join(
+            SHOTS,
+            `${surface.replace(' ', '-')}-${theme}-${text.replace(/\W+/g, '-')}.png`,
+          ),
+        });
+      }
+    }
+  });
+}
