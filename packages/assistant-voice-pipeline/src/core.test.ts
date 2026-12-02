@@ -122,6 +122,33 @@ const pushToTalkCommands = (voice: { names: () => string[] }) =>
   voice.names().filter((name) => name.startsWith('ptt.'));
 
 describe('the microphone', () => {
+  it('says when the capture starts delivering audio and when it stops, and answers whether it flows now', async () => {
+    const { helper, pipeline, events } = await started();
+    let release: () => void = () => undefined;
+    helper.delays.set(
+      'capture.start',
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+    pipeline.send({ kind: 'open_microphone', glossary: [] });
+    await settle();
+    expect(helper.names()).toContain('capture.start');
+    expect(pipeline.captureFlowing()).toBe(false);
+    expect(events).toEqual([]);
+    release();
+    await settle();
+    expect(pipeline.captureFlowing()).toBe(true);
+    expect(events).toEqual([{ kind: 'capture_flowing', flowing: true }]);
+    pipeline.send({ kind: 'close_microphone' });
+    await settle();
+    expect(pipeline.captureFlowing()).toBe(false);
+    expect(events).toEqual([
+      { kind: 'capture_flowing', flowing: true },
+      { kind: 'capture_flowing', flowing: false },
+    ]);
+  });
+
   it('opens and closes the capture when the runtime asks', async () => {
     const { helper, pipeline } = await started();
     pipeline.send({ kind: 'open_microphone', glossary: [] });
@@ -505,13 +532,19 @@ describe('levels, the microphone holder and the hotkey', () => {
     const { helper, voice, pipeline, events, clock } = await started();
     helper.emit('hotkey.pressed', { hotkey: { key: 'f19', modifiers: ['control'] } });
     await settle();
-    expect(events).toEqual([{ kind: 'push_to_talk', pressed: true }]);
+    expect(events).toEqual([
+      { kind: 'push_to_talk', pressed: true },
+      { kind: 'capture_flowing', flowing: true },
+    ]);
     expect(voice.last('ptt.open')).toEqual({ glossary: ['loja'], mode: 'hold' });
     expect(helper.names()).toContain('capture.start');
     clock.advance(TAP_MS + 1);
     helper.emit('hotkey.released', { hotkey: null });
     await settle();
-    expect(events.at(-1)).toEqual({ kind: 'push_to_talk', pressed: false });
+    expect(events.slice(-2)).toEqual([
+      { kind: 'push_to_talk', pressed: false },
+      { kind: 'capture_flowing', flowing: false },
+    ]);
     expect(voice.names().at(-1)).toBe('ptt.close');
     expect(helper.names().at(-1)).toBe('capture.stop');
     expect(pipeline.diagnostics().pushToTalk).toBe('none');
@@ -1154,7 +1187,11 @@ describe('a process that restarts', () => {
     pipeline.send({ kind: 'speak', speechId: 'a1', text: 'x', voice: 'pm_alex' });
     await settle();
     helper.connectionChanged('reconnecting');
-    expect(events).toEqual([{ kind: 'spoken', speechId: 'a1', completed: false }]);
+    expect(events).toEqual([
+      { kind: 'capture_flowing', flowing: true },
+      { kind: 'capture_flowing', flowing: false },
+      { kind: 'spoken', speechId: 'a1', completed: false },
+    ]);
     helper.sent.length = 0;
     helper.connectionChanged('connected');
     await settle();

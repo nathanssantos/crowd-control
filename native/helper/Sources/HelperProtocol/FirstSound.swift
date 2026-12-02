@@ -108,16 +108,18 @@ public struct CaptureFirstAudio: Equatable, Sendable {
     public let engineRestarts: Int
     public let input: AudioDevice?
     public let inputFormat: AudioStreamFormat?
+    public let engine: CaptureEngineOrigin?
 
     public init(
         afterNanoseconds: UInt64, attempts: Int, engineRestarts: Int, input: AudioDevice?,
-        inputFormat: AudioStreamFormat?
+        inputFormat: AudioStreamFormat?, engine: CaptureEngineOrigin? = nil
     ) {
         self.afterNanoseconds = afterNanoseconds
         self.attempts = attempts
         self.engineRestarts = engineRestarts
         self.input = input
         self.inputFormat = inputFormat
+        self.engine = engine
     }
 
     public var json: JSONValue {
@@ -127,6 +129,7 @@ public struct CaptureFirstAudio: Equatable, Sendable {
             "engineRestarts": .number(Double(engineRestarts)),
             "input": input?.json ?? .null,
             "inputFormat": inputFormat?.json ?? .null,
+            "engine": engine.map { .string($0.rawValue) } ?? .null,
         ]
     }
 }

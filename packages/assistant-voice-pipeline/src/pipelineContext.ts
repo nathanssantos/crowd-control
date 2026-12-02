@@ -25,13 +25,16 @@ function describeDeviceAndFormat(
   return `${device.name} (${device.transport}, ${describeFormat(format)})`;
 }
 
+const ENGINE_ORIGIN_SUFFIX = { kept: ', kept engine', built: ', new engine' } as const;
+
 export function describeFirstAudio(firstAudio: FirstAudio): string | null {
   if (firstAudio == null) return null;
-  const { afterMs, attempts, engineRestarts, input, inputFormat } = firstAudio;
+  const { afterMs, attempts, engineRestarts, input, inputFormat, engine } = firstAudio;
   return (
     `capture started: first audio after ${String(afterMs)} ms, ` +
     `input ${describeDeviceAndFormat(input, inputFormat)}, ` +
-    `attempts ${String(attempts)}, engine restarts ${String(engineRestarts)}`
+    `attempts ${String(attempts)}, engine restarts ${String(engineRestarts)}` +
+    (engine === null ? '' : ENGINE_ORIGIN_SUFFIX[engine])
   );
 }
 import type { VoiceEvent } from '@crowd-control/assistant-runtime';

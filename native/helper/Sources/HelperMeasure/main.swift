@@ -25,6 +25,7 @@ do {
     case "loopback": report = try loopback(options)
     case "tone": report = try playLongTone(options)
     case "headset": report = try headsetProbe(options)
+    case "start": report = try startProbe(options)
     case "spectrum": report = try spectrumOnDevices(options)
     case "spectrum-capture": report = try spectrumOfACaptureFile(options)
     case "window":

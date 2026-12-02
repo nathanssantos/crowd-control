@@ -3361,3 +3361,53 @@ describe('speech said while it thinks, right before a hang-up', () => {
     expect(rig.heard()).toEqual(['abre o relatório']);
   });
 });
+
+describe('the face shows listening only once the capture delivers audio', () => {
+  function reportingVoice(flowing: boolean) {
+    const raw = rawVoice();
+    const capture = { flowing };
+    raw.voice.captureFlowing = () => capture.flowing;
+    const flow = (next: boolean): void => {
+      capture.flowing = next;
+      raw.emit({ kind: 'capture_flowing', flowing: next });
+    };
+    return { raw, flow };
+  }
+
+  it('a press keeps the previous look until the first audio arrives, then shows listening', () => {
+    const { raw, flow } = reportingVoice(false);
+    const rig = bench({}, { voice: raw });
+    expect(rig.state()).toBe('idle');
+    rig.runtime.talk('press');
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', talk: 'hold' });
+    expect(rig.statuses.map((status) => status.state)).not.toContain('listening');
+    flow(true);
+    expect(rig.state()).toBe('listening');
+    expect(rig.statuses.at(-1)).toMatchObject({ state: 'listening', talk: 'hold' });
+  });
+
+  it('a press while the capture already delivers audio shows listening at once', () => {
+    const { raw } = reportingVoice(true);
+    const rig = bench({}, { voice: raw });
+    rig.runtime.talk('press');
+    expect(rig.state()).toBe('listening');
+  });
+
+  it('a capture that stops while listening goes back to the previous look until audio flows again', () => {
+    const { raw, flow } = reportingVoice(true);
+    const rig = bench({}, { voice: raw });
+    rig.runtime.talk('press');
+    expect(rig.state()).toBe('listening');
+    flow(false);
+    expect(rig.state()).toBe('idle');
+    flow(true);
+    expect(rig.state()).toBe('listening');
+  });
+
+  it('a pipeline that does not report its capture shows listening at the press, as before', () => {
+    const raw = rawVoice();
+    const rig = bench({}, { voice: raw });
+    rig.runtime.talk('press');
+    expect(rig.state()).toBe('listening');
+  });
+});

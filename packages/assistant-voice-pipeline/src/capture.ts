@@ -75,6 +75,12 @@ export function setOutput(
   }
 }
 
+export function setCapturing(context: PipelineContext, capturing: boolean): void {
+  if (context.state.capturing === capturing) return;
+  context.state.capturing = capturing;
+  context.emit({ kind: 'capture_flowing', flowing: capturing });
+}
+
 export function clearMicrophoneTimers({ state }: PipelineContext): void {
   state.cancelRetry?.();
   state.cancelRetry = null;
@@ -200,7 +206,7 @@ function restartCapture(context: PipelineContext, reason: string): void {
   setMicrophone(context, { state: 'failed', reason });
   state.captureChain = state.captureChain.then(async () => {
     await context.callHelper('capture.stop');
-    state.capturing = false;
+    setCapturing(context, false);
     scheduleRetry(context);
   });
 }
@@ -256,7 +262,7 @@ function captureStartFailure(context: PipelineContext): Promise<string | null> {
 async function captureStarted(context: PipelineContext, failure: string | null): Promise<void> {
   if (failure === null) {
     context.state.mayAsk = false;
-    context.state.capturing = true;
+    setCapturing(context, true);
     awaitFirstAudio(context);
     return;
   }
@@ -296,7 +302,7 @@ async function stopCapture(context: PipelineContext): Promise<void> {
   clearMicrophoneTimers(context);
   if (context.state.capturing) {
     await context.callHelper('capture.stop');
-    context.state.capturing = false;
+    setCapturing(context, false);
   }
   if (!context.state.permissionMissing) setMicrophone(context, { state: 'off' });
 }

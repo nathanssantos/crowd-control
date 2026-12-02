@@ -133,6 +133,7 @@ const firstAudio = z.strictObject({
   engineRestarts: z.number(),
   input: audioDevice.nullable(),
   inputFormat: deviceFormat.nullable(),
+  engine: z.enum(['kept', 'built']).nullable(),
 });
 
 const audioEngineRole = z.enum(['output', 'input', 'voice']);

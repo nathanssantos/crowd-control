@@ -19,7 +19,10 @@ export * from './pipelineTypes.ts';
 
 const voicesResultSchema = z.object({ voices: z.array(assistantVoiceSchema) });
 
-type ListenerControls = Pick<VoicePipelineController, 'listen' | 'listenHealth' | 'health'>;
+type ListenerControls = Pick<
+  VoicePipelineController,
+  'listen' | 'listenHealth' | 'health' | 'captureFlowing'
+>;
 
 function listenerControls(context: PipelineContext): ListenerControls {
   const { listeners, healthListeners, state } = context;
@@ -36,6 +39,7 @@ function listenerControls(context: PipelineContext): ListenerControls {
         healthListeners.delete(listener);
       };
     },
+    captureFlowing: () => state.capturing,
     health: () => ({
       microphone: state.microphoneState,
       microphoneReason: state.microphoneReason,
