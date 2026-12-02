@@ -97,6 +97,7 @@ import {
   voicedSessionGuidance,
   voiceLanguageChange,
 } from './terminal-prompts.ts';
+import { readClaudePresence } from '../observation/claude-presence.ts';
 import { isAlive } from '../observation/machine.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import type { SessionGuidance } from './session-guidance.ts';
@@ -953,6 +954,7 @@ function projectTerminalBrain(
     mask: context.mask.mask,
     seen: links.seen,
     turnIdPrefix: links.turnIdPrefix,
+    presence: links.presence,
     language: context.answerLanguage,
     speech: 'final_answer',
     summarize: answerSummarizer(context),
@@ -1003,13 +1005,13 @@ function windowFolderOf(context: ServiceContext): string {
   return host.windowFolder?.() ?? host.conversations?.().folder ?? context.home();
 }
 
-function projectTranscripts({
+function claudeCodeFilesOfProjects({
   context,
   directoryOf,
 }: {
   context: ServiceContext;
   directoryOf: (folder: string) => string | null;
-}): Pick<ProjectConversationsOptions, 'history' | 'transcriptOf'> {
+}): Pick<ProjectConversationsOptions, 'history' | 'transcriptOf' | 'presenceOf'> {
   const { manager, config } = context.options;
   return {
     history: (folder) =>
@@ -1026,6 +1028,11 @@ function projectTranscripts({
         },
         config.claudeConfigDirectory,
       ),
+    presenceOf: (place) =>
+      readClaudePresence({
+        ...place,
+        configDirectory: place.configDirectory ?? config.claudeConfigDirectory,
+      }),
   };
 }
 
@@ -1059,7 +1066,7 @@ function createProjectSide(parts: WiringParts) {
     },
     sessions: () => Object.values(options.manager.snapshot().terminals),
     isAlive,
-    ...projectTranscripts({ context, directoryOf }),
+    ...claudeCodeFilesOfProjects({ context, directoryOf }),
     brainFor: (links) => projectTerminalBrain(parts, links),
     sessionGuidance: sessionGuidanceOf(parts),
     seen: (folder, seen) => {

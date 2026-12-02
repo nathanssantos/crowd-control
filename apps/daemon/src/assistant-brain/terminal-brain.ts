@@ -3,6 +3,7 @@ import type { SummarizeAnswer } from '@crowd-control/assistant-brain';
 import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
 import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
+import { type ClaudePresence, runsNoTurn } from '../observation/claude-presence.ts';
 import type { CommandChannel } from './command-channel.ts';
 import { heldSentence } from './service-speech.ts';
 import {
@@ -22,6 +23,7 @@ export const NO_ANSWER_TEXT = 'Não achei o texto da resposta. Ela está no term
 export const STOP_TEXT_WAIT_MS = 2000;
 export const QUEUED_TAKE_WAIT_MS = 5000;
 export const PROMPT_SEEN_WAIT_MS = 15_000;
+export const IDLE_WITHOUT_STOP_WAIT_MS = 2000;
 const PASTE_MARK = /<\/?pasted_content(?:\s[^>]*)?>/gu;
 const SENTENCES_PER_BLOCK = 2;
 const POLL_MS = 100;
@@ -29,6 +31,8 @@ const ENGINE_MESSAGE = '<';
 const PERSON_SOURCE = 'user';
 const PERSON_ORIGIN = 'human';
 const QUEUED_COMMAND = 'queued_command';
+const QUEUE_OPERATION = 'queue-operation';
+const TAKEN_BACK_INTO_THE_INPUT = 'popAll';
 const LOOP_TICK_MARK = '⏳';
 const DEFAULT_TURN_ID_PREFIX = 'terminal';
 const READ_CHUNK_BYTES = 64 * 1024; // 64 KB
@@ -104,6 +108,8 @@ export interface TerminalBrainOptions {
   speech?: 'opening_of_each_block' | 'final_answer';
   summarize?: SummarizeAnswer;
   turnIdPrefix?: string;
+  presence?: () => ClaudePresence | null;
+  now?: () => number;
 }
 
 export interface TerminalBrain extends Brain {
@@ -136,12 +142,15 @@ interface OpenTurn {
   loopBookkeeping: boolean;
   ended: boolean;
   interrupted: boolean;
+  openedAt: number;
+  stopSeen: boolean;
 }
 
 type TranscriptEntry =
   | { kind: 'text'; text: string; endsTurn: boolean }
   | { kind: 'prompt'; text: string }
   | { kind: 'absorbed'; text: string }
+  | { kind: 'takenBack'; text: string }
   | { kind: 'ended' }
   | { kind: 'interrupted' };
 
@@ -155,6 +164,8 @@ interface TranscriptLine {
   uuid?: unknown;
   message?: { content?: unknown; model?: unknown; stop_reason?: unknown };
   attachment?: { type?: unknown; prompt?: unknown; origin?: { kind?: unknown } | null };
+  operation?: unknown;
+  content?: unknown;
 }
 
 const STILL_WORKING = 'tool_use';
@@ -211,6 +222,11 @@ function personPromptAbsorbedIn(entry: TranscriptLine): string | null {
   return attachment.origin?.kind === PERSON_ORIGIN ? withoutPasteMarks(attachment.prompt) : null;
 }
 
+function takenBackIn(entry: TranscriptLine): string | null {
+  if (entry.type !== QUEUE_OPERATION || entry.operation !== TAKEN_BACK_INTO_THE_INPUT) return null;
+  return typeof entry.content === 'string' ? withoutPasteMarks(entry.content) : null;
+}
+
 function turnEndIn(entry: TranscriptLine): boolean {
   if (!onTheMainThread(entry, 'assistant')) return false;
   const reason = entry.message?.stop_reason;
@@ -251,7 +267,9 @@ function takesIn(entry: TranscriptLine): TranscriptEntry[] {
   const prompt = promptIn(entry);
   if (prompt !== null) return [{ kind: 'prompt', text: prompt }];
   const absorbed = personPromptAbsorbedIn(entry);
-  return absorbed === null ? [] : [{ kind: 'absorbed', text: absorbed }];
+  if (absorbed !== null) return [{ kind: 'absorbed', text: absorbed }];
+  const takenBack = takenBackIn(entry);
+  return takenBack === null ? [] : [{ kind: 'takenBack', text: takenBack }];
 }
 
 class TranscriptFollower {
@@ -369,6 +387,7 @@ interface TerminalParts {
   releaseHeldEvents: () => void;
   mask: (text: string) => string;
   language: () => SpeechLanguage;
+  now: () => number;
 }
 
 interface TurnSpeech {
@@ -380,6 +399,8 @@ interface TurnSpeech {
   finish: () => void;
   finishWhenTheTextLands: () => void;
   endWithoutSpeaking: (open: OpenTurn) => void;
+  cutShort: (open: OpenTurn) => void;
+  withdraw: (turnId: string) => void;
   follow: () => void;
   quietIfIdle: () => void;
 }
@@ -439,6 +460,7 @@ function createTerminalParts(options: TerminalBrainOptions): TerminalParts {
     },
     mask: options.mask ?? ((text: string) => text),
     language: options.language ?? ((): SpeechLanguage => 'pt-BR'),
+    now: options.now ?? Date.now,
   };
 }
 
@@ -614,6 +636,15 @@ function createEnding({ state, emit, mask }: TerminalParts, quietIfIdle: () => v
       quietIfIdle();
       if (!open.silent) emit({ kind: 'done', turnId: open.id, waitsForYou: false });
     },
+    cutShort: (open: OpenTurn) => {
+      if (state.turn === open) state.turn = null;
+      quietIfIdle();
+      if (!open.silent) emit({ kind: 'done', turnId: open.id, waitsForYou: false, cut: true });
+    },
+    withdraw: (turnId: string) => {
+      quietIfIdle();
+      emit({ kind: 'done', turnId, waitsForYou: false, cut: true });
+    },
   };
 }
 
@@ -653,7 +684,7 @@ function createTurnSpeech(parts: TerminalParts): { speech: TurnSpeech; reading: 
   const quietIfIdle = () => {
     if (idle(state)) polling.stop();
   };
-  const { fail, endWithoutSpeaking } = createEnding(parts, quietIfIdle);
+  const { fail, endWithoutSpeaking, cutShort, withdraw } = createEnding(parts, quietIfIdle);
   const { speak, take, finish } = createFinishing(parts, {
     reading,
     endWithoutSpeaking,
@@ -667,6 +698,9 @@ function createTurnSpeech(parts: TerminalParts): { speech: TurnSpeech; reading: 
     finish,
     fail,
     quietIfIdle,
+    endWhenIdle: () => {
+      endWhenClaudeCodeWentIdle(parts, speech);
+    },
   });
   const follow = () => {
     polling.start(tick);
@@ -685,6 +719,8 @@ function createTurnSpeech(parts: TerminalParts): { speech: TurnSpeech; reading: 
       follow();
     },
     endWithoutSpeaking,
+    cutShort,
+    withdraw,
     follow,
     quietIfIdle,
   };
@@ -698,10 +734,12 @@ function createTick(
     finish: () => void;
     fail: (turnId: string, reason: string) => void;
     quietIfIdle: () => void;
+    endWhenIdle: () => void;
   },
 ) {
   return () => {
     steps.read();
+    steps.endWhenIdle();
     if (state.finishingWaited !== null) {
       state.finishingWaited += POLL_MS;
       if (state.turn?.ended === true || state.finishingWaited >= STOP_TEXT_WAIT_MS) steps.finish();
@@ -816,6 +854,8 @@ function newTurn(
     loopBookkeeping: false,
     ended: false,
     interrupted: false,
+    openedAt: parts.now(),
+    stopSeen: false,
   };
 }
 
@@ -830,6 +870,7 @@ interface Requests {
   fromTheEngine: () => void;
   promptWritten: (text: string) => void;
   absorbedWritten: (text: string) => void;
+  takenBackWritten: (text: string) => void;
 }
 
 function createRequests(parts: TerminalParts, speech: TurnSpeech): Requests {
@@ -943,6 +984,10 @@ function createRequestFlow(
       if (request === null) rememberTake(state, { kind: 'absorbed', text });
       else moves.absorb(request);
     },
+    takenBackWritten: (text) => {
+      const request = takeWaiting(state, text);
+      if (request !== null) speech.withdraw(request.id);
+    },
   };
 }
 
@@ -956,6 +1001,7 @@ function createReader(
     const open = state.turn;
     if (entry.kind === 'prompt') requests.promptWritten(entry.text);
     else if (entry.kind === 'absorbed') requests.absorbedWritten(entry.text);
+    else if (entry.kind === 'takenBack') requests.takenBackWritten(entry.text);
     else if (open === null) return;
     else if (entry.kind === 'ended') open.ended = true;
     else if (entry.kind === 'interrupted') open.interrupted = true;
@@ -975,8 +1021,22 @@ function createReader(
       state.reportedModel = model;
       options.seen?.({ model });
     }
-    if (state.turn?.interrupted === true) speech.endWithoutSpeaking(state.turn);
+    if (state.turn?.interrupted === true) speech.cutShort(state.turn);
   };
+}
+
+function idleWithoutAStop(parts: TerminalParts, open: OpenTurn): boolean {
+  const presence = parts.options.presence?.() ?? null;
+  if (presence === null || open.stopSeen || !runsNoTurn(presence)) return false;
+  if (presence.changedAt < open.openedAt) return false;
+  return parts.now() - presence.changedAt >= IDLE_WITHOUT_STOP_WAIT_MS;
+}
+
+function endWhenClaudeCodeWentIdle(parts: TerminalParts, speech: TurnSpeech): void {
+  const open = parts.state.turn;
+  if (open === null || !idleWithoutAStop(parts, open)) return;
+  if (open.ended) speech.finish();
+  else speech.cutShort(open);
 }
 
 function useTranscript(state: TerminalState, path: string | null): void {
@@ -1030,6 +1090,7 @@ function createStopped(
     const lastMessage = stop.lastMessage?.trim() ?? '';
     const late = lateStopOfTheTurnBefore(state, lastMessage);
     if (open === null) return;
+    if (!late) open.stopSeen = true;
     if (late) {
       if (open.ended) speech.finish();
       return;

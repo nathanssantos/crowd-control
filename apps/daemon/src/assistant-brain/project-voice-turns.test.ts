@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AnswerSummaryRequest } from '@crowd-control/assistant-brain';
@@ -17,6 +17,7 @@ import {
   type TerminalSession,
 } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
+import { readClaudePresence } from '../observation/claude-presence.ts';
 import { createProjectConversations } from './project-conversation.ts';
 import { createTerminalBrain } from './terminal-brain.ts';
 
@@ -173,7 +174,45 @@ function rawVoice() {
   };
 }
 
-function liveSession() {
+const CLAUDE_PID = 31269;
+
+interface ClaudeCodeSide {
+  configDirectory: string;
+  now: () => number;
+}
+
+function claudeCodeSide() {
+  const configDirectory = mkdtempSync(join(tmpdir(), 'claude-config-'));
+  mkdirSync(join(configDirectory, 'sessions'));
+  let now = Date.parse('2026-12-02T18:58:59.000Z');
+  const status = (value: string) => {
+    writeFileSync(
+      join(configDirectory, 'sessions', `${String(CLAUDE_PID)}.json`),
+      JSON.stringify({
+        pid: CLAUDE_PID,
+        sessionId: SESSION_ID,
+        cwd: FOLDER,
+        startedAt: now - 3_600_000,
+        version: '2.1.334',
+        peerProtocol: 1,
+        kind: 'interactive',
+        entrypoint: 'cli',
+        status: value,
+        updatedAt: now,
+        statusUpdatedAt: now,
+      }),
+    );
+  };
+  return {
+    side: { configDirectory, now: () => now } satisfies ClaudeCodeSide,
+    status,
+    pass: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+function liveSession(claudeCode: ClaudeCodeSide | null = null) {
   const transcripts = mkdtempSync(join(tmpdir(), 'project-voice-turns-'));
   const transcript = join(transcripts, `${SESSION_ID}.jsonl`);
   writeFileSync(transcript, '');
@@ -188,13 +227,25 @@ function liveSession() {
     openTerminal: () => Promise.reject(new Error('the session already runs')),
     commands: { run: () => Promise.resolve({ outcome: 'done', message: null }) },
     record: () => undefined,
-    sessions: () => [runningSession()],
+    sessions: () => [
+      claudeCode === null
+        ? runningSession()
+        : { ...runningSession(), pid: CLAUDE_PID, configDirectory: claudeCode.configDirectory },
+    ],
     history: () => [],
-    brainFor: ({ target, seen, turnIdPrefix }) =>
+    ...(claudeCode === null
+      ? {}
+      : {
+          presenceOf: (place: { configDirectory: string | null; pid: number; sessionId: string }) =>
+            readClaudePresence({ ...place, configDirectory: place.configDirectory ?? '' }),
+        }),
+    brainFor: ({ target, seen, turnIdPrefix, presence }) =>
       createTerminalBrain({
         target,
         seen,
         turnIdPrefix,
+        presence,
+        ...(claudeCode === null ? {} : { now: claudeCode.now }),
         commands: { run: () => Promise.resolve({ outcome: 'done', message: null }) },
         gate: { startTurn: () => undefined, items: () => [] },
         utteranceFor: () => null,
@@ -434,5 +485,45 @@ describe('voice requests to a running project conversation, from the face to the
     live.finishSpeaking();
     expect([...live.captions.values()].filter((caption) => caption.outcome === 'open')).toEqual([]);
     expect(live.state()).not.toBe('thinking');
+  });
+});
+
+describe('a request the person cancels with Esc in Claude Code', () => {
+  const ASKED = 'tem 3 merge requests abertos, aprova os que estiverem prontos';
+  const NEXT = 'e o deploy de ontem, subiu?';
+
+  it('Esc before any answer leaves thinking, shows no failure, and the next request is answered', async () => {
+    const claudeCode = claudeCodeSide();
+    claudeCode.status('idle');
+    const live = liveSession(claudeCode.side);
+    await live.say(ASKED);
+    claudeCode.status('busy');
+    live.prompted(ASKED);
+    live.write(humanPrompt(ASKED));
+    await live.settle();
+    expect(live.state()).toBe('thinking');
+    for (let waited = 0; waited < 30_000; waited += 100) {
+      claudeCode.pass(100);
+      live.poll();
+    }
+    expect(live.state()).toBe('thinking');
+    claudeCode.status('shell');
+    for (let waited = 0; waited < 2000; waited += 100) {
+      claudeCode.pass(100);
+      live.poll();
+    }
+    expect(live.state()).not.toBe('thinking');
+    expect(live.person(ASKED)?.outcome).toBe('done');
+    expect([...live.captions.values()].some((caption) => caption.outcome === 'failed')).toBe(false);
+    expect(live.replies()).toEqual([]);
+    await live.say(NEXT);
+    claudeCode.status('busy');
+    live.prompted(NEXT);
+    live.write(humanPrompt(NEXT) + finalAnswer('deploy', 'Subiu, sim.'));
+    live.stopped('Subiu, sim.');
+    claudeCode.status('idle');
+    live.poll();
+    expect(live.reply('Subiu, sim.')?.outcome).toBe('done');
+    expect(live.spokenTexts()).toContain('Subiu, sim.');
   });
 });

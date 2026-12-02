@@ -15,6 +15,7 @@ import type {
 } from '@crowd-control/protocol';
 import { PROJECT_CONVERSATION_ENDS } from '@crowd-control/protocol';
 import { Refused } from '../errors.ts';
+import type { ClaudePresence } from '../observation/claude-presence.ts';
 import type { TerminalCommand } from '../terminals.ts';
 import type { CommandChannel } from './command-channel.ts';
 import { createLastUsedSessions, type LastUsedSessions } from './last-used-sessions.ts';
@@ -77,7 +78,13 @@ export interface ProjectConversationsOptions {
     target: () => TypingTarget | null;
     seen: (seen: TerminalSeen) => void;
     turnIdPrefix: string;
+    presence: () => ClaudePresence | null;
   }) => TerminalBrain;
+  presenceOf?: (place: {
+    configDirectory: string | null;
+    pid: number;
+    sessionId: string;
+  }) => ClaudePresence | null;
   seen?: (folder: string, seen: TerminalSeen) => void;
   folderShown?: (folder: string, conversation: ProjectConversation | null) => void;
   transcriptOf?: (session: { folder: string; sessionId: string }) => string;
@@ -354,6 +361,7 @@ function hold(core: Conversations, holding: Holding): Held {
     target: () => typingTargetOf(current),
     seen: optionsSeen,
     turnIdPrefix: `${TURN_ID_PREFIX}-${String(core.brainsMade)}`,
+    presence: () => presenceOfConversation(options, current),
   });
   followed.listen((event) => {
     passOnFromItsFolder(core, { event, folder: current.folder });
@@ -379,6 +387,17 @@ function hold(core: Conversations, holding: Holding): Held {
     seen: optionsSeen,
   });
   return entry;
+}
+
+function presenceOfConversation(
+  options: ProjectConversationsOptions,
+  { sessionId }: ProjectConversation,
+): ClaudePresence | null {
+  if (sessionId === null || options.presenceOf === undefined) return null;
+  const session = options.sessions().find((each) => each.id === sessionId);
+  const pid = session?.pid;
+  if (pid === null || pid === undefined) return null;
+  return options.presenceOf({ configDirectory: session?.configDirectory ?? null, pid, sessionId });
 }
 
 function runsNow(options: ProjectConversationsOptions, session: TerminalSession): boolean {
