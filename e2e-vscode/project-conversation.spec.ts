@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import {
   type AssistantConversations,
@@ -330,4 +330,21 @@ test('focusing a terminal of this window that runs a session of another project 
   expect(
     (await assistantOf(TARGET)).view.windows[PROJECT_CONVERSATION_OTHER_PROJECT]?.status,
   ).toMatchObject({ microphoneOpen: false, projectConversation: { sessionId: otherSessionId } });
+});
+
+test('with the native window, the button shows and hides it while the front is a terminal of a project first seen after the window came', async () => {
+  const later = join(dirname(PROJECT_CONVERSATION_OTHER_PROJECT), 'deposito');
+  mkdirSync(later, { recursive: true });
+  await simulate(TARGET, { kind: 'helper', installed: true });
+  await openTerminal(window(), 4);
+  await window().keyboard.type(`cd '${later}' && FAKE_CLAUDE_ANSWERS=1 claude`);
+  await window().keyboard.press('Enter');
+  await expect.poll(async () => (await assistantOf(TARGET)).view.front).toBe(later);
+  const nativeWindow = async () => (await assistantOf(TARGET)).view.status.window;
+  const button = window().getByRole('button', { name: /Abrir a cara\.$/ });
+  await button.click();
+  await expect.poll(nativeWindow).toMatchObject({ available: true, visible: true });
+  await button.click();
+  await expect.poll(nativeWindow).toMatchObject({ available: true, visible: false });
+  await simulate(TARGET, { kind: 'helper', installed: false });
 });
