@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { attachedImageSchema, isAttachedImageType } from './assistant-attachments.ts';
+import {
+  attachedImageRoute,
+  attachedImageSchema,
+  isAttachedImageType,
+} from './assistant-attachments.ts';
 
 describe('the images attached on a face', () => {
   it('only PNG, JPEG, GIF and WebP are kinds of attached image', () => {
@@ -10,6 +14,10 @@ describe('the images attached on a face', () => {
     ).toBe(true);
     expect(isAttachedImageType('image/tiff')).toBe(false);
     expect(isAttachedImageType('application/pdf')).toBe(false);
+  });
+
+  it('the address of one attached image escapes its id', () => {
+    expect(attachedImageRoute('a/b')).toBe('/api/assistant/attachments/a%2Fb');
   });
 
   it('an attached image says its kind and size, never where it is kept', () => {
