@@ -80,6 +80,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         layoutRelay.received = { [weak self] body in self?.webView.layout = PageLayout(message: body) }
         webView.dragTarget = self
         restore()
+        observeWherePersonIs()
     }
 
     func configureWidget() {
@@ -90,7 +91,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         widget.backgroundColor = .clear
         widget.hasShadow = true
         widget.acceptsMouseMovedEvents = true
-        widget.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        widget.collectionBehavior = AssistantWindowController.collectionBehavior(for: .widget)
         widget.contentAspectRatio = NSSize(width: 1, height: 1)
         widget.minSize = AssistantWindowController.widgetSize(AssistantWindowController.minimumWidgetDiameter)
         widget.maxSize = AssistantWindowController.widgetSize(AssistantWindowController.maximumWidgetDiameter)
@@ -107,7 +108,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
 
     func configureWindow() {
         window.title = Helper.name
-        window.collectionBehavior = [.fullScreenPrimary, .managed]
+        window.collectionBehavior = AssistantWindowController.collectionBehavior(for: .window)
         window.minSize = AssistantWindowController.minimumSize
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -258,6 +259,7 @@ extension AssistantWindowController {
         target.alphaValue = 1
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         if mode == .widget {
+            followPerson()
             widget.orderFrontRegardless()
             widget.invalidateShadow()
         } else {
