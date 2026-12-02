@@ -1,6 +1,6 @@
 export const MOST_SEAMS = 4;
 export const SEAM_RISE_SHARE_OF_LOOP = 0.5;
-export const SEAM_FULL_BY_SHARE_OF_MORPH = 0.3;
+const SEAM_FULL_BY_SHARE_OF_MORPH = 0.3;
 const SEAM_FIELDS = 4;
 
 export interface Seam {
@@ -15,11 +15,11 @@ function smoothstep({ from, to }: { from: number; to: number }, x: number): numb
   return at * at * (3 - 2 * at);
 }
 
-export function seamShiftOf(seam: Seam): number {
+function seamShiftOf(seam: Seam): number {
   return seam.closes - seam.opens;
 }
 
-export function strokeEndsAtSeam(seam: Seam): boolean {
+function strokeEndsAtSeam(seam: Seam): boolean {
   return seam.settles <= seam.closes;
 }
 
