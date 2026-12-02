@@ -29,6 +29,10 @@ const windowRecordSchema = z.object({
   focusedAt: z.string().nullable(),
   seenAt: z.string(),
   terminalPids: z.array(z.number().int()).default([]),
+  front: z
+    .object({ folders: z.array(z.string()), sessionId: z.string().nullable() })
+    .nullable()
+    .default(null),
 });
 
 export interface RegistryDependencies {

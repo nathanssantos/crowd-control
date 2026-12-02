@@ -1,5 +1,10 @@
 import { sep } from 'node:path';
 
+export interface RecordedFront {
+  folders: string[];
+  sessionId: string | null;
+}
+
 export interface WindowRecord {
   windowId: string;
   pid: number;
@@ -8,6 +13,7 @@ export interface WindowRecord {
   focusedAt: string | null;
   seenAt: string;
   terminalPids: number[];
+  front?: RecordedFront | null;
 }
 
 const WINDOW_RECORD_LIFETIME_MS = 1000 * 90; // 90 s
@@ -28,6 +34,22 @@ function byFocus(a: WindowRecord, b: WindowRecord): number {
     (b.focusedAt ?? '').localeCompare(a.focusedAt ?? '') ||
     a.windowId.localeCompare(b.windowId)
   );
+}
+
+export function windowHoldingTheFront(records: readonly WindowRecord[]): string | null {
+  const first = [...records].sort(byFocus)[0];
+  if (first === undefined || (!first.focused && first.focusedAt === null)) return null;
+  return first.windowId;
+}
+
+export function frontAfterLeaving(
+  records: readonly WindowRecord[],
+  leaving: string,
+): RecordedFront | null {
+  if (windowHoldingTheFront(records) !== leaving) return null;
+  const next = [...records].filter((record) => record.windowId !== leaving).sort(byFocus)[0];
+  if (next === undefined) return null;
+  return next.front ?? { folders: next.folders, sessionId: null };
 }
 
 export function windowToAlert(records: readonly WindowRecord[], directory: string): string | null {

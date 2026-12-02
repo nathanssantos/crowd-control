@@ -162,9 +162,10 @@ export type WindowFaceTelling = 'claim_the_front' | 'place_behind' | 'nothing';
 
 export function windowFaceTelling(window: {
   focused: boolean;
+  holdsTheFront: boolean;
   folder: string | null;
 }): WindowFaceTelling {
-  if (window.focused) return 'claim_the_front';
+  if (window.focused || window.holdsTheFront) return 'claim_the_front';
   return window.folder === null ? 'nothing' : 'place_behind';
 }
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import type { WindowRecord } from '../alerts/election.ts';
+import type { RecordedFront, WindowRecord } from '../alerts/election.ts';
 import {
   currentWindows,
   removeWindowRecord,
@@ -16,6 +16,7 @@ export interface WindowPresence {
   dataFolder: () => string;
   records: () => WindowRecord[];
   announce: () => Promise<void>;
+  showFront: (front: RecordedFront) => void;
   terminalWithShell: (processChain: readonly number[]) => Promise<ShellTerminal | null>;
   dispose: () => void;
 }
@@ -53,6 +54,7 @@ interface PresenceState {
   windowId: string;
   focusedAt: string | null;
   writtenTo: string | null;
+  front: RecordedFront | null;
 }
 
 async function announceWindow(state: PresenceState, options: PresenceOptions): Promise<void> {
@@ -71,6 +73,7 @@ async function announceWindow(state: PresenceState, options: PresenceOptions): P
       focusedAt: state.focusedAt,
       seenAt: new Date().toISOString(),
       terminalPids,
+      front: state.front,
     });
     state.writtenTo = folder;
   } catch (error) {
@@ -84,6 +87,7 @@ export function startWindowPresence(options: PresenceOptions): WindowPresence {
     windowId: `${String(process.pid)}-${randomUUID().slice(0, 8)}`,
     focusedAt: vscode.window.state.focused ? new Date().toISOString() : null,
     writtenTo: null,
+    front: null,
   };
   const { windowId } = presence;
   const announce = () => announceWindow(presence, options);
@@ -107,6 +111,11 @@ export function startWindowPresence(options: PresenceOptions): WindowPresence {
     windowId,
     dataFolder,
     announce,
+    showFront: (front) => {
+      if (JSON.stringify(front) === JSON.stringify(presence.front)) return;
+      presence.front = front;
+      announceLater();
+    },
     records: () => currentWindows(dataFolder(), { isAlive: processIsAlive, now: () => new Date() }),
     terminalWithShell: terminalWithShellIn,
     dispose: () => {
