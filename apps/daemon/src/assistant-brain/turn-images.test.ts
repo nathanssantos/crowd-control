@@ -1,6 +1,11 @@
-import type { Brain, BrainTurn, TurnImage } from '@crowd-control/assistant-runtime';
+import type { Brain, BrainDraft, BrainTurn, TurnImage } from '@crowd-control/assistant-runtime';
 import { describe, expect, it } from 'vitest';
-import { attachingImages, textWithImagePaths, typedWithImagePaths } from './turn-images.ts';
+import {
+  attachingImages,
+  draftWithImagePaths,
+  textWithImagePaths,
+  typedWithImagePaths,
+} from './turn-images.ts';
 
 const SCREENSHOT: TurnImage = { path: '/data/pasted-images/a.png', mediaType: 'image/png' };
 const PHOTO: TurnImage = { path: '/data/pasted-images/b.jpg', mediaType: 'image/jpeg' };
@@ -50,5 +55,43 @@ describe('the images of a request', () => {
     attaching.send(turn({ turnId: 'turn-2' }));
     expect(brain.sent[0]?.images).toEqual([SCREENSHOT]);
     expect(brain.sent[1]).toEqual(turn({ turnId: 'turn-2' }));
+  });
+});
+
+describe('the images of a request left in the input box', () => {
+  function placingBrain(): Brain & { placed: BrainDraft[] } {
+    const placed: BrainDraft[] = [];
+    return {
+      ...recordingBrain(),
+      placed,
+      canPlace: () => true,
+      place: (draft) => {
+        placed.push(draft);
+        return Promise.resolve('placed');
+      },
+    };
+  }
+
+  it('take the images waiting, so the paths go into the box with the words', async () => {
+    const brain = placingBrain();
+    const waiting: TurnImage[][] = [[SCREENSHOT, PHOTO], []];
+    const attaching = attachingImages(brain, () => waiting.shift() ?? []);
+    expect(await attaching.place?.({ draftId: 'draft-1', text: 'termina isso aqui' })).toBe(
+      'placed',
+    );
+    expect(waiting).toEqual([[]]);
+    expect(draftWithImagePaths(brain.placed[0] ?? { draftId: '', text: '' })).toEqual({
+      draftId: 'draft-1',
+      text: 'termina isso aqui /data/pasted-images/a.png /data/pasted-images/b.jpg',
+    });
+  });
+
+  it('a brain with no input box gets no way to place, and keeps the images for the next send', () => {
+    const brain = recordingBrain();
+    const waiting: TurnImage[][] = [[SCREENSHOT]];
+    const attaching = attachingImages(brain, () => waiting.shift() ?? []);
+    expect(attaching.place).toBeUndefined();
+    attaching.send(turn());
+    expect(brain.sent[0]?.images).toEqual([SCREENSHOT]);
   });
 });

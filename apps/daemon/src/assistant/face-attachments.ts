@@ -1,4 +1,4 @@
-import type { Brain } from '@crowd-control/assistant-runtime';
+import type { Brain, BrainDraft, PlaceOutcome } from '@crowd-control/assistant-runtime';
 import type { AssistantCommand, AttachedImage, ProjectConversation } from '@crowd-control/protocol';
 import { attachingImages, textWithImagePaths } from '../assistant-brain/turn-images.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
@@ -88,22 +88,34 @@ export function typingIntoScriptedSessions(
     requestCommand: (command: AssistantCommand) => void;
   },
 ): Brain {
+  const typedSession = () => {
+    const attached = parts.conversation();
+    return attached?.canType === true ? attached.sessionId : null;
+  };
   return {
     ...brain,
     send: (turn) => {
-      const attached = parts.conversation();
-      if (
-        attached?.canType === true &&
-        attached.sessionId !== null &&
-        turn.answersNotice === undefined
-      ) {
+      const sessionId = typedSession();
+      if (sessionId !== null && turn.answersNotice === undefined) {
         parts.requestCommand({
           kind: 'type_into_session',
-          sessionId: attached.sessionId,
+          sessionId,
           text: textWithImagePaths(turn),
         });
       }
       brain.send(turn);
+    },
+    canPlace: () => typedSession() !== null,
+    place: (draft: BrainDraft): Promise<PlaceOutcome> => {
+      const sessionId = typedSession();
+      if (sessionId === null) return Promise.resolve('failed');
+      parts.requestCommand({
+        kind: 'type_into_session',
+        sessionId,
+        text: textWithImagePaths(draft),
+        submit: false,
+      });
+      return Promise.resolve('placed');
     },
   };
 }

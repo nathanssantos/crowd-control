@@ -83,7 +83,7 @@ import {
 } from './brain-adapter.ts';
 import { createSyncedBrain } from './synced-brain.ts';
 import { createFaceBrains, type FaceOfWindow } from './face-brains.ts';
-import { typedWithImagePaths } from './turn-images.ts';
+import { draftWithImagePaths, typedWithImagePaths } from './turn-images.ts';
 import {
   createTerminalBrain,
   type TerminalBrain,
@@ -1550,6 +1550,9 @@ function rootConversation({
       terminalBrain.interrupt(turnId);
       serviceBrain.interrupt(turnId);
     },
+    canPlace: () => inTerminal() && terminalBrain.canPlace(),
+    place: (draft) =>
+      inTerminal() ? terminalBrain.place(draftWithImagePaths(draft)) : Promise.resolve('failed'),
   };
 }
 

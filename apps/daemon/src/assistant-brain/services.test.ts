@@ -988,6 +988,36 @@ describe('the assistant brain, wired in the service', () => {
     services.stop();
   });
 
+  it('a request left for review goes into the box of the assistant conversation only while it is open in Claude Code', async () => {
+    const { services, sessions, settle, commandsSent } = setup();
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    sessions[0]!.options.handlers.onInit({
+      sessionId: 'claude-7',
+      model: 'm',
+      tools: [],
+      mcpServers: [],
+    });
+    const face = services.brainFor({ folder: () => null, front: () => true });
+    expect(face.canPlace?.()).toBe(false);
+    await services.handOver.open();
+    expect(face.canPlace?.()).toBe(true);
+    void face.place?.({
+      draftId: 'draft-1',
+      text: 'o que tem nessa tela?',
+      images: [{ path: '/data/pasted-images/a.png', mediaType: 'image/png' }],
+    });
+    await settle();
+    expect(commandsSent().at(-1)?.payload.command).toEqual({
+      kind: 'type_into_terminal',
+      terminalId: 'terminal-1',
+      text: 'o que tem nessa tela? /data/pasted-images/a.png',
+      submit: false,
+    });
+    services.stop();
+  });
+
   it('a request with pasted images is typed into the attached conversation with the path of each image', async () => {
     const { services, manager, projects, commandsSent, settle } = setup();
     await services.start();

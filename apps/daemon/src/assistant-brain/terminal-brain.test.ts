@@ -1517,3 +1517,70 @@ describe('a spoken request Claude Code receives in another shape', () => {
     expect(brain.busy()).toBe(false);
   });
 });
+
+describe('a spoken request left in the input box for the person to review', () => {
+  it('is typed into the running session without Enter, opens no turn and keeps nothing waiting', async () => {
+    const { brain, commands, started, events } = rig({
+      target: () => ({ kind: 'session', sessionId: 'session-7' }),
+    });
+    expect(brain.canPlace()).toBe(true);
+    expect(await brain.place({ draftId: 'draft-1', text: 'abre o relatório' })).toBe('placed');
+    expect(commands).toEqual([
+      {
+        kind: 'type_into_session',
+        sessionId: 'session-7',
+        text: 'abre o relatório',
+        submit: false,
+      },
+    ]);
+    expect(started).toEqual([]);
+    expect(events).toEqual([]);
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('into the terminal the service opened, it is typed without Enter too', async () => {
+    const { brain, commands } = rig();
+    await brain.place({ draftId: 'draft-1', text: 'abre o relatório' });
+    expect(commands).toEqual([
+      {
+        kind: 'type_into_terminal',
+        terminalId: 'terminal-1',
+        text: 'abre o relatório',
+        submit: false,
+      },
+    ]);
+  });
+
+  it('once the person sends it, edited or not, it is followed as a typed turn and spoken', async () => {
+    const { brain, transcript, events, write } = rig();
+    await brain.place({ draftId: 'draft-1', text: 'abre o relatório' });
+    await brain.prompted({ prompt: 'abre o relatório de vendas', transcriptPath: transcript });
+    write(assistantText('a1', 'Abri.'));
+    brain.stopped({ transcriptPath: transcript });
+    expect(events).toEqual([
+      {
+        kind: 'started',
+        turnId: 'terminal-typed-1',
+        text: 'abre o relatório de vendas',
+        source: 'typed',
+      },
+      { kind: 'piece', turnId: 'terminal-typed-1', text: 'Abri.' },
+      { kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false },
+    ]);
+  });
+
+  it('a session it cannot reach cannot take it, and a draft that does not arrive fails', async () => {
+    const unreachable = rig({
+      target: () => ({ kind: 'unreachable', message: 'Fora do VS Code.' }),
+    });
+    expect(unreachable.brain.canPlace()).toBe(false);
+    expect(await unreachable.brain.place({ draftId: 'draft-1', text: 'oi' })).toBe('failed');
+    expect(unreachable.commands).toEqual([]);
+    const failing = rig();
+    failing.failCommands('O terminal não respondeu.');
+    expect(await failing.brain.place({ draftId: 'draft-1', text: 'oi' })).toBe('failed');
+    const closed = rig();
+    closed.closeTerminal();
+    expect(closed.brain.canPlace()).toBe(false);
+  });
+});

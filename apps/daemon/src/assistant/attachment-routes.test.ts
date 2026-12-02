@@ -158,6 +158,30 @@ describe('the routes of the images pasted on the face', () => {
     expect(files()).toEqual([]);
   });
 
+  it('with review before sending, a spoken request is left in the box with the image paths and the list empties', async () => {
+    const { attach, post, snapshot, typed, files, clock } = await start();
+    await post('/api/settings', { assistant: { reviewBeforeSending: true } });
+    await post('/api/assistant/conversation', { project: { sessionId: 'scripted-vscode' } });
+    await attach(PNG);
+    const typedBefore = typed().length;
+    await post('/api/assistant/talk', { action: 'tap' });
+    await post('/api/assistant/simulate', {
+      kind: 'say',
+      text: 'termina isso aqui',
+      durationMs: 300,
+    });
+    clock.advance(LONG);
+    const [image] = files();
+    const left = typed().slice(typedBefore);
+    expect(left).toEqual([
+      expect.objectContaining({ sessionId: 'scripted-vscode', submit: false }),
+    ]);
+    expect(left[0]?.text).toMatch(new RegExp(`^termina isso aqui /\\S+/${String(image)}$`, 'u'));
+    const { view } = await snapshot();
+    expect(view.attachments).toEqual([]);
+    expect(view.status).toMatchObject({ state: 'idle', pendingRequest: null });
+  });
+
   it('a face with a window keeps its own list, apart from the face in front', async () => {
     const { attach, host, snapshot } = await start();
     host.placeWindowFace(SHOP);
