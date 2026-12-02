@@ -1,10 +1,13 @@
 import { resolve, sep } from 'node:path';
 import type { TerminalSession, TerminalWait } from '@crowd-control/protocol';
+import { type ClaudePresence, runsNoTurn } from './claude-presence.ts';
 import { type Happened, type Observation, observationOf } from './hook-payload.ts';
 import { type KnownProject, projectOfDirectory } from './project-of-directory.ts';
 
 export const WAIT_BEFORE_CALLING_MS = 1000 * 10; // 10 s
 const TICK_MS = 1000 * 15; // 15 s
+const PRESENCE_CHECK_MS = 1000;
+export const IDLE_WITHOUT_A_HOOK_WAIT_MS = 2000;
 const ACTIVITY_WORTH_RECORDING_MS = 1000 * 30; // 30 s
 const FORGET_AFTER_MS = 1000 * 60 * 60 * 24; // 24 h
 const QUIET_AFTER_MS = 1000 * 60 * 30; // 30 min
@@ -25,6 +28,11 @@ export interface TerminalWatchDependencies {
   transcriptsRoot: string;
   now: () => Date;
   later: (delayMs: number, task: () => void) => () => void;
+  presenceOf?: (place: {
+    configDirectory: string | null;
+    pid: number;
+    sessionId: string;
+  }) => ClaudePresence | null;
 }
 
 export interface ProcessOfHook {
@@ -37,12 +45,14 @@ export interface TerminalWatch {
   receive: (raw: unknown, process: ProcessOfHook) => void;
   listen: (listener: (raw: unknown) => void) => () => void;
   tick: () => void;
+  checkPresence: () => void;
   start: () => () => void;
   lastEventAt: () => string | null;
 }
 
 interface Followed {
   pid: number | null;
+  lastHookAt: number;
   timesSeen: number;
   transcriptPath: string | null;
   waits: Map<string, TerminalWait>;
@@ -71,6 +81,7 @@ function followedOf({ followed }: WatchState, terminalId: string): Followed {
   if (existing) return existing;
   const fresh: Followed = {
     pid: null,
+    lastHookAt: 0,
     timesSeen: 0,
     transcriptPath: null,
     waits: new Map(),
@@ -241,15 +252,53 @@ function worthRecording(before: TerminalSession | undefined, next: TerminalSessi
 }
 
 function callWhenItKeepsWaiting(
-  dependencies: TerminalWatchDependencies,
+  watch: WatchState,
   { session, follow }: { session: TerminalSession; follow: Followed },
 ): void {
+  const { dependencies } = watch;
   follow.stopCalling();
   follow.stopCalling = dependencies.later(WAIT_BEFORE_CALLING_MS, () => {
     follow.stopCalling = nothingToStop;
+    const before = dependencies.known()[session.id];
+    if (before) settleByPresence(watch, before);
     const current = dependencies.known()[session.id];
     if (current?.waiting) dependencies.call(current);
   });
+}
+
+const FOLLOWED_BY_A_HOOK: ReadonlySet<TerminalSession['state']> = new Set(['working', 'waiting']);
+
+function idleWithoutAHook(watch: WatchState, session: TerminalSession): boolean {
+  const { dependencies } = watch;
+  const follow = watch.followed.get(session.id);
+  const pid = follow?.pid ?? null;
+  if (!FOLLOWED_BY_A_HOOK.has(session.state) || pid === null || !dependencies.presenceOf) {
+    return false;
+  }
+  const presence = dependencies.presenceOf({
+    configDirectory: session.configDirectory ?? null,
+    pid,
+    sessionId: session.id,
+  });
+  if (presence === null || !runsNoTurn(presence)) return false;
+  const lastHookAt = follow?.lastHookAt ?? 0;
+  const settledFor = dependencies.now().getTime() - presence.changedAt;
+  return presence.changedAt >= lastHookAt && settledFor >= IDLE_WITHOUT_A_HOOK_WAIT_MS;
+}
+
+function settleByPresence(watch: WatchState, session: TerminalSession): void {
+  if (!idleWithoutAHook(watch, session)) return;
+  const follow = watch.followed.get(session.id);
+  follow?.waits.clear();
+  follow?.stopCalling();
+  if (follow) follow.stopCalling = nothingToStop;
+  watch.dependencies.record({ ...session, state: 'idle', waiting: null });
+}
+
+function checkPresence(watch: WatchState): void {
+  for (const session of Object.values(watch.dependencies.known())) {
+    settleByPresence(watch, session);
+  }
 }
 
 function withProcess(
@@ -289,6 +338,7 @@ function followObservation(
   const before = dependencies.known()[terminalId];
   const start = before ?? firstSight(dependencies, observation);
   const followed = followedOf(watch, terminalId);
+  followed.lastHookAt = dependencies.now().getTime();
   const parts = { dependencies, follow: followed };
   rememberWhereItRuns(parts, { observation, pid: process.pid });
   const next = withProcess(parts, {
@@ -301,7 +351,7 @@ function followObservation(
     followed.stopCalling = nothingToStop;
   }
   if (worthRecording(before, next)) dependencies.record(next);
-  if (startedWaiting) callWhenItKeepsWaiting(dependencies, { session: next, follow: followed });
+  if (startedWaiting) callWhenItKeepsWaiting(watch, { session: next, follow: followed });
   if (happened.kind === 'finished') dependencies.turnEnded(next);
 }
 
@@ -395,6 +445,9 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
     tick: () => {
       tick(watch);
     },
+    checkPresence: () => {
+      checkPresence(watch);
+    },
     lastEventAt: () => watch.lastEventAt,
     start() {
       nobodyWatchedSince(watch);
@@ -402,8 +455,13 @@ export function createTerminalWatch(dependencies: TerminalWatchDependencies): Te
         tick(watch);
       }, TICK_MS);
       timer.unref();
+      const presenceTimer = setInterval(() => {
+        checkPresence(watch);
+      }, PRESENCE_CHECK_MS);
+      presenceTimer.unref();
       return () => {
         clearInterval(timer);
+        clearInterval(presenceTimer);
         for (const followed of watch.followed.values()) followed.stopCalling();
       };
     },
