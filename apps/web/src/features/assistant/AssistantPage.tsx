@@ -36,8 +36,6 @@ import {
   Slider,
   TouchScope,
   StopSpeakingIcon,
-  VoiceIcon,
-  VoiceOffIcon,
   VolumeIcon,
   WarningIcon,
 } from '@crowd-control/ui';
@@ -320,24 +318,6 @@ interface SettingControlProps {
   circleRow?: CircleRowPlace;
 }
 
-function VoiceOnButton({ settings, saving, save }: SettingControlProps) {
-  return (
-    <IconButton
-      label={words.voiceOn}
-      tooltip={words.voiceOnDescription}
-      size="sm"
-      className={PRESSED}
-      aria-pressed={settings.voiceOn}
-      disabled={saving}
-      onClick={() => {
-        save({ voiceOn: !settings.voiceOn });
-      }}
-    >
-      {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
-    </IconButton>
-  );
-}
-
 interface VolumePanelProps extends SettingControlProps {
   id: string;
   audioDevices: AssistantAudioDevices | null;
@@ -365,7 +345,7 @@ function VolumePanel({ id, audioDevices, ...control }: VolumePanelProps) {
             save({ speechVolume: value / WHOLE });
           }}
         />
-        <VoiceOnButton {...control} />
+        <VoiceSwitch settings={settings} save={save} />
       </div>
       <SpeechRateSlider
         rate={settings.speechRate}

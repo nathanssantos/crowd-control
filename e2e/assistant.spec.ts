@@ -80,6 +80,12 @@ async function openFace(page: Page, theme: 'dark' | 'light' = 'dark'): Promise<v
   await expect(page.getByRole('heading', { level: 1, name: NAME })).toBeVisible();
 }
 
+async function volumePanelOf(page: Page) {
+  const id = await page.getByRole('button', { name: 'Volume e voz' }).getAttribute('aria-controls');
+  if (id === null) throw new Error('the volume arrow controls no panel');
+  return page.locator(`[id="${id}"]`);
+}
+
 async function ask(page: Page, text: string): Promise<void> {
   await call(page, 'POST', '/assistant/talk', { action: 'tap' });
   await simulate(page, { kind: 'say', text, durationMs: 150 });
@@ -429,7 +435,7 @@ test('with the voice off, nothing is spoken and the answer comes only as text', 
 }) => {
   await openFace(page);
   await page.getByRole('button', { name: 'Volume e voz' }).click();
-  await page.getByRole('button', { name: 'Voz', exact: true }).click();
+  await (await volumePanelOf(page)).getByRole('switch', { name: 'Voz' }).click();
   await expect(page.getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
   await ask(page, 'oi de novo');
   await expect.poll(() => captionText(page)).toContain('Ouvi: oi de novo.');
@@ -639,10 +645,14 @@ test('the new parts are captured in both themes: the volume open, the voice off,
     await openFace(page, theme);
     await page.getByRole('button', { name: 'Volume e voz' }).click();
     await page.screenshot({ path: join(SHOTS, `${theme}-sidebar-volume-open.png`) });
-    const voice = page.getByRole('button', { name: 'Voz', exact: true });
+    const voice = (await volumePanelOf(page)).getByRole('switch', { name: 'Voz' });
     await voice.click();
     await expect(page.getByText('Sem voz: a resposta vem só em texto.')).toBeVisible();
-    await expect(voice).toHaveAttribute('aria-pressed', 'false');
+    await expect(voice).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByRole('switch', { name: 'Voz' }).first()).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
     await expect(voice).toBeEnabled();
     await waitUntilAnimationsEnd(page.locator('html'));
     await page.screenshot({ path: join(SHOTS, `${theme}-sidebar-voice-off.png`) });

@@ -1150,7 +1150,8 @@ describe('the volume and the voice', () => {
       '50%',
     );
     expect(screen.getByText('50%')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Voz' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('switch', { name: 'Voz' })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Voz' })).toBeNull();
   });
 
   it('the keyboard moves the volume, and the change is saved when it stops', async () => {
@@ -1161,11 +1162,17 @@ describe('the volume and the voice', () => {
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { speechVolume: 0.49 } });
   });
 
-  it('the voice toggle turns the voice off', async () => {
-    const { updateSettings, user } = renderFace();
+  it('the voice switch in the panel turns the voice off, and stays enabled while it saves', async () => {
+    const updateSettings = vi
+      .fn<ApiClient['updateSettings']>()
+      .mockReturnValue(new Promise(() => undefined));
+    const { user } = renderFace({ settings: { voiceOn: true }, client: { updateSettings } });
     await user.click(screen.getByRole('button', { name: 'Volume e voz' }));
-    await user.click(screen.getByRole('button', { name: 'Voz' }));
+    const [, inThePanel] = screen.getAllByRole('switch', { name: 'Voz' });
+    if (inThePanel === undefined) throw new Error('the panel has no voice switch');
+    await user.click(inThePanel);
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+    expect(inThePanel).toBeEnabled();
   });
 
   it('one click on the speaker turns the voice off, keeps the volume, and leaves the panel closed', async () => {
@@ -1824,6 +1831,35 @@ describe('every control is the same on every surface', () => {
       render();
       expect(document.documentElement.dataset.surface).toBe(surface);
       expect(await lookOf(control)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [{ voiceOn: true, speechVolume: 0.6 }],
+    [{ voiceOn: false, speechVolume: 0.6 }],
+    [{ voiceOn: true, speechVolume: 0 }],
+  ])(
+    'with %j the Voz of the volume panel is the speaker switch, and a click switches only the voice',
+    async (settings) => {
+      const { updateSettings, user } = renderFace({ settings });
+      const speaker = await lookOfElement(screen.getByRole('switch', { name: 'Voz' }));
+      const arrow = screen.getByRole('button', { name: 'Volume e voz' });
+      await user.click(arrow);
+      await user.unhover(arrow);
+      act(() => {
+        arrow.blur();
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole('tooltip')).toBeNull();
+      });
+      const panel = document.getElementById(arrow.getAttribute('aria-controls') ?? '');
+      if (panel === null) throw new Error('the volume panel is missing');
+      const inThePanel = within(panel).getByRole('switch', { name: 'Voz' });
+      expect(await lookOfElement(inThePanel)).toEqual(speaker);
+      await user.click(inThePanel);
+      expect(updateSettings).toHaveBeenLastCalledWith({
+        assistant: { voiceOn: !settings.voiceOn },
+      });
     },
   );
 });

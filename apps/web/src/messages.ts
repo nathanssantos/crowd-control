@@ -696,7 +696,6 @@ export const messages = {
     effortChanged: (effort: string) => `Esforço: ${effort}. Vale a partir da próxima fala.`,
     percent: (value: number) => `${String(value)}%`,
     voiceOn: 'Voz',
-    voiceOnDescription: 'Desligada, ele responde só em texto. Nada é sintetizado.',
     voiceOff: 'Sem voz: a resposta vem só em texto.',
     openInClaudeCode: 'Abrir no Claude Code',
     openInClaudeCodeFromCircle: 'Abrir no Claude Code',
