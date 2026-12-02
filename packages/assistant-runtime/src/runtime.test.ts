@@ -11,10 +11,12 @@ import {
 import { describe, expect, it } from 'vitest';
 import type {
   Brain,
+  BrainDraft,
   BrainEvent,
   BrainTurn,
   MicrophoneUtterance,
   PersonaForTurn,
+  PlaceOutcome,
   VoiceCommand,
   VoiceEvent,
   VoicePipeline,
@@ -3409,5 +3411,157 @@ describe('the face shows listening only once the capture delivers audio', () => 
     const rig = bench({}, { voice: raw });
     rig.runtime.talk('press');
     expect(rig.state()).toBe('listening');
+  });
+});
+
+describe('a spoken request left in the Claude Code input box for review', () => {
+  const DELAY = 3000;
+  const PROJECT = {
+    folder: '/dev/shop',
+    sessionId: 'session-1',
+    terminalId: 'terminal-1',
+    origin: 'running' as const,
+    title: 'Corrige o frete',
+    canType: true,
+  };
+
+  function placingBrain({ canPlace = true }: { canPlace?: boolean } = {}) {
+    const thinker = manualBrain();
+    const placed: BrainDraft[] = [];
+    const settle: ((outcome: PlaceOutcome) => void)[] = [];
+    const brain: Brain = {
+      ...thinker.brain,
+      canPlace: () => canPlace,
+      place: (draft) => {
+        placed.push(draft);
+        return new Promise((resolve) => settle.push(resolve));
+      },
+    };
+    return { ...thinker, brain, placed, settle };
+  }
+
+  function reviewing(overrides: Partial<AssistantSettings> = {}, canPlace = true) {
+    const raw = rawVoice();
+    const thinker = placingBrain({ canPlace });
+    const rig = bench(
+      { projectRequestDelayMs: DELAY, reviewBeforeSending: true, ...overrides },
+      { voice: raw, brain: thinker.brain },
+    );
+    rig.runtime.setProjectConversation(PROJECT);
+    rig.runtime.talk('tap');
+    return { raw, thinker, rig };
+  }
+
+  it('is placed without a turn, a thinking face, a preview or a countdown, and nothing is sent', () => {
+    const { raw, thinker, rig } = reviewing();
+    raw.emit(heard('corrige o frete'));
+    expect(thinker.placed).toEqual([expect.objectContaining({ text: 'corrige o frete' })]);
+    expect(rig.runtime.status()).toMatchObject({ state: 'idle', pendingRequest: null });
+    rig.clock.advance(LONG);
+    expect(thinker.sent).toEqual([]);
+    expect(rig.statuses.every((status) => status.pendingRequest === null)).toBe(true);
+    expect(rig.statuses.some((status) => status.state === 'thinking')).toBe(false);
+    expect(rig.captions()).toEqual([]);
+  });
+
+  it('off, the same request shows the preview with its countdown and goes by itself', () => {
+    const { raw, thinker, rig } = reviewing({ reviewBeforeSending: false });
+    raw.emit(heard('corrige o frete'));
+    expect(thinker.placed).toEqual([]);
+    expect(rig.runtime.status().pendingRequest).toMatchObject({ text: 'corrige o frete' });
+    rig.clock.advance(DELAY);
+    expect(thinker.sent.map((turn) => turn.text)).toEqual(['corrige o frete']);
+  });
+
+  it('on, but with nowhere to type it, behaves as off', () => {
+    const { raw, thinker, rig } = reviewing({}, false);
+    raw.emit(heard('corrige o frete'));
+    expect(thinker.placed).toEqual([]);
+    expect(rig.runtime.status().pendingRequest).toMatchObject({ text: 'corrige o frete' });
+  });
+
+  it('a second sentence before any submit is placed after a space, and a submit starts over', () => {
+    const { raw, thinker } = reviewing();
+    raw.emit(heard('corrige o frete'));
+    raw.emit(heard('de São Paulo'));
+    thinker.emit({ kind: 'started', turnId: 'typed-1', text: 'x', source: 'typed' });
+    thinker.emit({ kind: 'done', turnId: 'typed-1', waitsForYou: false });
+    raw.emit(heard('roda os testes'));
+    expect(thinker.placed.map((draft) => draft.text)).toEqual([
+      'corrige o frete',
+      ' de São Paulo',
+      'roda os testes',
+    ]);
+  });
+
+  it('the submit the person makes later is followed as a normal turn and spoken', () => {
+    const { raw, thinker, rig } = reviewing();
+    raw.emit(heard('corrige o frete'));
+    thinker.emit({
+      kind: 'started',
+      turnId: 'typed-1',
+      text: 'corrige o frete de SP',
+      source: 'typed',
+    });
+    expect(rig.state()).toBe('thinking');
+    expect(rig.heard()).toEqual(['corrige o frete de SP']);
+    thinker.emit({ kind: 'piece', turnId: 'typed-1', text: 'Corrigido.' });
+    expect(rig.commands()).toContainEqual(
+      expect.objectContaining({ kind: 'speak', text: 'Corrigido.' }),
+    );
+  });
+
+  it('a draft that never reached the box leaves a failed line', async () => {
+    const { raw, thinker, rig } = reviewing();
+    raw.emit(heard('corrige o frete'));
+    thinker.settle[0]?.('failed');
+    await Promise.resolve();
+    expect(rig.captions()).toEqual([
+      expect.objectContaining({ role: 'person', text: 'corrige o frete', outcome: 'failed' }),
+    ]);
+  });
+
+  it('a draft that reached the box leaves no line', async () => {
+    const { raw, thinker, rig } = reviewing();
+    raw.emit(heard('corrige o frete'));
+    thinker.settle[0]?.('placed');
+    await Promise.resolve();
+    expect(rig.captions()).toEqual([]);
+  });
+
+  it('said while the conversation works, it is placed and the running turn goes on', () => {
+    const { raw, thinker, rig } = reviewing({
+      projectRequestDelayMs: 0,
+      reviewBeforeSending: false,
+    });
+    raw.emit(heard('roda os testes'));
+    const first = thinker.last();
+    rig.clock.advance(CONTINUE_WINDOW_MS + 1);
+    rig.change({ reviewBeforeSending: true });
+    raw.emit(heard('e olha o lint'));
+    expect(thinker.placed.map((draft) => draft.text)).toEqual(['e olha o lint']);
+    expect(thinker.sent.map((turn) => turn.turnId)).toEqual([first]);
+    expect(rig.state()).toBe('thinking');
+    thinker.emit({ kind: 'piece', turnId: first, text: 'Os testes passaram.' });
+    expect(rig.commands()).toContainEqual(
+      expect.objectContaining({ kind: 'speak', text: 'Os testes passaram.' }),
+    );
+  });
+
+  it('an answer to a notice still goes to the assistant', () => {
+    const { raw, thinker, rig } = reviewing({ projectRequestDelayMs: 0 });
+    thinker.emit({ kind: 'piece', turnId: 'notice-1', text: 'O build quebrou.' });
+    thinker.emit({ kind: 'done', turnId: 'notice-1', waitsForYou: false, notice: true });
+    const speech = rig.commands().findLast((command) => command.kind === 'speak');
+    raw.emit({
+      kind: 'spoken',
+      speechId: speech?.kind === 'speak' ? speech.speechId : '',
+      completed: true,
+    });
+    raw.emit(heard('pode tentar de novo'));
+    expect(thinker.placed).toEqual([]);
+    expect(thinker.sent).toEqual([
+      expect.objectContaining({ text: 'pode tentar de novo', answersNotice: 'notice-1' }),
+    ]);
   });
 });

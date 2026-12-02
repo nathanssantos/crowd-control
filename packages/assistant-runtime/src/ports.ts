@@ -72,6 +72,14 @@ export interface BrainTurn {
   images?: readonly TurnImage[];
 }
 
+export interface BrainDraft {
+  draftId: string;
+  text: string;
+  images?: readonly TurnImage[];
+}
+
+export type PlaceOutcome = 'placed' | 'failed';
+
 export type BrainEvent =
   | { kind: 'started'; turnId: string; text: string; source: 'typed' | 'service' | 'voice' }
   | { kind: 'piece'; turnId: string; text: string }
@@ -83,6 +91,8 @@ export interface Brain {
   listen: (listener: (event: BrainEvent) => void) => () => void;
   send: (turn: BrainTurn) => void;
   interrupt: (turnId: string) => void;
+  canPlace?: () => boolean;
+  place?: (draft: BrainDraft) => Promise<PlaceOutcome>;
 }
 
 export interface RuntimeClock {

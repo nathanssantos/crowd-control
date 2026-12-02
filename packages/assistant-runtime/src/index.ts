@@ -11,10 +11,12 @@ export {
 export { folded, interruptionOf, wakePhraseIsShort } from './phrases.ts';
 export type {
   Brain,
+  BrainDraft,
   BrainEvent,
   BrainTurn,
   MicrophoneUtterance,
   PersonaForTurn,
+  PlaceOutcome,
   RuntimeClock,
   TurnImage,
   VoiceCommand,
