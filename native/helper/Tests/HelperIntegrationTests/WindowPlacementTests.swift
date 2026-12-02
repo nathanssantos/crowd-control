@@ -59,6 +59,18 @@ extension TheAssistantWindow {
         }
     }
 
+    @Test func theCompactWindowIsOnEveryDesktopAndOverFullScreenAppsWhileTheWindowIsNot() throws {
+        try withWindowHelper("winspaces") { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let spaces = try client.send(CommandName.windowInspect).unwrap()["spaces"]
+            #expect(
+                spaces?["widget"]?.arrayValue?.compactMap(\.stringValue)
+                    == ["joinsAllSpaces", "showsOverFullScreenApps", "staysPutInMissionControl", "skipsWindowCycling"])
+            #expect(
+                spaces?["window"]?.arrayValue?.compactMap(\.stringValue) == ["opensItsOwnFullScreen", "managedBySpaces"])
+        }
+    }
+
     @Test func aStoredPositionOffEveryScreenComesBackOnAScreenWithItsSize() throws {
         let folder = HelperProcess.temporaryDataDirectory(label: "winoffscreen")
         defer { try? FileManager.default.removeItem(at: folder) }

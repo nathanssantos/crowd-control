@@ -53,6 +53,10 @@ extension AssistantWindowController {
                     && abs(storedFrame(of: widget).width - storedFrame(of: widget).height) < 0.5),
             "diameter": .number(Double(storedFrame(of: widget).width)),
             "hasShadow": .bool(widget.hasShadow),
+            "spaces": [
+                "widget": .array(AssistantWindowController.spacesBehavior(of: widget).map { .string($0) }),
+                "window": .array(AssistantWindowController.spacesBehavior(of: window).map { .string($0) }),
+            ],
             "edgeBand": [
                 "insideOwnedShare": .number(ownedShare(of: frame, inset: AssistantWindowController.edgeProbeInset)),
                 "outsideOwnedShare": .number(ownedShare(of: frame, inset: -AssistantWindowController.edgeProbeInset)),
