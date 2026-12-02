@@ -21,6 +21,7 @@ final class LiveAudioBackend: AudioBackend {
     private var output: RunningEngine?
     private var input: RunningEngine?
     private var voice: RunningEngine?
+    private var keptVoiceOnSetupQueue: RunningEngine?
     private var captureSettings: VoiceProcessingSettings?
     private var captureSink: CaptureSink?
     private(set) var captureStartedAtUptimeNanoseconds: UInt64?
@@ -55,7 +56,10 @@ final class LiveAudioBackend: AudioBackend {
         voice = nil
         input = nil
         output = nil
-        setupQueue.async { retiring.forEach { self.stopOnSetupQueue($0) } }
+        setupQueue.async {
+            retiring.forEach { self.stopOnSetupQueue($0) }
+            self.keptVoiceOnSetupQueue = nil
+        }
         reconcile(completion)
     }
 
@@ -123,6 +127,7 @@ final class LiveAudioBackend: AudioBackend {
         captureSink = nil
         stopMarkTimer()
         [voice, input, output].compactMap { $0 }.forEach { engine in setupQueue.sync { self.stopOnSetupQueue(engine) } }
+        setupQueue.sync { keptVoiceOnSetupQueue = nil }
         voice = nil
         input = nil
         output = nil
@@ -157,6 +162,7 @@ final class LiveAudioBackend: AudioBackend {
         var speaking: RunningEngine?
         var failure: ControlFailure?
         var retired: [RunningEngine] = []
+        var keptAfterCapture: RunningEngine?
         var newInput: RunningEngine?
     }
 
@@ -196,17 +202,29 @@ final class LiveAudioBackend: AudioBackend {
         if let settings = run.target.voice, let sink = run.sink {
             if let running = run.current.voice { return running }
             let request = VoiceEngineRequest(settings: settings, sink: sink, volume: run.volume, choice: run.choice)
-            return try startWithRetries { try self.buildVoice(request) }
+            return try startVoice(request)
         }
         guard run.target.output else { return nil }
         if let running = run.current.output { return running }
         return try startWithRetries { try self.buildOutput(volume: run.volume, choice: run.choice) }
     }
 
+    private func startVoice(_ request: VoiceEngineRequest) throws -> RunningEngine {
+        let kept = keptVoiceOnSetupQueue
+        keptVoiceOnSetupQueue = nil
+        if let kept, KeptVoiceEngine.restarts(keptOn: kept.choice, wanted: request.choice),
+            let restarted = try? restartKeptVoice(kept, request)
+        {
+            return restarted
+        }
+        return try startWithRetries { try self.buildVoice(request) }
+    }
+
     private func adopt(_ run: ReconcileRun) -> ReconcileRun {
         var adopted = run
         if run.failure == nil {
             adopted.retired = adoptSpeaking(run)
+            adopted.keptAfterCapture = keptAfterCapture(run)
         } else if run.target.voice != nil, let old = run.current.voice {
             adopted.retired = [old]
             voice = nil
@@ -232,8 +250,16 @@ final class LiveAudioBackend: AudioBackend {
         return retired
     }
 
+    private func keptAfterCapture(_ run: ReconcileRun) -> RunningEngine? {
+        guard run.target.voice == nil, let old = run.current.voice,
+            KeptVoiceEngine.keepsAfterCapture(builtOn: old.choice, now: run.choice, stillRunning: old.engine.isRunning)
+        else { return nil }
+        return old
+    }
+
     private func restartInput(_ run: ReconcileRun) -> ReconcileRun {
         run.retired.forEach { stopOnSetupQueue($0) }
+        if let kept = run.keptAfterCapture { keptVoiceOnSetupQueue = kept }
         guard run.failure == nil else { return run }
         var started = run
         do {

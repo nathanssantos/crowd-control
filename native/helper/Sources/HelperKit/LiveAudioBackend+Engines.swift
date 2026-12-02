@@ -17,6 +17,8 @@ final class RunningEngine {
     let hasInputTap: Bool
     var configurationObserver: NSObjectProtocol?
     var route = AudioRoute(input: nil, output: nil)
+    var choice = AudioDeviceChoice.none
+    var origin = CaptureEngineOrigin.built
     var startAttempts = 1
     var firstSound: FirstSoundReport?
 
@@ -36,7 +38,8 @@ final class RunningEngine {
     func firstAudio(requestedAt: UInt64) -> CaptureFirstAudio {
         CaptureFirstAudio(
             afterNanoseconds: uptimeNanoseconds() - requestedAt, attempts: startAttempts,
-            engineRestarts: firstSound?.engineRestarts ?? 0, input: route.input, inputFormat: report?.input?.format)
+            engineRestarts: firstSound?.engineRestarts ?? 0, input: route.input, inputFormat: report?.input?.format,
+            engine: origin)
     }
 
     var inputFormat: AudioStreamFormat? {
@@ -138,11 +141,15 @@ extension LiveAudioBackend {
         engine.attach(made.node)
         engine.connect(made.node, to: engine.mainMixerNode, format: SpeechSource.format)
         made.node.volume = volume
+        installOutputMeter(on: engine)
+        return (made.node, made.generation)
+    }
+
+    private func installOutputMeter(on engine: AVAudioEngine) {
         let meter = self.meter
         engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in
             meter.addOutput(buffer: buffer)
         }
-        return (made.node, made.generation)
     }
 
     private final class FirstBuffer {
@@ -258,24 +265,46 @@ extension LiveAudioBackend {
         let (node, generation) = attachSpeech(to: engine, volume: request.volume)
         let running = RunningEngine(
             role: .voice, engine: engine, sourceNode: node, generation: generation, hasInputTap: true)
-        running.route = request.choice.route
-        let input = InputTap(sink: request.sink)
         do {
             try engine.inputNode.setVoiceProcessingEnabled(true)
             try LiveAudioBackend.pin(engine.inputNode, to: request.choice.pinned.input)
             try LiveAudioBackend.pin(engine.outputNode, to: request.choice.pinned.output)
-            LiveAudioBackend.configure(engine.inputNode, settings: request.settings)
-            try tap(engine, input: input)
-            engine.prepare()
-            _ = observeConfiguration(of: running)
-            try engine.start()
-            running.firstSound = try awaitSound(running, input: input)
-            running.report = running.describe()
+            try start(voice: running, request)
         } catch {
             running.stop()
             lastVoiceStopUptime = uptimeNanoseconds()
             throw error
         }
         return running
+    }
+
+    func restartKeptVoice(_ kept: RunningEngine, _ request: VoiceEngineRequest) throws -> RunningEngine {
+        let running = RunningEngine(
+            role: .voice, engine: kept.engine, sourceNode: kept.sourceNode, generation: kept.generation,
+            hasInputTap: true)
+        running.origin = .kept
+        running.sourceNode?.volume = request.volume
+        do {
+            installOutputMeter(on: running.engine)
+            try start(voice: running, request)
+        } catch {
+            running.stop()
+            throw error
+        }
+        return running
+    }
+
+    private func start(voice running: RunningEngine, _ request: VoiceEngineRequest) throws {
+        let engine = running.engine
+        running.route = request.choice.route
+        running.choice = request.choice
+        let input = InputTap(sink: request.sink)
+        LiveAudioBackend.configure(engine.inputNode, settings: request.settings)
+        try tap(engine, input: input)
+        engine.prepare()
+        _ = observeConfiguration(of: running)
+        try engine.start()
+        running.firstSound = try awaitSound(running, input: input)
+        running.report = running.describe()
     }
 }

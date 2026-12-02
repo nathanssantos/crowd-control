@@ -126,7 +126,7 @@ prompting, and fails with `permission.missing` when it is not granted. Only `per
 |---|---|---|---|
 | `helper.hello` | — | — | `name` (`"Crowd Control"`), `version`, `protocolVersion`, `pid`, `mode` (`live` or `test`), `bundleIdentifier` (null outside the bundle), `executable`, `sockets` {`control`, `capture`, `playback`}, `audioFormat` {`encoding`, `sampleRate`, `channels`} (the capture format and the default playback format), `playbackSampleRates` (`[16000, 24000]`: a client checks it before sending the header), `commands` |
 | `helper.quit` | — | — | `{"quitting": true}`. The helper exits 0.1 s later and removes its sockets |
-| `capture.start` | `voiceProcessing` bool, `otherAudioDuckingLevel` `default`/`min`/`mid`/`max`, `advancedDucking` bool, all optional | microphone (live mode) | `source` (`microphone` or `file`), `voiceProcessing`, `startedAtUptimeNs`, `firstAudio`, `format`. `firstAudio` is {`afterMs` (from the command to the first sound), `attempts`, `engineRestarts`, `input` (the device, as in `audio.devices`), `inputFormat` ({`sampleRate`, `channels`} the device negotiated, or null when unknown)}, or null when no capture runs. See "Starting the capture". Fails with `capture.alreadyRunning`, `capture.noSource` (test mode without a file) or `capture.failed` |
+| `capture.start` | `voiceProcessing` bool, `otherAudioDuckingLevel` `default`/`min`/`mid`/`max`, `advancedDucking` bool, all optional | microphone (live mode) | `source` (`microphone` or `file`), `voiceProcessing`, `startedAtUptimeNs`, `firstAudio`, `format`. `firstAudio` is {`afterMs` (from the command to the first sound), `attempts`, `engineRestarts`, `input` (the device, as in `audio.devices`), `inputFormat` ({`sampleRate`, `channels`} the device negotiated, or null when unknown), `engine` (`kept` when the voice engine of the last capture was restarted, `built` for a new engine, null in test mode)}, or null when no capture runs. See "Starting the capture". Fails with `capture.alreadyRunning`, `capture.noSource` (test mode without a file) or `capture.failed` |
 | `capture.stop` | — | — | `wasCapturing`, `heldByThisProcess`, `released`. Releases the device completely: the system's orange indicator turns off. Waits up to 1 s for Core Audio to confirm |
 | `capture.status` | — | — | `capturing`, `source`, `voiceProcessing`, `startedAtUptimeNs`, `firstAudio`, `format`, `captureClients`, `engineRebuilds` (how many times the helper rebuilt its audio engines since it started, see "Audio devices"), `heldByThisProcess` (from Core Audio, not from the helper's own state) |
 | `capture.setVoiceProcessing` | same as `capture.start` | microphone | `voiceProcessing`, `appliedToRunningCapture`, `source`. Stored for the next `capture.start`; applied at once to a running microphone capture (the audio engine restarts, a short gap) |
@@ -292,9 +292,13 @@ A client can choose the input and the output the assistant uses, apart from the 
 - **A real failure fails with the device, its format and the time.** For instance: "The microphone (Built-in
   Microphone, builtIn, 48000 Hz x1) started but delivered no audio in 0.8 s." The helper then tries a new engine, as before, but starts no new attempt
   10 s after the first one, so the command answers well within the client's 20 s.
+- **The voice engine of the last capture is kept, stopped.** A capture that ends on the devices it was built on keeps
+  its engine with voice processing on, running no device. The next capture on the same devices starts it again in
+  about 0.2 s instead of building a new one in about 1 s; a capture on other devices, a rebuild or a failed restart
+  drops it (ADR-0055).
 - **`firstAudio` says how long it took.** The voice pipeline writes one line per capture start to the service log:
   `capture started: first audio after 1834 ms, input Office Headset (bluetooth, 16000 Hz x1), attempts 1, engine
-  restarts 1`. It also writes each engine the helper starts, once until it changes: `audio engine: output on output
+  restarts 1, new engine` (or `kept engine`). It also writes each engine the helper starts, once until it changes: `audio engine: output on output
   Office Headset (bluetooth, music profile, 44100 Hz x2)`, and each `audio.engineFailed` as a warning.
 - The notices of the engine's own restarts reach the device follower while the capture starts; it waits for the start
   to end and then finds the engine running, so they cause no rebuild.

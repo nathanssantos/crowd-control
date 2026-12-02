@@ -96,7 +96,8 @@
             "inputFormat": {
               "sampleRate": 16000,
               "channels": 1
-            }
+            },
+            "engine": "built"
           },
           "format": {
             "encoding": "s16le",
@@ -156,7 +157,8 @@
             "inputFormat": {
               "sampleRate": 16000,
               "channels": 1
-            }
+            },
+            "engine": "built"
           },
           "format": {
             "encoding": "s16le",
@@ -1467,7 +1469,8 @@
             "inputFormat": {
               "sampleRate": 16000,
               "channels": 1
-            }
+            },
+            "engine": "built"
           },
           "format": {
             "encoding": "s16le",
