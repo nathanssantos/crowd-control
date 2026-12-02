@@ -13,6 +13,7 @@ describe('the library of signs', () => {
       'attention',
       'thinking',
       'lock',
+      'unlocked',
       'heart',
       'smile',
       'wink',
@@ -37,6 +38,15 @@ describe('the library of signs', () => {
 
   it.each(SIGN_IDS)('%s is drawn with few strokes', (id) => {
     expect(SIGNS[id].strokes.length).toBeLessThanOrEqual(FEWEST_STROKES_THAT_READ);
+  });
+
+  it('opens the padlock by lifting its shackle: the body and the keyhole stay where they are', () => {
+    const [closedShackle, ...closedRest] = SIGNS.lock.strokes;
+    const [openShackle, ...openRest] = SIGNS.unlocked.strokes;
+    expect(openRest).toEqual(closedRest);
+    const lowest = (stroke: typeof closedShackle) =>
+      stroke === undefined ? Number.NaN : Math.min(...flattened(stroke).map(([, y]) => y));
+    expect(lowest(openShackle)).toBeGreaterThan(lowest(closedShackle));
   });
 
   it('knows its own ids and nothing else', () => {

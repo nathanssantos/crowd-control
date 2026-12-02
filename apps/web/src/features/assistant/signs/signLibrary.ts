@@ -34,6 +34,22 @@ function smileMouth(): Stroke {
   return arc({ center: [0, 0.02], radius: 0.5, from: Math.PI * 1.18, to: Math.PI * 1.82 });
 }
 
+function padlock({ lift, rightLegEnd }: { lift: number; rightLegEnd: number }) {
+  const top = 0.36 + lift;
+  return sign(
+    {
+      from: [-0.34, 0.04 + lift],
+      segments: [
+        { kind: 'line', to: [-0.34, top] },
+        ...arcSegments({ center: [0, top], radius: 0.34, from: Math.PI, to: 0 }),
+        { kind: 'line', to: [0.34, rightLegEnd] },
+      ],
+    },
+    closedPolyline([-0.56, 0.04], [0.56, 0.04], [0.56, -0.78], [-0.56, -0.78]),
+    polyline([0, -0.26], [0, -0.5]),
+  );
+}
+
 export const SIGNS = {
   done: sign(polyline([-0.62, 0.02], [-0.2, -0.44], [0.66, 0.5])),
   refused: sign(polyline([-0.5, 0.5], [0.5, -0.5]), polyline([0.5, 0.5], [-0.5, -0.5])),
@@ -49,18 +65,8 @@ export const SIGNS = {
   ),
   attention: sign(polyline([0, 0.8], [0, -0.36]), circle([0, -0.68], DOT)),
   thinking: bobbing(sign(circle([-0.56, 0], 0.13), circle([0, 0], 0.13), circle([0.56, 0], 0.13))),
-  lock: sign(
-    {
-      from: [-0.34, 0.04],
-      segments: [
-        { kind: 'line', to: [-0.34, 0.36] },
-        ...arcSegments({ center: [0, 0.36], radius: 0.34, from: Math.PI, to: 0 }),
-        { kind: 'line', to: [0.34, 0.04] },
-      ],
-    },
-    closedPolyline([-0.56, 0.04], [0.56, 0.04], [0.56, -0.78], [-0.56, -0.78]),
-    polyline([0, -0.26], [0, -0.5]),
-  ),
+  lock: padlock({ lift: 0, rightLegEnd: 0.04 }),
+  unlocked: padlock({ lift: 0.26, rightLegEnd: 0.5 }),
   heart: sign({
     from: [0, -0.72],
     segments: [

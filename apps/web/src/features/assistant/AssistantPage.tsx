@@ -1235,6 +1235,8 @@ function AssistantLine(props: AssistantLineProps) {
       reducedMotion={reducedMotion}
       lineColor={color ?? THEME_LINE_COLOR}
       weightReferenceSide={weightReferenceSide}
+      waitingFor={status.projectConversation?.waitingFor ?? null}
+      waitEnded={status.projectConversation?.waitEnded ?? null}
     />
   );
 }

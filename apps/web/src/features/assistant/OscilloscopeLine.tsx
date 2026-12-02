@@ -1,8 +1,8 @@
-import type { AssistantState } from '@crowd-control/protocol';
-import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import type { AssistantState, WaitEnd, WaitKind } from '@crowd-control/protocol';
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { lookOf } from './faceMotion.ts';
 import { type FaceLevels, startFace } from './faceRenderer.ts';
-import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
+import type { FaceSign } from './signs/signMotion.ts';
 import {
   type Conversation,
   entrySignOf,
@@ -24,15 +24,16 @@ export interface OscilloscopeLineProps {
   stillAt?: number;
   sign?: FaceSign | null;
   weightReferenceSide?: number | null;
+  waitingFor?: WaitKind | null;
+  waitEnded?: WaitEnd | null;
 }
 
 const PLAIN_LINE: FaceRest = { kind: 'line' };
 
 interface FaceInputsOptions {
-  state: AssistantState;
+  face: FaceState;
   shownState: AssistantState;
   reducedMotion: boolean;
-  conversation: Conversation;
   stateShapes: boolean;
   stillAt: number | undefined;
   sign: FaceSign | null;
@@ -40,10 +41,9 @@ interface FaceInputsOptions {
 }
 
 function useFaceInputs({
-  state,
+  face,
   shownState,
   reducedMotion,
-  conversation,
   stateShapes,
   stillAt,
   sign,
@@ -68,11 +68,10 @@ function useFaceInputs({
   }, [sign]);
 
   useEffect(() => {
-    const now = { state, conversation };
-    const entry = stateShapes ? entrySignOf(before.current, now) : null;
-    before.current = now;
-    if (entry !== null) drawn.current = { kind: 'symbol', id: entry, holdMs: DEFAULT_HOLD_MS };
-  }, [state, conversation, stateShapes]);
+    const entry = stateShapes ? entrySignOf(before.current, face) : null;
+    before.current = face;
+    if (entry !== null) drawn.current = { kind: 'symbol', ...entry };
+  }, [face, stateShapes]);
 
   return { look, reduced, still, drawn, resting };
 }
@@ -116,15 +115,20 @@ export function OscilloscopeLine({
   stillAt,
   sign = null,
   weightReferenceSide = null,
+  waitingFor = null,
+  waitEnded = null,
 }: OscilloscopeLineProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shownState = shownStateOf(state, hearingWhileThinking);
-  const rest = stateShapes ? restOf({ state: shownState, conversation }) : PLAIN_LINE;
+  const face = useMemo(
+    () => ({ state, conversation, waitingFor, waitEnded }),
+    [state, conversation, waitingFor, waitEnded],
+  );
+  const rest = stateShapes ? restOf({ ...face, state: shownState }) : PLAIN_LINE;
   const inputs = useFaceInputs({
-    state,
+    face,
     shownState,
     reducedMotion,
-    conversation,
     stateShapes,
     stillAt,
     sign,
