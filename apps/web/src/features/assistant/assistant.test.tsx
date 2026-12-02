@@ -1715,6 +1715,111 @@ describe.each(Object.keys(FULL_SURFACES) as (keyof typeof FULL_SURFACES)[])(
   },
 );
 
+const OTHER_SURFACES = {
+  tab: FULL_SURFACES.tab,
+  'widget-full': FULL_SURFACES['widget-full'],
+  'widget-compact': () => {
+    window.history.replaceState(null, '', '/assistant?surface=widget');
+    resizeTo(168, 168);
+  },
+};
+
+const SURFACE_SIZE_CLASS = /^(?:pointer-coarse:)?size-/;
+
+interface Control {
+  role: 'button' | 'switch';
+  name: string;
+}
+
+const SCENES: { scene: string; controls: Control[]; render: () => unknown }[] = [
+  {
+    scene: 'at rest, voice on',
+    controls: [
+      { role: 'button', name: 'Ligação' },
+      { role: 'button', name: WAKE_LISTENING },
+      { role: 'button', name: 'Calar' },
+      { role: 'switch', name: 'Voz' },
+      { role: 'button', name: 'Abrir no Claude Code' },
+    ],
+    render: () => renderFace({ settings: { voiceOn: true, speechVolume: 0.6 } }),
+  },
+  {
+    scene: 'in a call, voice off, turn running',
+    controls: [
+      { role: 'button', name: 'Ligação' },
+      { role: 'button', name: WAKE_LISTENING },
+      { role: 'button', name: 'Parar' },
+      { role: 'switch', name: 'Voz' },
+    ],
+    render: () =>
+      renderFace({
+        wakeByVoice: true,
+        status: { state: 'thinking', conversation: 'open', rootTurnRunning: true },
+        settings: { voiceOn: false, speechVolume: 0.6 },
+      }),
+  },
+  {
+    scene: 'with a request waiting',
+    controls: [
+      { role: 'button', name: 'Mandar agora' },
+      { role: 'button', name: 'Cancelar o pedido' },
+    ],
+    render: () =>
+      renderFace({
+        status: {
+          pendingRequest: {
+            id: 'pending-3',
+            text: 'roda os testes',
+            sendsAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        },
+      }),
+  },
+];
+
+async function lookOf(control: Control) {
+  const element = screen.getByRole(control.role, { name: control.name });
+  const disabled = (element as HTMLButtonElement).disabled;
+  return {
+    pressed: element.getAttribute('aria-pressed'),
+    checked: element.getAttribute('aria-checked'),
+    busy: element.getAttribute('aria-busy'),
+    disabled,
+    icon: element.querySelector('svg')?.outerHTML ?? null,
+    classes: element.className
+      .split(' ')
+      .filter((name) => !SURFACE_SIZE_CLASS.test(name))
+      .join(' '),
+    tooltip: disabled ? null : await hoveredTooltipOf(element),
+  };
+}
+
+describe('every control is the same on every surface', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    resizeTo(1024, 768);
+  });
+
+  it.each(
+    (Object.keys(OTHER_SURFACES) as (keyof typeof OTHER_SURFACES)[]).flatMap((surface) =>
+      SCENES.flatMap(({ scene, controls, render }) =>
+        controls.map((control) => ({ surface, scene, control, render, name: control.name })),
+      ),
+    ),
+  )(
+    'on the $surface, $scene, $name has the name, icon, states and tooltip it has in the panel',
+    async ({ surface, control, render }) => {
+      const panel = render() as { unmount: () => void };
+      const expected = await lookOf(control);
+      panel.unmount();
+      OTHER_SURFACES[surface]();
+      render();
+      expect(document.documentElement.dataset.surface).toBe(surface);
+      expect(await lookOf(control)).toEqual(expected);
+    },
+  );
+});
+
 describe('the native window of the helper', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/assistant?surface=widget');
