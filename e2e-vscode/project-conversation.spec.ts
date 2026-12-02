@@ -4,11 +4,12 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   type AssistantConversations,
   type AssistantSnapshot,
+  DEFAULT_ASSISTANT_SETTINGS,
   LOOPBACK_HOST,
   SESSION_COOKIE,
   TOKEN_FILE,
 } from '@crowd-control/protocol';
-import { assistantOf, simulate, talk } from './assistant-simulator.ts';
+import { assistantOf, changeAssistant, simulate, talk } from './assistant-simulator.ts';
 import { fakeAnswerTo, SLOW_WORD } from './fake-claude-answers.ts';
 import type { FakeClaudeRecord } from './fake-claude.ts';
 import {
@@ -32,6 +33,8 @@ const CONVERSATION_ROUTE = '/api/assistant/conversation';
 const SPOKEN = 'roda os testes da vitrine';
 const TYPED = 'e o deploy?';
 const ANSWER_SPOKEN_MS = 1000 * 30; // 30 s
+const PREVIEW_DELAY_MS = DEFAULT_ASSISTANT_SETTINGS.projectRequestDelayMs;
+const PREVIEW_MARGIN_MS = 1000;
 const PARENT_SESSION = {
   CLAUDECODE: '1',
   CLAUDE_CODE_SESSION_ID: 'parent-session',
@@ -219,6 +222,44 @@ test('a prompt typed in the terminal is captioned and spoken', async () => {
     )
     .toBe(true);
   await expect.poll(() => spokenAnswerTo(TYPED), { timeout: ANSWER_SPOKEN_MS }).toBeGreaterThan(0);
+});
+
+test('with review before sending, a spoken request waits in the input box, with no preview, until the person sends it', async () => {
+  const draft = 'revisa o checkout da vitrine';
+  const leftInTheBox = () => ofTheConversation('typed').map((entry) => entry.text);
+  const submittedLines = () => ofTheConversation('input').map((entry) => entry.text);
+  const status = async () => (await assistantOf(TARGET)).view.status;
+  await expect
+    .poll(async () => (await status()).state, { timeout: ANSWER_SPOKEN_MS })
+    .not.toMatch(/thinking|speaking/u);
+  await changeAssistant(TARGET, { reviewBeforeSending: true });
+  try {
+    await callOpen();
+    await simulate(TARGET, { kind: 'say', text: draft });
+    await expect.poll(leftInTheBox).toContain(draft);
+    expect(await status()).toMatchObject({ pendingRequest: null });
+    await window().waitForTimeout(PREVIEW_DELAY_MS + PREVIEW_MARGIN_MS);
+    expect(submittedLines()).not.toContain(draft);
+    expect(await status()).toMatchObject({
+      pendingRequest: null,
+      state: expect.not.stringMatching(/thinking|speaking/u),
+    });
+    await window()
+      .getByRole('textbox', { name: /Crowd Control/ })
+      .click();
+    await window().keyboard.press('Enter');
+    await expect.poll(submittedLines).toContain(draft);
+    await expect
+      .poll(async () =>
+        (await captions()).some((caption) => caption.role === 'person' && caption.text === draft),
+      )
+      .toBe(true);
+    await expect
+      .poll(() => spokenAnswerTo(draft), { timeout: ANSWER_SPOKEN_MS })
+      .toBeGreaterThan(0);
+  } finally {
+    await changeAssistant(TARGET, { reviewBeforeSending: false });
+  }
 });
 
 test('"cancela" said while Claude Code works sends no Escape: the answer arrives, and the word waits to be typed after it', async () => {

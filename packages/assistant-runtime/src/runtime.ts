@@ -216,6 +216,7 @@ interface Core {
   pendingRequest: PendingRequest | null;
   queued: QueuedRequest[];
   typedAhead: TypedAhead[];
+  draftInTheBox: boolean;
   takenAfterTheTurn: TakenAfterTheTurn | null;
   windowState: AssistantStatus['window'];
   noticeWindow: string | null;
@@ -225,6 +226,21 @@ interface Core {
 interface TakenAfterTheTurn {
   turnId: string;
   events: BrainEvent[];
+}
+
+type WaitingRequests = Pick<
+  Core,
+  'pendingRequest' | 'queued' | 'typedAhead' | 'draftInTheBox' | 'takenAfterTheTurn'
+>;
+
+function noRequestsWaiting(): WaitingRequests {
+  return {
+    pendingRequest: null,
+    queued: [],
+    typedAhead: [],
+    draftInTheBox: false,
+    takenAfterTheTurn: null,
+  };
 }
 
 function createCore(options: AssistantRuntimeOptions): Core {
@@ -268,10 +284,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     handedOverTo: null,
     terminalPermissionMode: null,
     projectConversation: null,
-    pendingRequest: null,
-    queued: [],
-    typedAhead: [],
-    takenAfterTheTurn: null,
+    ...noRequestsWaiting(),
     windowState: NO_WINDOW,
     noticeWindow: null,
     ownsMicrophone: options.ownsMicrophone ?? true,
@@ -1102,14 +1115,47 @@ function addressedKind(
   return kind;
 }
 
-function heldOrDropped(core: Core, utterance: { heard: HeardUtterance; kind: Addressed }): boolean {
-  const { heard, kind } = utterance;
+function reviewsBeforeSending(core: Core): boolean {
+  return core.options.settings().reviewBeforeSending && core.options.brain?.canPlace?.() === true;
+}
+
+function placeForReview(
+  core: Core,
+  utterance: { heard: HeardUtterance; before: Phase | null },
+): void {
+  const { heard, before } = utterance;
+  const place = core.options.brain?.place;
+  if (place === undefined) return;
+  core.talk = 'none';
+  core.continuable = null;
+  unduck(core);
+  if (before !== null) backAfterIgnored(core, before);
+  else if (core.phase === 'listening') leaveListening(core);
+  const text = core.draftInTheBox ? ` ${heard.text}` : heard.text;
+  core.draftInTheBox = true;
+  void place({ draftId: heard.id, text }).then((outcome) => {
+    if (outcome === 'placed') return;
+    personLine(core, { id: heard.id, text: heard.text, at: heard.at, outcome: 'failed' });
+    publish(core);
+  });
+  armWindow(core);
+}
+
+function heldOrDropped(
+  core: Core,
+  utterance: { heard: HeardUtterance; kind: Addressed; before: Phase | null },
+): boolean {
+  const { heard, kind, before } = utterance;
   const wakePhrases = wakePhrasesOf(core.options.settings());
   if (core.pendingRequest !== null && dropsPendingRequest(heard.text, wakePhrases)) {
     core.talk = 'none';
     if (core.phase === 'listening') leaveListening(core);
     dropPendingRequest(core);
     armWindow(core);
+    return true;
+  }
+  if (kind === 'request' && noticeAnswered(core) === null && reviewsBeforeSending(core)) {
+    placeForReview(core, { heard, before });
     return true;
   }
   const holds = core.pendingRequest !== null || holdsSpokenRequests(core);
@@ -1225,7 +1271,7 @@ function onUtterance(core: Core, heard: HeardUtterance): void {
   cancelTimer(core, 'noise');
   cancelTimer(core, 'listen');
   cancelTimer(core, HELD_TRANSCRIPT);
-  if (heldOrDropped(core, { heard, kind })) return;
+  if (heldOrDropped(core, { heard, kind, before })) return;
   if (passedToTheTurn(core, { heard, kind, joining })) return;
   const person = showPersonRequest(core, { heard, kind, joining });
   core.continuable = null;
@@ -1522,6 +1568,7 @@ function onBrain(core: Core, event: BrainEvent): void {
   if (event.turnId === core.interruptedTurnId) return;
   if (heldForTheTurnBefore(core, event)) return;
   if (event.kind === 'started') {
+    core.draftInTheBox = false;
     adoptStartedTurn(core, event);
     publish(core);
     return;

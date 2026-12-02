@@ -146,3 +146,50 @@ describe('the brain of the face of each window', () => {
     expect(sent).toEqual(['projects:interrupt:v-9', 'root:interrupt:v-9']);
   });
 });
+
+describe('a spoken request left in the input box of the face conversation', () => {
+  function placing(name: string, placed: string[], canPlace: boolean): Brain {
+    return {
+      ...recordingBrain(name, []).brain,
+      canPlace: () => canPlace,
+      place: (draft) => {
+        placed.push(`${name}:${draft.text}`);
+        return Promise.resolve('placed');
+      },
+    };
+  }
+
+  function faces({ shopTypes, rootTypes }: { shopTypes: boolean; rootTypes: boolean }) {
+    const placed: string[] = [];
+    const brainFor = createFaceBrains({
+      root: placing('root', placed, rootTypes),
+      projectOf: (folder) => (folder === SHOP ? placing('shop', placed, shopTypes) : null),
+      projects: { listen: () => () => undefined, interrupt: () => undefined },
+      language: () => 'pt-BR',
+    });
+    return {
+      placed,
+      shop: brainFor({ folder: () => SHOP, front: () => true }),
+      blog: brainFor({ folder: () => BLOG, front: () => false }),
+    };
+  }
+
+  const images = [{ path: '/data/pasted-images/a.png', mediaType: 'image/png' as const }];
+
+  it('goes to the project conversation of the face folder with the image paths, or else to the root', async () => {
+    const { placed, shop, blog } = faces({ shopTypes: true, rootTypes: true });
+    expect(await shop.place?.({ draftId: 'd-1', text: 'oi', images })).toBe('placed');
+    expect(await blog.place?.({ draftId: 'd-2', text: 'oi' })).toBe('placed');
+    expect(placed).toEqual(['shop:oi /data/pasted-images/a.png', 'root:oi']);
+  });
+
+  it('a face with a project conversation that cannot be typed into cannot place, even when the root could', () => {
+    const { placed, shop, blog } = faces({ shopTypes: false, rootTypes: true });
+    expect(shop.canPlace?.()).toBe(false);
+    expect(blog.canPlace?.()).toBe(true);
+    const none = faces({ shopTypes: true, rootTypes: false });
+    expect(none.shop.canPlace?.()).toBe(true);
+    expect(none.blog.canPlace?.()).toBe(false);
+    expect(placed).toEqual([]);
+  });
+});

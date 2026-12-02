@@ -1,6 +1,12 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 import type { SummarizeAnswer } from '@crowd-control/assistant-brain';
-import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
+import type {
+  Brain,
+  BrainDraft,
+  BrainEvent,
+  BrainTurn,
+  PlaceOutcome,
+} from '@crowd-control/assistant-runtime';
 import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { AssistantCommand, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import { type ClaudePresence, runsNoTurn } from '../observation/claude-presence.ts';
@@ -113,6 +119,8 @@ export interface TerminalBrainOptions {
 }
 
 export interface TerminalBrain extends Brain {
+  canPlace: () => boolean;
+  place: (draft: BrainDraft) => Promise<PlaceOutcome>;
   prompted: (prompt: TerminalPrompt) => Promise<string | null>;
   stopped: (stop: TerminalStop) => void;
   closed: () => void;
@@ -765,15 +773,38 @@ function reportSeen(options: TerminalBrainOptions, from: TerminalReport): void {
 
 function typedInto(
   commands: CommandChannel,
-  { target, text }: { target: TypingTarget | null; text: string },
+  { target, text, submit = true }: { target: TypingTarget | null; text: string; submit?: boolean },
 ) {
   if (target === null) return Promise.resolve({ outcome: 'failed' as const, message: NOT_TYPED });
   if (target.kind === 'unreachable') {
     return Promise.resolve({ outcome: 'failed' as const, message: target.message });
   }
+  const leftInTheBox = submit ? {} : { submit: false };
   return target.kind === 'terminal'
-    ? commands.run({ kind: 'type_into_terminal', terminalId: target.terminalId, text })
-    : commands.run({ kind: 'type_into_session', sessionId: target.sessionId, text });
+    ? commands.run({
+        kind: 'type_into_terminal',
+        terminalId: target.terminalId,
+        text,
+        ...leftInTheBox,
+      })
+    : commands.run({
+        kind: 'type_into_session',
+        sessionId: target.sessionId,
+        text,
+        ...leftInTheBox,
+      });
+}
+
+function reachable(target: TypingTarget | null): boolean {
+  return target !== null && target.kind !== 'unreachable';
+}
+
+async function placedInto(
+  commands: CommandChannel,
+  { target, text }: { target: TypingTarget | null; text: string },
+): Promise<PlaceOutcome> {
+  const result = await typedInto(commands, { target, text, submit: false });
+  return result.outcome === 'done' ? 'placed' : 'failed';
 }
 
 function createTyping({ options, state }: TerminalParts, speech: TurnSpeech) {
@@ -1161,6 +1192,8 @@ export function createTerminalBrain(options: TerminalBrainOptions): TerminalBrai
       void typeIn(brainTurn.text, brainTurn.turnId);
     },
     interrupt: createInterrupt(parts, speech),
+    canPlace: () => reachable(options.target()),
+    place: (draft) => placedInto(options.commands, { target: options.target(), text: draft.text }),
     prompted: createPrompted(parts, { speech, requests }),
     stopped: createStopped(parts, speech),
     closed: () => {

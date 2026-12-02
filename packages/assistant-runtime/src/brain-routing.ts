@@ -49,6 +49,12 @@ function listenFor(routing: Routing, { face, listener }: { face: RoutedFace; lis
   };
 }
 
+function placingThrough(brain: Brain): Pick<Brain, 'canPlace' | 'place'> {
+  const { canPlace, place } = brain;
+  if (canPlace === undefined || place === undefined) return {};
+  return { canPlace, place };
+}
+
 export function createBrainRouting(brain: Brain): BrainRouting {
   const routing: Routing = { brain, faces: new Map(), owners: new Map(), stopListening: null };
   return {
@@ -61,6 +67,7 @@ export function createBrainRouting(brain: Brain): BrainRouting {
       interrupt: (turnId) => {
         brain.interrupt(turnId);
       },
+      ...placingThrough(brain),
     }),
   };
 }

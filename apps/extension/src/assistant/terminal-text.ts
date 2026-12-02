@@ -23,3 +23,7 @@ function withoutControlCharacters(text: string): string {
 export function pastedText(text: string, options: { submit: boolean }): string {
   return `${PASTE_START}${withoutControlCharacters(text)}${PASTE_END}${options.submit ? ENTER : ''}`;
 }
+
+export function typedCommandText(command: { text: string; submit?: boolean }): string {
+  return pastedText(command.text, { submit: command.submit !== false });
+}

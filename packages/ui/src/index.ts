@@ -117,6 +117,7 @@ export {
   QueuedIcon,
   RefreshIcon,
   RemoveIcon,
+  ReviewBeforeSendingIcon,
   RootFolderIcon,
   ServiceDownIcon,
   SetupIcon,

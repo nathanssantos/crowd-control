@@ -2,7 +2,7 @@ import type { WorkspaceState } from '@crowd-control/core';
 import type { AssistantCommand, EventEnvelope } from '@crowd-control/protocol';
 import * as vscode from 'vscode';
 import { newSessionCommand } from '../assistant/session-command.ts';
-import { pastedText } from '../assistant/terminal-text.ts';
+import { typedCommandText } from '../assistant/terminal-text.ts';
 import { windowToAlert } from '../alerts/election.ts';
 import type { ServiceActions } from '../service/actions.ts';
 import { messageOf } from '../service/service-client.ts';
@@ -106,7 +106,7 @@ async function onOpenedTerminal(
     if (!(await actions.claimCommand(commandId, windowId))) return;
     try {
       if (command.kind === 'type_into_terminal') {
-        terminal.sendText(pastedText(command.text, { submit: true }), false);
+        terminal.sendText(typedCommandText(command), false);
       } else {
         terminal.sendText(ESCAPE, false);
       }
@@ -133,7 +133,7 @@ async function onSession(
     try {
       owned.terminal.show(false);
       if (command.kind === 'type_into_session') {
-        owned.terminal.sendText(pastedText(command.text, { submit: true }), false);
+        owned.terminal.sendText(typedCommandText(command), false);
       }
       if (command.kind === 'interrupt_session') owned.terminal.sendText(ESCAPE, false);
       options.log.info(`Comando ${command.kind} na sessão ${command.sessionId}.`);

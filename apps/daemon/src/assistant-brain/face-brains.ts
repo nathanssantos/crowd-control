@@ -1,8 +1,13 @@
 import type { SpeechLanguage } from '@crowd-control/assistant-gate';
-import { type Brain, createBrainRouting, type RoutedFace } from '@crowd-control/assistant-runtime';
+import {
+  type Brain,
+  type BrainDraft,
+  createBrainRouting,
+  type RoutedFace,
+} from '@crowd-control/assistant-runtime';
 import { type FolderListener, sameFolder } from './project-conversation.ts';
 import { spokenByTheRoot } from './synced-brain.ts';
-import { typedWithImagePaths } from './turn-images.ts';
+import { draftWithImagePaths, typedWithImagePaths } from './turn-images.ts';
 
 export interface FaceOfWindow extends RoutedFace {
   folder: () => string | null;
@@ -16,6 +21,24 @@ export interface FaceBrainsParts {
     interrupt: (turnId: string) => void;
   };
   language: () => SpeechLanguage;
+}
+
+function placingFor({
+  routed,
+  project,
+}: {
+  routed: Brain;
+  project: () => Brain | null;
+}): Required<Pick<Brain, 'canPlace' | 'place'>> {
+  return {
+    canPlace: () => (project() ?? routed).canPlace?.() === true,
+    place: (draft: BrainDraft) => {
+      const attached = project();
+      if (attached?.place !== undefined) return attached.place(draftWithImagePaths(draft));
+      if (attached === null && routed.place !== undefined) return routed.place(draft);
+      return Promise.resolve('failed');
+    },
+  };
 }
 
 export function createFaceBrains(parts: FaceBrainsParts): (face: FaceOfWindow) => Brain {
@@ -56,6 +79,7 @@ export function createFaceBrains(parts: FaceBrainsParts): (face: FaceOfWindow) =
         parts.projects.interrupt(turnId);
         routed.interrupt(turnId);
       },
+      ...placingFor({ routed, project }),
     };
   };
 }

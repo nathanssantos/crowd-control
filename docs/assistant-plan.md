@@ -63,6 +63,7 @@ removing a connector, turning a switch off) is free. "Takes effect" says when th
 | `inputDevice` | Empty: the Mac default | The microphone of the assistant only, `{id, name}`. A chosen device that is not connected falls back to the Mac default until it comes back ([ADR-0048](decisions/adr-0048-choose-the-assistant-audio-devices.md)) | free | now |
 | `outputDevice` | Empty: the Mac default | The sound output of the assistant only, `{id, name}`, with the same fallback | free | now |
 | `projectRequestDelayMs` | 3000 | The wait before a spoken request goes to the project conversation | free | now |
+| `reviewBeforeSending` | Off | When it is on, a spoken request is typed into the Claude Code input box without Enter, for the person to review, edit and send. No preview and no countdown ([ADR-0058](decisions/adr-0058-review-a-spoken-request-before-sending-it.md)) | free | now |
 | `nameWatermark` | Off | The name in the background of the face | free | now |
 | `color` | Empty: the default | The line color of the face | free | now |
 | `listeningHours` | Off; from 08:00 to 19:00, Monday to Friday | Outside the hours, the voice wake word does not wake it. The button still works | checked | now |
@@ -524,6 +525,10 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   long sentence hints are gone. The names for screen readers do not change.
 - **In the circle, send and cancel of a waiting request are buttons like the others (decided on 01/12/2026):** same
   size, same halo, no background of their own.
+- **Review before sending is a switch on every face (decided on 02/12/2026):** the note with a pencil, filled while on.
+  In the circle it closes the top row; on the other surfaces it follows the speaker and its volume arrow. On, a spoken
+  request waits in the Claude Code input box for the person to send
+  ([ADR-0058](decisions/adr-0058-review-a-spoken-request-before-sending-it.md)).
 - **Each button has its own drawing (decided on 28/11/2026).** The microphone is the call. The ear is wake
   listening on or off. The state of each button
   reads from the drawing, without hovering. In the first version, talk and mute were two microphones.

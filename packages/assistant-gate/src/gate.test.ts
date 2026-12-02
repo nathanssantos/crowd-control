@@ -822,6 +822,7 @@ describe('own settings', () => {
       'personaText',
       'personaTraits',
       'projectRequestDelayMs',
+      'reviewBeforeSending',
       'secretFiles',
       'speechRate',
       'speechVolume',
