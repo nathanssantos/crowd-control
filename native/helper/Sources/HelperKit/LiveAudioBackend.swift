@@ -2,6 +2,18 @@ import AVFoundation
 import Foundation
 import HelperProtocol
 
+private struct Wanted {
+    var voice: VoiceProcessingSettings?
+    var plainInput: Bool
+    var output: Bool
+}
+
+private struct Engines {
+    let output: RunningEngine?
+    let input: RunningEngine?
+    let voice: RunningEngine?
+}
+
 final class LiveAudioBackend: AudioBackend {
     static let idleDelaySeconds = 2.0
     static let markPollMilliseconds = 5
@@ -133,24 +145,12 @@ final class LiveAudioBackend: AudioBackend {
         output = nil
     }
 
-    private struct Wanted {
-        var voice: VoiceProcessingSettings?
-        var plainInput: Bool
-        var output: Bool
-    }
-
     private func wanted() -> Wanted {
         guard let settings = captureSettings else {
             return Wanted(voice: nil, plainInput: false, output: speech.isActive)
         }
         if settings.enabled { return Wanted(voice: settings, plainInput: false, output: false) }
         return Wanted(voice: nil, plainInput: true, output: speech.isActive)
-    }
-
-    private struct Engines {
-        let output: RunningEngine?
-        let input: RunningEngine?
-        let voice: RunningEngine?
     }
 
     private struct ReconcileRun {
@@ -209,17 +209,6 @@ final class LiveAudioBackend: AudioBackend {
         return try startWithRetries { try self.buildOutput(volume: run.volume, choice: run.choice) }
     }
 
-    private func startVoice(_ request: VoiceEngineRequest) throws -> RunningEngine {
-        let kept = keptVoiceOnSetupQueue
-        keptVoiceOnSetupQueue = nil
-        if let kept, KeptVoiceEngine.restarts(keptOn: kept.choice, wanted: request.choice),
-            let restarted = try? restartKeptVoice(kept, request)
-        {
-            return restarted
-        }
-        return try startWithRetries { try self.buildVoice(request) }
-    }
-
     private func adopt(_ run: ReconcileRun) -> ReconcileRun {
         var adopted = run
         if run.failure == nil {
@@ -248,13 +237,6 @@ final class LiveAudioBackend: AudioBackend {
         output = speaking?.role == .output ? speaking : nil
         if !run.target.plainInput { input = nil }
         return retired
-    }
-
-    private func keptAfterCapture(_ run: ReconcileRun) -> RunningEngine? {
-        guard run.target.voice == nil, let old = run.current.voice,
-            KeptVoiceEngine.keepsAfterCapture(builtOn: old.choice, now: run.choice, stillRunning: old.engine.isRunning)
-        else { return nil }
-        return old
     }
 
     private func restartInput(_ run: ReconcileRun) -> ReconcileRun {
@@ -368,5 +350,25 @@ extension LiveAudioBackend {
         markTimer = nil
         let marks = speech.drainMarks()
         if !marks.isEmpty { onSpeechMarks?(marks) }
+    }
+}
+
+extension LiveAudioBackend {
+    private func startVoice(_ request: VoiceEngineRequest) throws -> RunningEngine {
+        let kept = keptVoiceOnSetupQueue
+        keptVoiceOnSetupQueue = nil
+        if let kept, KeptVoiceEngine.restarts(keptOn: kept.choice, wanted: request.choice),
+            let restarted = try? restartKeptVoice(kept, request)
+        {
+            return restarted
+        }
+        return try startWithRetries { try self.buildVoice(request) }
+    }
+
+    private func keptAfterCapture(_ run: ReconcileRun) -> RunningEngine? {
+        guard run.target.voice == nil, let old = run.current.voice,
+            KeptVoiceEngine.keepsAfterCapture(builtOn: old.choice, now: run.choice, stillRunning: old.engine.isRunning)
+        else { return nil }
+        return old
     }
 }
