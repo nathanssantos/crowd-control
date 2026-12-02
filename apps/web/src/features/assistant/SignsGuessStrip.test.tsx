@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SignsGuessStrip } from './SignsGuessStrip.tsx';
@@ -12,7 +12,14 @@ function shownOrder(): (string | null)[] {
   );
 }
 
+const FRAME_MS = 16;
+
+function startedFaces(): number {
+  return document.querySelectorAll('[data-guess] canvas').length;
+}
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -37,5 +44,21 @@ describe('the guessing strip of the signs gallery', () => {
     render(<SignsGuessStrip {...FACES} stillAt={null} />);
     await user.click(screen.getByRole('button', { name: 'Embaralhar' }));
     expect(shownOrder()).toEqual([...STATE_ORDER.slice(1), 'asleep']);
+  });
+
+  it('starts one face per frame, so the faces never all start in the same frame', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    render(<SignsGuessStrip {...FACES} stillAt={0} />);
+    expect(startedFaces()).toBe(0);
+    for (const [index] of STATE_ORDER.entries()) {
+      act(() => {
+        vi.advanceTimersByTime(FRAME_MS);
+      });
+      expect(startedFaces()).toBe(index + 1);
+    }
+    act(() => {
+      vi.advanceTimersByTime(FRAME_MS);
+    });
+    expect(startedFaces()).toBe(STATE_ORDER.length);
   });
 });
