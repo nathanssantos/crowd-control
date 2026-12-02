@@ -21,6 +21,7 @@ export type NativeVoice = Pick<
   | 'settingsChanged'
   | 'showWindow'
   | 'hideWindow'
+  | 'moveWindowToPerson'
   | 'setWindowInteractive'
   | 'setWindowMenu'
   | 'listenWindow'
@@ -209,6 +210,7 @@ export function windowStatusOf(state: NativeWindowState): AssistantWindowStatus 
   return {
     available: true,
     visible: state.visible,
+    seen: state.seen,
     mode: state.mode,
     fullScreen: state.fullScreen,
     size: { width: state.frame.width, height: state.frame.height },

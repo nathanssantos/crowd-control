@@ -802,6 +802,7 @@ function simulateWith(
           ...parts.state.windowStatus,
           available: body.installed,
           visible: false,
+          seen: false,
         });
         return { heard: true };
       case 'pending_request':
@@ -830,9 +831,10 @@ function windowAssistantOf(parts: HostParts, folders: readonly string[]): Folder
 }
 
 function bringFaceToFront(parts: HostParts, folder: string): void {
-  const { faces, options } = parts;
+  const { faces, options, state } = parts;
   const { face, moved } = faces.bringToFront(folder);
   if (!moved) return;
+  void state.native?.moveWindowToPerson().catch(parts.warn('window'));
   options.manager.recordAssistantStatus(face.runtime.status(), face.folder);
   options.manager.recordAssistantEvent({
     type: 'assistant.front_window_changed',
@@ -976,7 +978,7 @@ function showWindowOf(
 ): WindowOutcome {
   const { state } = parts;
   if (!state.windowStatus.available) return 'unavailable';
-  if (state.native === null) setWindow(parts, { ...state.windowStatus, visible });
+  if (state.native === null) setWindow(parts, { ...state.windowStatus, visible, seen: visible });
   else {
     void showNativeWindow(parts, { voiceRunning: state.native, visible, shown }).catch(
       parts.warn('window'),

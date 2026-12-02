@@ -1287,6 +1287,8 @@ describe('the window', () => {
     });
     await pipeline.hideWindow();
     expect(helper.names().at(-1)).toBe('window.hide');
+    await pipeline.moveWindowToPerson();
+    expect(helper.names().at(-1)).toBe('window.followPerson');
   });
 
   it('window events reach the window listeners and stop when they leave', async () => {
@@ -1298,6 +1300,7 @@ describe('the window', () => {
     const state = {
       visible: true,
       onScreen: true,
+      seen: true,
       mode: 'widget' as const,
       frame: { x: 0, y: 0, width: 360, height: 140 },
       interactive: false,

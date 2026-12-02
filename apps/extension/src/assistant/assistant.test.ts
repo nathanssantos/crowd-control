@@ -102,10 +102,16 @@ describe('the assistant in the editor', () => {
       kind: 'toggle_window',
       visible: true,
     });
-    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: true })).toEqual({
+    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: true, seen: true })).toEqual({
       kind: 'toggle_window',
       visible: false,
     });
+  });
+
+  it('the button brings a shown window the person cannot see back to the person instead of hiding it', () => {
+    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: true, seen: false })).toEqual(
+      { kind: 'toggle_window', visible: true },
+    );
   });
 
   it('also open in Claude Code, the button says so in the words of the face', () => {

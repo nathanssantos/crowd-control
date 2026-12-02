@@ -106,7 +106,7 @@ export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
 
 export function faceButtonAction(window: AssistantStatus['window']): FaceButtonAction {
   return window.available
-    ? { kind: 'toggle_window', visible: !window.visible }
+    ? { kind: 'toggle_window', visible: !(window.visible && window.seen) }
     : { kind: 'focus_view' };
 }
 

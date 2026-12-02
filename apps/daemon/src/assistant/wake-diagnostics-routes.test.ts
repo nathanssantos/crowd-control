@@ -37,6 +37,7 @@ function fakeVoice(): FakeVoice {
     settingsChanged: () => undefined,
     showWindow: nothing,
     hideWindow: nothing,
+    moveWindowToPerson: nothing,
     setWindowInteractive: nothing,
     setWindowMenu: nothing,
     listenWindow: () => () => undefined,

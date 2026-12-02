@@ -50,7 +50,12 @@ function listenerControls(context: PipelineContext): ListenerControls {
 
 type WindowControls = Pick<
   VoicePipelineController,
-  'showWindow' | 'hideWindow' | 'setWindowInteractive' | 'setWindowMenu' | 'listenWindow'
+  | 'showWindow'
+  | 'hideWindow'
+  | 'moveWindowToPerson'
+  | 'setWindowInteractive'
+  | 'setWindowMenu'
+  | 'listenWindow'
 >;
 
 function windowControls(context: PipelineContext): WindowControls {
@@ -63,6 +68,7 @@ function windowControls(context: PipelineContext): WindowControls {
         ...(window.mode === undefined ? {} : { mode: window.mode }),
       }),
     hideWindow: () => callHelper('window.hide'),
+    moveWindowToPerson: () => callHelper('window.followPerson'),
     setWindowInteractive: (interactive) => callHelper('window.setInteractive', { interactive }),
     setWindowMenu: (items) => callHelper('window.setMenu', { items }),
     listenWindow: (listener) => {
