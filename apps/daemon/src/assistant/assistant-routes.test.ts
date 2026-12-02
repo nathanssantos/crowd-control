@@ -489,6 +489,8 @@ describe('the routes of the assistant', () => {
       waitingFor: null,
       waitEnded: { kind: 'permission', outcome: 'allowed' },
     });
+    await post('/api/assistant/simulate', { kind: 'terminal_wait', waitingFor: null });
+    expect((await snapshot()).view.status.projectConversation).toBeNull();
   });
 
   it('the voices are listed, one is installed only on request, and a refused download says why', async () => {

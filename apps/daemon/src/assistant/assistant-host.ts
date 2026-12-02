@@ -745,6 +745,14 @@ function simulateTerminalWait(
   };
   const before = conversation.waitingFor ?? null;
   const ends = body.waitingFor === null && before !== null;
+  if (
+    body.waitingFor === null &&
+    body.outcome === undefined &&
+    attached?.sessionId === SIMULATED_TERMINAL_SESSION
+  ) {
+    parts.runtime.setProjectConversation(null);
+    return;
+  }
   parts.runtime.setProjectConversation({
     ...conversation,
     waitingInTerminal: body.waitingFor !== null,
