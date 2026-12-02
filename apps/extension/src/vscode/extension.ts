@@ -64,8 +64,10 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 }
 
-export function deactivate(): void {
-  return undefined;
+let leaveTheWindow: (() => Promise<void>) | null = null;
+
+export function deactivate(): Promise<void> | undefined {
+  return leaveTheWindow?.();
 }
 
 type Settings = () => vscode.WorkspaceConfiguration;
@@ -258,6 +260,7 @@ function startAssistantPieces(
     workspace,
     withService,
     openings,
+    presence,
     log,
     screenChanged: () => {
       hub.render(supervisor.snapshot());
@@ -273,6 +276,7 @@ function startAssistantPieces(
   return {
     disposables: [dictation, assistant],
     faceFolder: assistant.faceFolder,
+    leave: assistant.leave,
     render: () => {
       assistant.render();
       dictation.render();
@@ -394,6 +398,7 @@ function wire(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): v
   });
   const assistant = startAssistantPieces(hub, { ...windowPieces, trees: view.trees });
   view.renderAssistant = assistant.render;
+  leaveTheWindow = assistant.leave;
   view.faceFolder = assistant.faceFolder;
   hooks.onEvent = (event) => {
     if (event.type === 'loop.changed') refreshLoops(hub);

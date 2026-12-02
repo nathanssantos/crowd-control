@@ -241,10 +241,29 @@ extension AssistantWindowController {
                 pressure: type == .mouseMoved ? 0 : 1
             )
         else { throw ControlFailure(code: ErrorCode.internalFailure, message: "The event could not be built.") }
+        if type == .leftMouseDown, mode == .window { takeTheKeyboardAsAClickWould() }
         if type == .mouseMoved {
             webView.mouseMoved(with: event)
         } else {
             active.sendEvent(event)
+        }
+    }
+
+    func takeTheKeyboardAsAClickWould() {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func whenActiveIsKey(_ done: @escaping () -> Void) {
+        let target = active
+        guard !target.isKeyWindow, mode == .window else { return done() }
+        keyWait.map(NotificationCenter.default.removeObserver)
+        keyWait = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: target, queue: .main
+        ) { [weak self] _ in
+            self?.keyWait.map(NotificationCenter.default.removeObserver)
+            self?.keyWait = nil
+            done()
         }
     }
 }

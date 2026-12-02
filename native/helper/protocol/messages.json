@@ -797,6 +797,7 @@
         "result": {
           "visible": true,
           "onScreen": true,
+          "seen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -849,6 +850,7 @@
         "result": {
           "visible": true,
           "onScreen": true,
+          "seen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -906,6 +908,7 @@
         "result": {
           "visible": true,
           "onScreen": true,
+          "seen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -960,6 +963,7 @@
         "result": {
           "visible": true,
           "onScreen": true,
+          "seen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -1014,6 +1018,7 @@
         "result": {
           "visible": true,
           "onScreen": true,
+          "seen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -1071,6 +1076,7 @@
           "state": {
             "visible": true,
             "onScreen": true,
+            "seen": true,
             "mode": "widget",
             "frame": {
               "x": 1056,
@@ -1146,6 +1152,7 @@
         "result": {
           "visible": true,
           "onScreen": true,
+          "seen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -1198,6 +1205,7 @@
         "result": {
           "visible": true,
           "onScreen": true,
+          "seen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,
@@ -1476,6 +1484,112 @@
         "ok": true,
         "result": {
           "result": "#token=abc"
+        }
+      }
+    },
+    "window.followPerson": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c102",
+        "command": "window.followPerson",
+        "params": {}
+      },
+      "response": {
+        "id": "c102",
+        "ok": true,
+        "result": {
+          "visible": true,
+          "onScreen": true,
+          "seen": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "test.windowReopen": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c103",
+        "command": "test.windowReopen",
+        "params": {}
+      },
+      "response": {
+        "id": "c103",
+        "ok": true,
+        "result": {
+          "visible": true,
+          "onScreen": true,
+          "seen": true,
+          "mode": "widget",
+          "frame": {
+            "x": 1056,
+            "y": 24,
+            "width": 360,
+            "height": 140
+          },
+          "interactive": false,
+          "alwaysOnTop": true,
+          "fullScreen": false,
+          "url": "http://127.0.0.1:4317/assistant?surface=widget",
+          "offscreen": false,
+          "menu": [
+            {
+              "id": "window.maximize",
+              "label": "Maximizar",
+              "enabled": true,
+              "checked": false
+            },
+            {
+              "separator": true
+            },
+            {
+              "label": "Mais",
+              "enabled": true,
+              "checked": false,
+              "items": [
+                {
+                  "id": "ask.later",
+                  "label": "Perguntar depois",
+                  "enabled": true,
+                  "checked": false
+                }
+              ]
+            }
+          ]
         }
       }
     }
@@ -1776,6 +1890,7 @@
         "data": {
           "visible": true,
           "onScreen": true,
+          "seen": true,
           "mode": "widget",
           "frame": {
             "x": 1056,

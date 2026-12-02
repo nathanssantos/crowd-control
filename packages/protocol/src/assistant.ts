@@ -313,6 +313,7 @@ export const assistantStatusSchema = z.object({
   window: z.object({
     available: z.boolean(),
     visible: z.boolean(),
+    seen: z.boolean().default(true),
     mode: z.enum(WINDOW_MODES).default('widget'),
     fullScreen: z.boolean().default(false),
     size: z.object({ width: z.number(), height: z.number() }).nullable().default(null),
@@ -325,6 +326,7 @@ export type AssistantWindowStatus = AssistantStatus['window'];
 export const NO_WINDOW: AssistantWindowStatus = {
   available: false,
   visible: false,
+  seen: false,
   mode: 'widget',
   fullScreen: false,
   size: null,

@@ -2,7 +2,13 @@ import { mkdtempSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isCurrent, type WindowRecord, windowToAlert } from './election.ts';
+import {
+  frontAfterLeaving,
+  isCurrent,
+  windowHoldingTheFront,
+  type WindowRecord,
+  windowToAlert,
+} from './election.ts';
 import {
   CLAIMS_FOLDER,
   claimAlert,
@@ -173,5 +179,52 @@ describe('deciding the alert in one window', () => {
     expect(decide('other')).toBe('another_window');
     expect(decide('shop')).toBe('show');
     expect(decide('shop')).toBe('already_shown');
+  });
+});
+
+describe('which window holds the front of the assistant', () => {
+  const shop = record({
+    windowId: 'shop',
+    folders: ['/work/loja'],
+    focusedAt: '2026-11-27T14:58:00.000Z',
+    front: { folders: ['/work/caixa'], sessionId: 'session-caixa' },
+  });
+  const stock = record({
+    windowId: 'stock',
+    folders: ['/work/estoque'],
+    focusedAt: '2026-11-27T14:59:00.000Z',
+  });
+  const old = record({ windowId: 'old', folders: ['/work/velho'], focusedAt: null });
+
+  it('is the focused window, with none focused the one focused last, and none when no window was ever focused', () => {
+    expect(windowHoldingTheFront([shop, { ...stock, focused: true }])).toBe('stock');
+    expect(windowHoldingTheFront([shop, stock, old])).toBe('stock');
+    expect(windowHoldingTheFront([{ ...shop, focusedAt: '2026-11-27T15:00:00.000Z' }, stock])).toBe(
+      'shop',
+    );
+    expect(windowHoldingTheFront([])).toBeNull();
+    expect(windowHoldingTheFront([old, { ...old, windowId: 'older' }])).toBeNull();
+  });
+
+  it('a window that holds the front and leaves gives it to the window focused most recently, with that window front', () => {
+    expect(frontAfterLeaving([shop, stock, old], 'stock')).toEqual({
+      folders: ['/work/caixa'],
+      sessionId: 'session-caixa',
+    });
+  });
+
+  it('a record without a front gives the window folders, and the last window or one behind gives nothing', () => {
+    expect(frontAfterLeaving([stock, old], 'stock')).toEqual({
+      folders: ['/work/velho'],
+      sessionId: null,
+    });
+    expect(frontAfterLeaving([stock], 'stock')).toBeNull();
+    expect(frontAfterLeaving([shop, stock], 'shop')).toBeNull();
+  });
+
+  it('a record written without a front reads with none', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cc-front-'));
+    writeWindowRecord(folder, record({ windowId: 'plain', seenAt: NOW.toISOString() }));
+    expect(currentWindows(folder, { isAlive: () => true, now: () => NOW })[0]?.front).toBeNull();
   });
 });

@@ -118,6 +118,7 @@ export interface VoicePipelineController extends VoicePipeline {
   talk: (action: TalkAction) => void;
   showWindow: (window: ShowWindow) => Promise<WindowState | undefined>;
   hideWindow: () => Promise<WindowState | undefined>;
+  moveWindowToPerson: () => Promise<WindowState | undefined>;
   setWindowInteractive: (interactive: boolean) => Promise<WindowState | undefined>;
   setWindowMenu: (items: WindowMenuEntry[]) => Promise<WindowState | undefined>;
   listenWindow: (listener: (event: WindowEvent) => void) => () => void;

@@ -17,13 +17,15 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
   FALLBACK_ASSISTANT_MODELS,
 } from '@crowd-control/protocol';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { counter, createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import { createScriptedVoiceCatalog } from './voice-catalog.ts';
 import { createProjectVoices } from './project-voices.ts';
+import { createWindowMemory } from './window-memory.ts';
 import {
   deferredVoice,
   type NativeVoice,
@@ -61,6 +63,7 @@ function windowState(overrides: Partial<NativeWindowState> = {}): NativeWindowSt
   return {
     visible: true,
     onScreen: true,
+    seen: true,
     mode: 'widget',
     frame: { x: 0, y: 0, width: 360, height: 220 },
     interactive: true,
@@ -113,6 +116,10 @@ function fakeVoice(): FakeVoice {
     },
     hideWindow: () => {
       fake.calls.push('hide');
+      return Promise.resolve(undefined);
+    },
+    moveWindowToPerson: () => {
+      fake.calls.push('move to the person');
       return Promise.resolve(undefined);
     },
     setWindowInteractive: (interactive) => {
@@ -323,6 +330,16 @@ describe('the real voice pipeline in the native mode', () => {
     expect(status().reason).toBe('voice_start_failed');
   });
 
+  it('the window state says whether the person can see the window, apart from whether it was asked to show', async () => {
+    const voice = fakeVoice();
+    const { status } = start(() => Promise.resolve({ available: true, voice }));
+    await settle();
+    voice.window({ kind: 'changed', state: windowState({ visible: true, seen: false }) });
+    expect(status().window).toMatchObject({ visible: true, seen: false });
+    voice.window({ kind: 'changed', state: windowState({ visible: true, seen: true }) });
+    expect(status().window).toMatchObject({ visible: true, seen: true });
+  });
+
   it('the window opens on the face page with the token, takes clicks and gets the menu', async () => {
     const voice = fakeVoice();
     const { status, host: running } = start(() => Promise.resolve({ available: true, voice }));
@@ -335,6 +352,7 @@ describe('the real voice pipeline in the native mode', () => {
     expect(status().window).toEqual({
       available: true,
       visible: true,
+      seen: true,
       mode: 'widget',
       fullScreen: false,
       size: { width: 360, height: 220 },
@@ -638,6 +656,36 @@ describe('the real voice pipeline in the native mode', () => {
     expect(running.talk('tap')).toBe('accepted');
     expect(second.sent.at(-1)).toMatchObject({ kind: 'open_microphone' });
     expect(first.sent).toHaveLength(sentToTheStoppedVoice);
+  });
+
+  it('the native window comes back as the person left it after the assistant is turned off and on, or the service starts again', async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), 'cc-window-memory-'));
+    const first = fakeVoice();
+    const second = fakeVoice();
+    const third = fakeVoice();
+    const voices = [first, second, third];
+    const { host: running } = startWith(
+      () => Promise.resolve({ available: true, voice: voices.shift() ?? fakeVoice() }),
+      { hostOptions: { windowMemory: createWindowMemory({ dataDirectory }) } },
+    );
+    await settle();
+    expect(first.calls.filter((call) => call.startsWith('show'))).toEqual([]);
+    first.window({ kind: 'changed', state: windowState({ visible: true }) });
+    await running.stop();
+    running.start();
+    await settle();
+    expect(second.calls.filter((call) => call.startsWith('show'))).toEqual([
+      `show ${FACE.url} ${FACE.token}`,
+    ]);
+    second.window({ kind: 'changed', state: windowState({ visible: false }) });
+    await running.stop();
+    const { host: restarted } = startWith(
+      () => Promise.resolve({ available: true, voice: third }),
+      { hostOptions: { windowMemory: createWindowMemory({ dataDirectory }) } },
+    );
+    await settle();
+    expect(third.calls.filter((call) => call.startsWith('show'))).toEqual([]);
+    await restarted.stop();
   });
 
   it('a voice that finishes starting after the assistant was turned off and on again is stopped, not used', async () => {
@@ -945,6 +993,19 @@ describe('one face per VS Code window', () => {
     mkdirSync(fourth, { recursive: true });
     running.windowAssistant([fourth]);
     expect(view().status.window).toMatchObject({ available: true, visible: false });
+  });
+
+  it('each change of the window in front moves the native window to the display in use, and the same window again does not', async () => {
+    const { voice, shop, garage, running } = await twoWindows();
+    const moves = () => voice.calls.filter((call) => call === 'move to the person').length;
+    running.windowAssistant([shop]);
+    expect(moves()).toBe(1);
+    running.windowAssistant([shop]);
+    expect(moves()).toBe(1);
+    running.windowAssistant([garage]);
+    expect(moves()).toBe(2);
+    running.placeWindowFace(shop);
+    expect(moves()).toBe(2);
   });
 
   it('an answer of the window behind waits for the speech of the window in front to end', async () => {

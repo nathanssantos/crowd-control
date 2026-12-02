@@ -102,10 +102,16 @@ describe('the assistant in the editor', () => {
       kind: 'toggle_window',
       visible: true,
     });
-    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: true })).toEqual({
+    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: true, seen: true })).toEqual({
       kind: 'toggle_window',
       visible: false,
     });
+  });
+
+  it('the button brings a shown window the person cannot see back to the person instead of hiding it', () => {
+    expect(faceButtonAction({ ...NO_WINDOW, available: true, visible: true, seen: false })).toEqual(
+      { kind: 'toggle_window', visible: true },
+    );
   });
 
   it('also open in Claude Code, the button says so in the words of the face', () => {
@@ -253,11 +259,25 @@ describe('the assistant of each VS Code window', () => {
     });
   });
 
-  it('only the focused window claims the front; a window behind with a folder places its face, and one without a folder tells nothing', () => {
-    expect(windowFaceTelling({ focused: true, folder: SHOP })).toBe('claim_the_front');
-    expect(windowFaceTelling({ focused: true, folder: null })).toBe('claim_the_front');
-    expect(windowFaceTelling({ focused: false, folder: SHOP })).toBe('place_behind');
-    expect(windowFaceTelling({ focused: false, folder: null })).toBe('nothing');
+  it('the focused window, or the one that holds the front without focus, claims it; a window behind with a folder places its face, and one without a folder tells nothing', () => {
+    expect(windowFaceTelling({ focused: true, holdsTheFront: false, folder: SHOP })).toBe(
+      'claim_the_front',
+    );
+    expect(windowFaceTelling({ focused: true, holdsTheFront: false, folder: null })).toBe(
+      'claim_the_front',
+    );
+    expect(windowFaceTelling({ focused: false, holdsTheFront: false, folder: SHOP })).toBe(
+      'place_behind',
+    );
+    expect(windowFaceTelling({ focused: false, holdsTheFront: false, folder: null })).toBe(
+      'nothing',
+    );
+    expect(windowFaceTelling({ focused: false, holdsTheFront: true, folder: SHOP })).toBe(
+      'claim_the_front',
+    );
+    expect(windowFaceTelling({ focused: false, holdsTheFront: true, folder: null })).toBe(
+      'claim_the_front',
+    );
   });
 
   it('the window tells the service once per connection, and again after the service comes back', () => {

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { effectiveAssistantSettings, type WorkspaceState } from '@crowd-control/core';
 import type { TalkAction } from '@crowd-control/protocol';
 import * as vscode from 'vscode';
+import { frontAfterLeaving, windowHoldingTheFront } from '../alerts/election.ts';
 import { createFocusFollower, type FocusFollower } from '../assistant/focus-follower.ts';
 import { faceFolderOf, type FocusedTerminal, windowFrontOf } from '../assistant/focused-session.ts';
 import {
@@ -28,11 +29,12 @@ import {
   webviewHtml,
 } from '../screens/screens.ts';
 import { featureOn } from '../features/feature-switches.ts';
-import type { ServiceActions } from '../service/actions.ts';
+import { type ServiceActions, serviceActions } from '../service/actions.ts';
 import { originOf, type ServiceAddress } from '../service/service-client.ts';
 import { cwdOfTerminal } from '../terminals/match.ts';
 import { parentsFromOneTable } from '../terminals/process-chain.ts';
 import type { TerminalOpenings } from './terminal-openings.ts';
+import type { WindowPresence } from './window-presence.ts';
 
 const ASSISTANT_VIEW = 'crowdControl.assistant';
 const FOCUS_VIEW_COMMAND = `${ASSISTANT_VIEW}.focus`;
@@ -43,6 +45,7 @@ export interface AssistantFaceOptions {
   workspace: () => WorkspaceState | null;
   withService: (act: (actions: ServiceActions) => Promise<void>) => Promise<void>;
   openings: Pick<TerminalOpenings, 'open' | 'show'>;
+  presence: Pick<WindowPresence, 'windowId' | 'records' | 'showFront'>;
   log: vscode.LogOutputChannel;
   screenChanged: () => void;
 }
@@ -50,6 +53,7 @@ export interface AssistantFaceOptions {
 export interface AssistantFace {
   render: () => void;
   faceFolder: () => string | null;
+  leave: () => Promise<void>;
   dispose: () => void;
 }
 
@@ -115,18 +119,33 @@ function fill(options: FaceOptions, webview: vscode.Webview): void {
   webview.html = faceHtml(address, { title: nameOf(options), folder: faceFolder(options.focus) });
 }
 
-function tellWindowFolders(options: FaceOptions): void {
-  if (!featureOn(options.workspace(), 'assistant')) return;
+function frontOfThisWindow(options: FaceOptions) {
   const front = windowFrontOf({
     workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
     focusedSession: options.focus.session(),
   });
+  options.presence.showFront(front);
+  return front;
+}
+
+function tellWindowFolders(options: FaceOptions): void {
+  if (!featureOn(options.workspace(), 'assistant')) return;
+  const front = frontOfThisWindow(options);
   void options.withService((actions) => actions.windowAssistant(front));
+}
+
+function holdsTheFront(options: FaceOptions): boolean {
+  return windowHoldingTheFront(options.presence.records()) === options.presence.windowId;
 }
 
 function tellWindowFace(options: FaceOptions): void {
   const folder = faceFolder(options.focus);
-  const telling = windowFaceTelling({ focused: vscode.window.state.focused, folder });
+  frontOfThisWindow(options);
+  const telling = windowFaceTelling({
+    focused: vscode.window.state.focused,
+    holdsTheFront: holdsTheFront(options),
+    folder,
+  });
   if (telling === 'claim_the_front') tellWindowFolders(options);
   if (telling === 'place_behind' && folder !== null) {
     void options.withService((actions) => actions.placeWindowFace(folder));
@@ -336,6 +355,18 @@ function watchWindow(context: FaceContext, render: () => void): vscode.Disposabl
   ];
 }
 
+async function handTheFrontOver(options: FaceOptions): Promise<void> {
+  const address = options.address();
+  if (address === null || !featureOn(options.workspace(), 'assistant')) return;
+  const front = frontAfterLeaving(options.presence.records(), options.presence.windowId);
+  if (front === null) return;
+  await serviceActions(address, fetch)
+    .windowAssistant(front)
+    .catch((error: unknown) => {
+      options.log.warn(`Não consegui passar a frente para outra janela: ${String(error)}`);
+    });
+}
+
 export function startAssistantFace(serviceOptions: AssistantFaceOptions): AssistantFace {
   const bar = createBar();
   const focus = createFocusFollower({
@@ -370,6 +401,7 @@ export function startAssistantFace(serviceOptions: AssistantFaceOptions): Assist
   return {
     render,
     faceFolder: () => faceFolder(focus),
+    leave: () => handTheFrontOver(options),
     dispose: () => {
       for (const disposable of disposables) disposable.dispose();
     },

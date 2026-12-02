@@ -21,9 +21,11 @@ extension Helper {
 
     func registerWindowHandlers() {
         registerWindowDisplayHandlers()
+        registerWindowPersonHandlers()
         registerWindowShapeHandlers()
         registerWindowMenuHandlers()
         registerWindowTestHandlers()
+        registerPointerTestHandler()
         registerKeyboardTestHandlers()
     }
 
@@ -51,6 +53,23 @@ extension Helper {
             self.onMain(respond) {
                 let controller = self.windowController()
                 controller.hide()
+                return controller.state()
+            }
+        }
+    }
+
+    private func registerWindowPersonHandlers() {
+        handlers[CommandName.windowFollowPerson] = { [unowned self] _, respond in
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.followPerson()
+                return controller.state()
+            }
+        }
+        handlers[CommandName.testWindowReopen] = { [unowned self] _, respond in
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.reopen()
                 return controller.state()
             }
         }
@@ -127,18 +146,6 @@ extension Helper {
     }
 
     private func registerWindowTestHandlers() {
-        handlers[CommandName.testWindowPointer] = { [unowned self] request, respond in
-            let kind = try request.requiredString("kind")
-            let x = try request.number("x") ?? 0.5
-            let y = try request.number("y") ?? 0.5
-            guard (0...1).contains(x), (0...1).contains(y) else {
-                throw ControlFailure.invalidParam("x", "x and y are fractions of the page, 0 to 1")
-            }
-            self.onMain(respond) {
-                try self.windowController().sendPointer(kind, fractionX: x, fractionY: y)
-                return ["sent": .string(kind)]
-            }
-        }
         handlers[CommandName.windowSetGlass] = { [unowned self] request, respond in
             let material = try request.string("material")
             let state = try request.string("state")
@@ -170,6 +177,29 @@ extension Helper {
             let script = try request.requiredString("script")
             DispatchQueue.main.async {
                 self.windowController().evaluate(script) { respond($0) }
+            }
+        }
+    }
+
+    private func registerPointerTestHandler() {
+        handlers[CommandName.testWindowPointer] = { [unowned self] request, respond in
+            let kind = try request.requiredString("kind")
+            let x = try request.number("x") ?? 0.5
+            let y = try request.number("y") ?? 0.5
+            guard (0...1).contains(x), (0...1).contains(y) else {
+                throw ControlFailure.invalidParam("x", "x and y are fractions of the page, 0 to 1")
+            }
+            DispatchQueue.main.async {
+                let controller = self.windowController()
+                do {
+                    try controller.sendPointer(kind, fractionX: x, fractionY: y)
+                } catch let failure as ControlFailure {
+                    return respond(.failure(failure))
+                } catch {
+                    return respond(.failure(ControlFailure(code: ErrorCode.internalFailure, message: "\(error)")))
+                }
+                guard kind == "down" else { return respond(.success(["sent": .string(kind)])) }
+                controller.whenActiveIsKey { respond(.success(["sent": .string(kind)])) }
             }
         }
     }

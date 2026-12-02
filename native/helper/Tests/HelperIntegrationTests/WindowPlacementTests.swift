@@ -223,6 +223,40 @@ extension TheAssistantWindow {
         }
     }
 
+    @Test func theDockBringsBackTheHiddenWindowWithItsPageAndNothingBeforeAPageWasShown() throws {
+        try withWindowHelper("windockreopen") { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            func shown() throws -> [JSONValue?] {
+                let state = try client.send(CommandName.windowState).unwrap()
+                return [state["visible"], state["seen"], state["mode"]]
+            }
+            try client.send(CommandName.testWindowReopen).unwrap()
+            #expect(try shown() == [false, false, "widget"])
+            let url = try page(in: folder)
+            try client.send(CommandName.windowShow, ["url": .string(url.absoluteString), "mode": "window"]).unwrap()
+            #expect(try shown() == [true, true, "window"])
+            try client.send(CommandName.windowHide).unwrap()
+            #expect(try shown() == [false, false, "window"])
+            let reopened = try client.send(CommandName.testWindowReopen).unwrap()
+            #expect(reopened["visible"] == true)
+            #expect(reopened["url"] == .string(url.absoluteString))
+            #expect(try shown() == [true, true, "window"])
+        }
+    }
+
+    @Test func followingThePersonKeepsTheWindowShownOrHiddenWhereTheTestCannotMoveIt() throws {
+        try withWindowHelper("winfollow") { _, client, folder throws in
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let before = try client.send(CommandName.windowState).unwrap()
+            let hidden = try client.send(CommandName.windowFollowPerson).unwrap()
+            #expect(hidden["visible"] == false)
+            #expect(hidden["frame"] == before["frame"])
+            let url = try page(in: folder)
+            try client.send(CommandName.windowShow, ["url": .string(url.absoluteString)]).unwrap()
+            #expect(try client.send(CommandName.windowFollowPerson).unwrap()["visible"] == true)
+        }
+    }
+
     @Test func voiceGoesOnWhileTheWindowIsShownHiddenAndChangesMode() throws {
         let folder = HelperProcess.temporaryDataDirectory(label: "winvoice")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
