@@ -392,7 +392,7 @@ sends its own with `test.windowPointer`.
 | Kind | A panel that does not activate the app (`NSPanel`, `nonactivatingPanel`) | A normal window, with a title bar |
 | Level | Floating (above the windows of other apps); `window.toggleAlwaysOnTop` makes it normal | Normal; `window.toggleAlwaysOnTop` makes it floating |
 | Spaces | Every Space, and over full-screen apps (`canJoinAllSpaces`, `fullScreenAuxiliary`) | Its own: it can be zoomed and enter the macOS full screen in a Space of its own |
-| Focus | Clicking it does not take the focus from the app the person types in | Activates like any app. The app shows in the Dock and in Cmd+Tab while this mode is on |
+| Focus | Clicking it does not activate the app: the app the person types in stays active. A click that reaches the page makes it the key window, so it takes the keyboard (⌘V pastes on the face) until the person clicks another app; hovering or dragging it never does | Activates like any app. The app shows in the Dock and in Cmd+Tab while this mode is on |
 | Shape | A circle: a square frame (kept square when resized) with the content, the glass and the shadow masked to a circle | A rectangle |
 | Background | Glass: the blur of what is behind it (`NSVisualEffectView`, `hudWindow`, behind the window, following the system appearance), under a transparent page | The page's, opaque |
 | Default size | 240 pt across (160 to 480); `window.larger` and `window.smaller` step it by 40 pt | 960 × 640 |
@@ -444,11 +444,13 @@ The right-click menu is data. The service sends it with `window.setMenu` and may
   a time, kept at the same bottom right corner; in window mode they do nothing and answer `notCompact`),
   `window.toggleAlwaysOnTop` (its check mark follows the real state), `window.hide`. Any other id is only passed on.
 - Until the service sends a menu, the helper shows a fallback with the built-in ids and labels in Portuguese.
+- The helper's main menu has an Edit menu ("Editar": Recortar ⌘X, Copiar ⌘C, Colar ⌘V, Selecionar tudo ⌘A). It is
+  what brings those keys to the page in both modes.
 
 ### The glass
 
 The compact window's glass is an `NSVisualEffectView` behind the window, masked to the circle with `maskImage`, in the
-active state, so a panel that never becomes key keeps the active look. `window.setGlass` changes it while the window
+active state, so the panel keeps the active look whether or not it is the key window. `window.setGlass` changes it while the window
 is open, to choose by eye. The default is `hudWindow`.
 
 - `material`: the system's materials whose AppKit description is not opaque. `hudWindow` (heads-up display
