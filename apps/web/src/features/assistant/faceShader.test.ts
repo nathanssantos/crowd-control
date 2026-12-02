@@ -9,7 +9,7 @@ describe('the face shaders', () => {
   });
 
   it('a drawing with a loop blends the waves, the scan light and the glow lookups', () => {
-    expect(faceColumnShaderOf({ seamed: true })).toContain('seamWeight(u_seams[k], x)');
+    expect(faceColumnShaderOf({ seamed: true })).toContain('columnSeamWeight(u_seams[k], x)');
     expect(faceShaderOf({ seamed: true })).toContain('seamedScanLight(x, t)');
     expect(faceShaderOf({ seamed: true })).toContain('columnsAlongStroke(along + DENSITY, x)');
   });
