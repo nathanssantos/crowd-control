@@ -5,9 +5,15 @@ export type Segment =
   | { kind: 'quadratic'; control: Point; to: Point }
   | { kind: 'cubic'; first: Point; second: Point; to: Point };
 
+export interface StrokeLoop {
+  leavesAfter: number;
+  returnsAfter: number;
+}
+
 export interface Stroke {
   from: Point;
   segments: readonly Segment[];
+  loop?: StrokeLoop;
 }
 
 export type SignFit = 'symbol' | 'text';
@@ -80,6 +86,10 @@ export function arc(options: { center: Point; radius: number; from: number; to: 
 
 export function circle(center: Point, radius: number): Stroke {
   return arc({ center, radius, from: Math.PI / 2, to: Math.PI / 2 + FULL_TURN });
+}
+
+export function looped(stroke: Stroke): Stroke {
+  return { ...stroke, loop: { leavesAfter: 0, returnsAfter: stroke.segments.length } };
 }
 
 export function bobbing(path: SignPath): SignPath {

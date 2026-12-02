@@ -1,5 +1,6 @@
 import { CHUNK_POINTS, COLUMNS_PER_PIXEL, PATH_CHUNKS } from './signs/pathUniforms.ts';
 import { SPECTRUM_BANDS } from './faceMotion.ts';
+import { MOST_SEAMS, SEAM_RISE_SHARE_OF_LOOP } from './signs/pathSeams.ts';
 import { PATH_POINTS } from './signs/signResample.ts';
 
 export const FACE_VERTEX_SHADER = `
@@ -18,6 +19,21 @@ uniform vec3 u_lookB;
 uniform float u_glitches;
 uniform float u_margin;
 uniform float u_span;
+uniform vec4 u_seams[${String(MOST_SEAMS)}];
+
+const int SEAMS = ${String(MOST_SEAMS)};
+const float SEAM_RISE = ${SEAM_RISE_SHARE_OF_LOOP.toFixed(2)};
+
+float seamShift(vec4 seam) {
+  return seam.y - seam.x;
+}
+
+float seamWeight(vec4 seam, float x) {
+  if (seam.w <= 0.0) return 0.0;
+  if (x <= seam.y) return seam.w * smoothstep(seam.y - seamShift(seam) * SEAM_RISE, seam.y, x);
+  if (x >= seam.z) return 0.0;
+  return seam.w * (1.0 - smoothstep(seam.y, seam.z, x));
+}
 `;
 
 export const FACE_COLUMN_FRAGMENT_SHADER = `${COMMON}
@@ -138,15 +154,24 @@ float echoCurve(float x, float t) {
   return 1.25 * speakWave(x + 0.012, t - 0.22, u_echo * 0.7, 0.0);
 }
 
-void main() {
-  float x = (gl_FragCoord.x - 0.5 - u_margin) / u_span;
-  float t = u_time;
-  gl_FragColor = vec4(
+vec4 columnAt(float x, float t) {
+  return vec4(
     strand(x, t, 0.0, 1.0),
     strand(x, t, 2.1, 0.62),
     strand(x, t, 4.4, -0.38),
-    echoCurve(x, u_time)
+    echoCurve(x, t)
   );
+}
+
+void main() {
+  float x = (gl_FragCoord.x - 0.5 - u_margin) / u_span;
+  float t = u_time;
+  vec4 column = columnAt(x, t);
+  for (int k = 0; k < SEAMS; k++) {
+    float weight = seamWeight(u_seams[k], x);
+    if (weight > 0.0) column = mix(column, columnAt(x - seamShift(u_seams[k]), t), weight);
+  }
+  gl_FragColor = column;
 }
 `;
 
@@ -181,6 +206,15 @@ float scanLight(float x, float t) {
   float lead = fract(t * 0.3);
   float trail = 1.0 - fract(t * 0.23 + 0.45);
   return exp(-pow((x - lead) * 5.0, 2.0)) + 0.7 * exp(-pow((x - trail) * 6.0, 2.0));
+}
+
+float seamedScanLight(float x, float t) {
+  float light = scanLight(x, t);
+  for (int k = 0; k < SEAMS; k++) {
+    float weight = seamWeight(u_seams[k], x);
+    if (weight > 0.0) light = mix(light, scanLight(x - seamShift(u_seams[k]), t), weight);
+  }
+  return light;
 }
 
 vec4 columnsAt(float texel) {
@@ -302,7 +336,7 @@ void main() {
   float ed = echoDistance(along, here.w, across, reach);
   float echo = u_lookB.x * ((1.0 - smoothstep(width, width * 3.0, ed)) * 0.3 + exp(-ed / (12.0 * u_lineUnit)) * 0.1 * u_halo) * ink;
 
-  float scan = u_lookA.z * scanLight(x, t);
+  float scan = u_lookA.z * seamedScanLight(x, t);
   float flicker = 1.0 - u_lookA.z * 0.3 * step(0.86, hash(floor(t * 17.0))) * u_glitches;
   float breathe = 1.0 - u_lookB.y * 0.35 * (0.5 - 0.5 * sin(t * 3.4));
   float dim = 1.0 - 0.72 * u_lookB.z;

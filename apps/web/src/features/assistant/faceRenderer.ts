@@ -20,6 +20,7 @@ import {
   FACE_FRAGMENT_SHADER,
   FACE_VERTEX_SHADER,
 } from './faceShader.ts';
+import { seamedValue, seamUniformsOf } from './signs/pathSeams.ts';
 import { columnLayoutOf, type Drawing, pathUniformsOf } from './signs/pathUniforms.ts';
 import { trembleOf } from './signs/signLayout.ts';
 import { SIGNS } from './signs/signLibrary.ts';
@@ -97,6 +98,7 @@ const SHARED_UNIFORMS = [
   'u_glitches',
   'u_margin',
   'u_span',
+  'u_seams',
 ] as const;
 const COLUMN_UNIFORMS = [
   ...SHARED_UNIFORMS,
@@ -109,6 +111,7 @@ const COLUMN_UNIFORMS = [
   'u_outputSpectrum',
 ] as const;
 const SILENT_SPECTRUM = new Float32Array(SPECTRUM_BANDS);
+const NO_SEAMS = seamUniformsOf([]);
 const FACE_UNIFORMS = [
   ...SHARED_UNIFORMS,
   'u_size',
@@ -206,9 +209,10 @@ interface SharedUniforms {
   at: Locations<typeof SHARED_UNIFORMS>;
   frame: Frame;
   columnSpan: ColumnSpan;
+  seams: Float32Array;
 }
 
-function setShared(gl: WebGLRenderingContext, { at, frame, columnSpan }: SharedUniforms) {
+function setShared(gl: WebGLRenderingContext, { at, frame, columnSpan, seams }: SharedUniforms) {
   gl.uniform1f(at.u_time, frame.time);
   const { weights } = frame;
   gl.uniform3f(at.u_lookA, weights.idle, weights.listening, weights.thinking);
@@ -216,13 +220,17 @@ function setShared(gl: WebGLRenderingContext, { at, frame, columnSpan }: SharedU
   gl.uniform1f(at.u_glitches, frame.glitches);
   gl.uniform1f(at.u_margin, columnSpan.margin);
   gl.uniform1f(at.u_span, columnSpan.span);
+  gl.uniform4fv(at.u_seams, seams);
 }
 
-function drawColumns({ gl, columns, target }: Scene, { frame, columnSpan, texels }: Pass) {
+function drawColumns(
+  { gl, columns, target }: Scene,
+  { frame, columnSpan, texels, uniforms }: Pass,
+) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
   gl.viewport(0, 0, Math.min(texels, target.width), 1);
   gl.useProgram(columns.program);
-  setShared(gl, { at: columns.at, frame, columnSpan });
+  setShared(gl, { at: columns.at, frame, columnSpan, seams: uniforms?.seams ?? NO_SEAMS });
   gl.uniform1f(columns.at.u_input, frame.input);
   gl.uniform1f(columns.at.u_output, frame.output);
   gl.uniform1f(columns.at.u_echo, frame.echo);
@@ -251,7 +259,7 @@ function drawFace({ gl, face, target }: Scene, pass: Pass) {
   const { frame, columnSpan, uniforms } = pass;
   startFacePass(gl, pass);
   gl.useProgram(face.program);
-  setShared(gl, { at: face.at, frame, columnSpan });
+  setShared(gl, { at: face.at, frame, columnSpan, seams: uniforms?.seams ?? NO_SEAMS });
   gl.uniform2f(face.at.u_size, frame.width, frame.height);
   gl.uniform1f(face.at.u_lineUnit, frame.lineUnit);
   for (const [name, color] of FACE_COLORS) {
@@ -343,7 +351,11 @@ function fallbackPath(context: CanvasRenderingContext2D, { frame, drawing }: Fal
     const dx = (drawing.points[after * 2] ?? 0) - (drawing.points[before * 2] ?? 0);
     const dy = (drawing.points[after * 2 + 1] ?? 0) - (drawing.points[before * 2 + 1] ?? 0);
     const length = Math.hypot(dx, dy) || 1;
-    const lift = fallbackHeight(index / (PATH_POINTS - 1), frame) * amplitude;
+    const height = seamedValue((x) => fallbackHeight(x, frame), {
+      seams: drawing.seams,
+      x: index / (PATH_POINTS - 1),
+    });
+    const lift = height * amplitude;
     return {
       x: (drawing.points[index * 2] ?? 0) - (dy / length) * lift,
       y: frame.height - ((drawing.points[index * 2 + 1] ?? 0) + (dx / length) * lift),

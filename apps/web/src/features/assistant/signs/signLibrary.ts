@@ -3,6 +3,7 @@ import {
   arcSegments,
   circle,
   closedPolyline,
+  looped,
   polyline,
   type SignPath,
   type Stroke,
@@ -64,7 +65,13 @@ export const SIGNS = {
     circle([0, -0.66], DOT),
   ),
   attention: sign(polyline([0, 0.8], [0, -0.36]), circle([0, -0.68], DOT)),
-  thinking: bobbing(sign(circle([-0.56, 0], 0.13), circle([0, 0], 0.13), circle([0.56, 0], 0.13))),
+  thinking: bobbing(
+    sign(
+      looped(circle([-0.56, 0], 0.13)),
+      looped(circle([0, 0], 0.13)),
+      looped(circle([0.56, 0], 0.13)),
+    ),
+  ),
   lock: padlock({ lift: 0, rightLegEnd: 0.04 }),
   unlocked: padlock({ lift: 0.26, rightLegEnd: 0.5 }),
   heart: sign({

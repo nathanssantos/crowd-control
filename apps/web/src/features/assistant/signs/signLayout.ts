@@ -1,4 +1,5 @@
 import { arc, polyline, type SignPath, type Stroke } from './signPath.ts';
+import type { Seam } from './pathSeams.ts';
 import { PATH_POINTS, type ResampledPath, resampled } from './signResample.ts';
 
 export const SIGN_SHARE_OF_SIDE = 0.66;
@@ -22,6 +23,7 @@ export interface Canvas {
 export interface PlacedPath {
   points: Float32Array;
   ink: Float32Array;
+  seams: readonly Seam[];
 }
 
 function signBoxOf(canvas: Canvas): number {
@@ -40,7 +42,7 @@ export function placedLine(canvas: Canvas): PlacedPath {
     points[index * 2 + 1] = canvas.height / 2;
     ink[index] = index < PATH_POINTS - 1 ? 1 : 0;
   }
-  return { points, ink };
+  return { points, ink, seams: [] };
 }
 
 function insideEllipse(path: ResampledPath, canvas: Canvas): number {
@@ -62,7 +64,7 @@ export function placedSign(path: ResampledPath, canvas: Canvas): PlacedPath {
     points[index * 2] = canvas.width / 2 + (path.points[index * 2] ?? 0) * scale;
     points[index * 2 + 1] = canvas.height / 2 + (path.points[index * 2 + 1] ?? 0) * scale;
   }
-  return { points, ink: path.ink };
+  return { points, ink: path.ink, seams: path.seams };
 }
 
 interface FigureFrame {
@@ -88,6 +90,7 @@ function listeningStrokes({ canvas, box, middleX, middleY }: FigureFrame): Strok
         ...loop.segments,
         { kind: 'line', to: [canvas.width, middleY] },
       ],
+      loop: { leavesAfter: 1, returnsAfter: 1 + loop.segments.length },
     },
   ];
 }
@@ -122,7 +125,7 @@ export function placedFigure(figure: RestingFigure, canvas: Canvas): PlacedPath 
   const known = placedFigures.get(key);
   if (known !== undefined) return known;
   const path = resampled(figurePath(figure, canvas));
-  const placed = { points: path.points, ink: path.ink };
+  const placed = { points: path.points, ink: path.ink, seams: path.seams };
   placedFigures.set(key, placed);
   return placed;
 }
@@ -142,5 +145,5 @@ export function bobbed(placed: PlacedPath, { path, canvas, time }: Bobbing): Pla
     points[index * 2 + 1] =
       (points[index * 2 + 1] ?? 0) + lift * Math.sin(time * BOB_SPEED - stroke * BOB_STAGGER);
   }
-  return { points, ink: placed.ink };
+  return { points, ink: placed.ink, seams: placed.seams };
 }

@@ -1,3 +1,4 @@
+import { type Seam, seamUniformsOf } from './pathSeams.ts';
 import { type Canvas, trembleOf } from './signLayout.ts';
 import { PATH_POINTS } from './signResample.ts';
 
@@ -12,6 +13,7 @@ const WAVE_REACH = 1;
 export interface Drawing {
   points: Float32Array;
   ink: Float32Array;
+  seams: readonly Seam[];
   fold: number;
   presence: number;
   calm: number;
@@ -20,6 +22,7 @@ export interface Drawing {
 export interface PathUniforms {
   path: Float32Array;
   chunks: Float32Array;
+  seams: Float32Array;
   span: number;
   amplitude: number;
   cutoff: number;
@@ -99,6 +102,7 @@ export function pathUniformsOf(
   return {
     path,
     chunks: chunksOf(drawing.points),
+    seams: seamUniformsOf(drawing.seams),
     span: spacing === null ? canvas.width : spacing * (PATH_POINTS - 1),
     amplitude,
     cutoff: amplitude * WAVE_REACH + GLOW_REACH_PX * canvas.lineUnit,
