@@ -752,8 +752,11 @@ function CircleTopRow({ view, pointerInside, actions, choice, handOver, size }: 
           handOver.open(actions.openInTheLargerWindow);
         }}
         waiting={handOver.opening.kind === 'opening'}
-        handedOverTo={handedOverOf(view.status, handOver)}
-        offWhileHandedOver
+        handedOverTo={handedOverOf({
+          status: view.status,
+          handOver,
+          afterCommand: actions.openInTheLargerWindow,
+        })}
         size={size}
         circleRow="top"
       />
@@ -898,10 +901,21 @@ interface HandOverControlProps {
   handOver: HandOver;
 }
 
-function handedOverOf(status: AssistantStatus, handOver: HandOver) {
+interface HandedOverSource {
+  status: AssistantStatus;
+  handOver: HandOver;
+  afterCommand?: () => void;
+}
+
+function handedOverOf({ status, handOver, afterCommand }: HandedOverSource) {
   return status.handedOverTo === null
     ? null
-    : { terminalId: status.handedOverTo, showCommand: handOver.showCommand };
+    : {
+        terminalId: status.handedOverTo,
+        showCommand: (terminalId: string) => {
+          handOver.showCommand(terminalId, afterCommand);
+        },
+      };
 }
 
 function HandOverButton({ status, handOver }: HandOverControlProps) {
@@ -911,7 +925,7 @@ function HandOverButton({ status, handOver }: HandOverControlProps) {
         handOver.open();
       }}
       waiting={handOver.opening.kind === 'opening'}
-      handedOverTo={handedOverOf(status, handOver)}
+      handedOverTo={handedOverOf({ status, handOver })}
     />
   );
 }

@@ -1053,6 +1053,63 @@ for (const side of [168, 300]) {
   });
 }
 
+for (const side of [168, 300]) {
+  test(`at ${String(side)} points, also open in Claude Code, the circle shows the terminal like the other surfaces and asks the larger window for its command`, async ({
+    page,
+  }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const engine = test.info().project.name;
+    const centre = side / 2;
+    await page.setViewportSize({ width: side, height: side });
+    const windowAsks: unknown[] = [];
+    await page.route(`${E2E_ORIGIN}/api/terminals/terminal-x`, (route) =>
+      route.fulfill({
+        json: { terminalId: 'terminal-x', command: 'claude --resume s1', directory: '/dev/shop' },
+      }),
+    );
+    await page.route(`${E2E_ORIGIN}/api/assistant/window`, async (route) => {
+      windowAsks.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204 });
+    });
+    await postToService(page, '/assistant/simulate', {
+      kind: 'hand_over',
+      terminalId: 'terminal-x',
+    });
+    try {
+      for (const theme of ['dark', 'light'] as const) {
+        windowAsks.length = 0;
+        const widget = await openCircle(page, theme, BACKDROPS[theme]);
+        await relayPointer(widget, 'h1');
+        await expect.poll(opacityOf(widget)).toBe('1');
+        const top = widget.locator('[data-controls-top]');
+        const show = top.getByRole('button', { name: 'Mostrar o terminal' });
+        await expect(show).toBeEnabled();
+        await expect(top.getByRole('button', { name: 'Abrir no Claude Code' })).toHaveCount(0);
+        await tabTo(page, widget, 'Mostrar o terminal');
+        const place = await tooltipPlaceOf(widget, { label: 'Mostrar o terminal', row: 'top' });
+        expect(place.text).toBe('Aberta no Claude Code');
+        expectInsideTheWindowOnItsSide(place, side);
+        const ring = await cornersOf(show, true);
+        expect(ring.outline).toBe('solid');
+        expectInsideTheCircle(ring.corners, centre);
+        await page.screenshot({
+          path: join(SHOTS, `${engine}-circle-handed-over-${String(side)}-${theme}.png`),
+        });
+        await page.keyboard.press('Enter');
+        await expect
+          .poll(() => windowAsks)
+          .toEqual([{ visible: true, format: 'window', action: 'open_in_claude_code' }]);
+        await relayPointer(widget, 'h1');
+        await show.click();
+        await expect.poll(() => windowAsks).toHaveLength(2);
+      }
+    } finally {
+      await postToService(page, '/assistant/simulate', { kind: 'hand_over', terminalId: null });
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+}
+
 const PENDING_WAITS_MS = 1000 * 10; // 10 s
 const PENDING_TIME_LEFT = ['pending-request-countdown', 'pending-request-ring'];
 

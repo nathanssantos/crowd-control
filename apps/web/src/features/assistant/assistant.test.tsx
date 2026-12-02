@@ -1775,10 +1775,18 @@ const SCENES: { scene: string; controls: Control[]; render: () => unknown }[] = 
         },
       }),
   },
+  {
+    scene: 'also open in Claude Code',
+    controls: [{ role: 'button', name: 'Mostrar o terminal' }],
+    render: () => renderFace({ status: { state: 'idle', handedOverTo: 't1' } }),
+  },
 ];
 
 async function lookOf(control: Control) {
-  const element = screen.getByRole(control.role, { name: control.name });
+  return lookOfElement(screen.getByRole(control.role, { name: control.name }));
+}
+
+async function lookOfElement(element: HTMLElement) {
   const disabled = (element as HTMLButtonElement).disabled;
   return {
     pressed: element.getAttribute('aria-pressed'),
@@ -1980,10 +1988,33 @@ describe('the native window of the helper', () => {
     });
   });
 
-  it('in the circle, with the conversation also open in Claude Code, the open button is off', () => {
+  it('in the circle, with the conversation also open in Claude Code, the button shows its terminal through the larger window', async () => {
     resizeTo(240, 240);
-    renderFace({ status: { handedOverTo: 'terminal-x' } });
-    expect(screen.getByRole('button', { name: 'Abrir no Claude Code' })).toBeDisabled();
+    const assistantShowWindow = vi
+      .fn<ApiClient['assistantShowWindow']>()
+      .mockResolvedValue(undefined);
+    const terminalOpening = vi.fn<ApiClient['terminalOpening']>().mockResolvedValue({
+      terminalId: 'terminal-x',
+      command: 'claude --resume claude-1',
+      directory: '/home',
+    });
+    const { user } = renderFace({
+      status: { handedOverTo: 'terminal-x' },
+      client: { assistantShowWindow, terminalOpening },
+    });
+    expect(document.documentElement.dataset.surface).toBe('widget-compact');
+    expect(screen.queryByRole('button', { name: 'Abrir no Claude Code' })).toBeNull();
+    const show = screen.getByRole('button', { name: 'Mostrar o terminal' });
+    expect(show).toBeEnabled();
+    await user.click(show);
+    expect(terminalOpening).toHaveBeenCalledWith('terminal-x');
+    await waitFor(() => {
+      expect(assistantShowWindow).toHaveBeenCalledWith({
+        visible: true,
+        format: 'window',
+        action: 'open_in_claude_code',
+      });
+    });
   });
 
   const ATTACHED_TO_STORE = {
