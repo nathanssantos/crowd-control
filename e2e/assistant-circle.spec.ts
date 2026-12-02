@@ -544,9 +544,9 @@ for (const side of [168, 300]) {
       const row = widget.locator('[data-controls]');
       expect(
         await row
-          .getByRole('button')
+          .locator('button')
           .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-      ).toEqual(['Ligação', `Escutar o "Ei ${NAME}"`, 'Calar']);
+      ).toEqual(['Ligação', `Escutar o "Ei ${NAME}"`, 'Calar', 'Voz']);
       const stop = row.getByRole('button', { name: 'Calar' });
       await expect(stop).toBeDisabled();
       const geometry = await widget.locator('[data-window-drag]').evaluate((circle) => {
@@ -760,7 +760,7 @@ for (const side of [160, 168, 240, 300, 480]) {
         { row: 'top' as const, labels: await enabledLabelsOf(widget, '[data-controls-top]') },
         { row: 'bottom' as const, labels: await enabledLabelsOf(widget, '[data-controls]') },
       ];
-      expect(rows.map(({ labels }) => labels.length)).toEqual([3, 2]);
+      expect(rows.map(({ labels }) => labels.length)).toEqual([3, 3]);
       for (const { row, labels } of rows) {
         for (const label of labels) {
           await tabTo(page, widget, label);
@@ -941,6 +941,116 @@ async function cornersOf(button: Locator, withTheRing: boolean) {
       ],
     };
   }, withTheRing);
+}
+
+async function voiceSettingsOf(page: Page) {
+  const answer = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
+    headers: { origin: E2E_ORIGIN },
+  });
+  return ((await answer.json()) as { settings: { voiceOn: boolean; speechVolume: number } })
+    .settings;
+}
+
+for (const side of [168, 300]) {
+  test(`at ${String(side)} points, the voice switch closes the bottom row, turns the voice off and on by click and keyboard, keeps the volume and reaches the tab`, async ({
+    page,
+  }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const engine = test.info().project.name;
+    const centre = side / 2;
+    const margin = (side - side / Math.SQRT2) / 2;
+    await page.setViewportSize({ width: side, height: side });
+    await postToService(page, '/settings', { assistant: { voiceOn: true, speechVolume: 0.8 } });
+    try {
+      for (const theme of ['dark', 'light'] as const) {
+        const widget = await openCircle(page, theme, BACKDROPS[theme]);
+        await relayPointer(widget, 'h1');
+        await expect.poll(opacityOf(widget)).toBe('1');
+        await waitUntilAnimationsEnd(widget.locator('html'));
+        const row = widget.locator('[data-controls]');
+        const speaker = row.getByRole('switch', { name: 'Voz' });
+        await expect(speaker).toHaveAttribute('aria-checked', 'true');
+        const geometry = await widget.locator('[data-window-drag]').evaluate((circle) => {
+          const box = (element: Element) => {
+            const rect = element.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+          };
+          const bottom = circle.querySelector('[data-controls]');
+          const top = circle.querySelector('[data-controls-top]');
+          return {
+            bottom: bottom === null ? null : box(bottom),
+            top: top === null ? null : box(top),
+            sizes: Array.from(
+              circle.querySelectorAll('[data-controls] button, [data-controls-top] button'),
+              (button) => {
+                const rect = button.getBoundingClientRect();
+                return `${String(rect.width)}x${String(rect.height)}`;
+              },
+            ),
+          };
+        });
+        if (geometry.bottom === null || geometry.top === null) throw new Error('a row is missing');
+        for (const band of [geometry.bottom, geometry.top]) {
+          expect(band.left).toBeGreaterThanOrEqual(margin - 1);
+          expect(band.right).toBeLessThanOrEqual(side - margin + 1);
+          expect(Math.abs((band.left + band.right) / 2 - centre)).toBeLessThanOrEqual(1);
+        }
+        expect(geometry.sizes).toHaveLength(7);
+        expect(new Set(geometry.sizes).size).toBe(1);
+        test.info().annotations.push({
+          type: 'circle rows',
+          description: `${engine} ${String(side)} ${theme}: ${JSON.stringify(geometry)}`,
+        });
+        const drawingOf = async () => speaker.locator('svg').innerHTML();
+        const voiceOnDrawing = await drawingOf();
+        await page.screenshot({
+          path: join(SHOTS, `${engine}-circle-voice-${String(side)}-${theme}-on.png`),
+        });
+
+        await speaker.click();
+        await expect.poll(async () => (await voiceSettingsOf(page)).voiceOn).toBe(false);
+        expect((await voiceSettingsOf(page)).speechVolume).toBeCloseTo(0.8);
+        await expect(speaker).toHaveAttribute('aria-checked', 'false');
+        expect(await drawingOf()).not.toBe(voiceOnDrawing);
+        await relayPointer(widget, 'h1');
+        await waitUntilAnimationsEnd(widget.locator('html'));
+        await page.screenshot({
+          path: join(SHOTS, `${engine}-circle-voice-${String(side)}-${theme}-off.png`),
+        });
+
+        const tab = await page.context().newPage();
+        await tab.goto(`/assistant?theme=${theme}`);
+        const tabSpeaker = tab.getByRole('switch', { name: 'Voz' });
+        await expect(tabSpeaker).toHaveAttribute('aria-checked', 'false');
+        await tabSpeaker.click();
+        await expect(speaker).toHaveAttribute('aria-checked', 'true');
+        expect(await drawingOf()).toBe(voiceOnDrawing);
+        await tab.close();
+
+        await openCircle(page, theme, BACKDROPS[theme]);
+        await tabTo(page, widget, 'Voz');
+        await expect.poll(opacityOf(widget)).toBe('1');
+        await waitUntilAnimationsEnd(widget.locator('html'));
+        const ring = await cornersOf(speaker, true);
+        expect(ring.outline).toBe('solid');
+        expectInsideTheCircle(ring.corners, centre);
+        await page.screenshot({
+          path: join(SHOTS, `${engine}-circle-voice-${String(side)}-${theme}-focus.png`),
+        });
+        await page.keyboard.press('Space');
+        await expect.poll(async () => (await voiceSettingsOf(page)).voiceOn).toBe(false);
+        await expect(speaker).toHaveAttribute('aria-checked', 'false');
+        await expect(speaker).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect.poll(async () => (await voiceSettingsOf(page)).voiceOn).toBe(true);
+        await expect(speaker).toHaveAttribute('aria-checked', 'true');
+        expect((await voiceSettingsOf(page)).speechVolume).toBeCloseTo(0.8);
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+      }
+    } finally {
+      await postToService(page, '/settings', { assistant: { voiceOn: true } });
+    }
+  });
 }
 
 const PENDING_WAITS_MS = 1000 * 10; // 10 s

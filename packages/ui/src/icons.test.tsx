@@ -1,10 +1,20 @@
+import { StopIcon as SquareGlyph } from '@phosphor-icons/react';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { EmptyState } from './components/EmptyState.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { Tab, TabList, Tabs } from './components/Tabs.tsx';
-import { CallIcon, CallOpenIcon, FolderIcon, IconScope, RefreshIcon, StepsIcon } from './icons.ts';
+import {
+  CallIcon,
+  CallOpenIcon,
+  FolderIcon,
+  IconScope,
+  RefreshIcon,
+  StepsIcon,
+  StoppedIcon,
+  StopSpeakingIcon,
+} from './icons.ts';
 
 function drawing(icon: ReactNode): {
   markup: string;
@@ -52,6 +62,13 @@ describe('icons of the panel', () => {
     expect(open.markup).not.toBe(closed.markup);
     expect([closed.pixels, open.pixels]).toEqual(['18', '18']);
     expect([closed.hidden, open.hidden]).toEqual(['true', 'true']);
+  });
+
+  it('the stop of the voice is a plain square of the set, with no circle around it', () => {
+    const stop = drawing(<StopSpeakingIcon />);
+    expect(stop.markup).toBe(drawing(<SquareGlyph size={16} weight="regular" />).markup);
+    expect(stop.markup).not.toBe(drawing(<StoppedIcon />).markup);
+    expect([stop.pixels, stop.hidden]).toEqual(['16', 'true']);
   });
 
   it('without a size an icon is the one of dense rows', () => {

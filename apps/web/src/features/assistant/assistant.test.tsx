@@ -783,6 +783,84 @@ describe('the model and the effort in the circle', () => {
   });
 });
 
+describe('the voice switch in the circle', () => {
+  afterEach(backToTheBrowser);
+
+  function bottomRow(): HTMLElement {
+    const row = document.querySelector<HTMLElement>('[data-controls]');
+    if (row === null) throw new Error('the bottom row is missing');
+    return row;
+  }
+
+  it('comes after Calar in the bottom row, as the switch of the tab, with no volume arrow', async () => {
+    inCircle();
+    renderFace({ wakeByVoice: false, settings: { voiceOn: true, speechVolume: 0.6 } });
+    expect(document.documentElement.dataset.surface).toBe('widget-compact');
+    expect(
+      Array.from(bottomRow().querySelectorAll('button'), (button) =>
+        button.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Ligação', WAKE_LISTENING, 'Calar', 'Voz']);
+    const speaker = within(bottomRow()).getByRole('switch', { name: 'Voz' });
+    expect(speaker).toHaveAttribute('aria-checked', 'true');
+    expect(await hoveredTooltipOf(speaker)).toBe('Desligar a voz');
+    expect(screen.queryByRole('button', { name: 'Volume e voz' })).toBeNull();
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('one click turns the voice off without touching the volume, and the next turns it back on', async () => {
+    inCircle();
+    const { updateSettings, user, unmount } = renderFace({
+      settings: { voiceOn: true, speechVolume: 0.6 },
+    });
+    await user.click(within(bottomRow()).getByRole('switch', { name: 'Voz' }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+    unmount();
+    const off = renderFace({ settings: { voiceOn: false, speechVolume: 0.6 } });
+    const speaker = within(bottomRow()).getByRole('switch', { name: 'Voz' });
+    expect(speaker).toHaveAttribute('aria-checked', 'false');
+    expect(await hoveredTooltipOf(speaker)).toBe('Ligar a voz');
+    await off.user.click(speaker);
+    expect(off.updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: true } });
+  });
+
+  it('draws the same speaker as the tab, slashed when nothing would be spoken', () => {
+    const drawingOf = () =>
+      screen.getByRole('switch', { name: 'Voz' }).querySelector('svg')?.innerHTML ?? '';
+    const drawings = (settings: { voiceOn: boolean; speechVolume: number }) => {
+      const tab = renderFace({ settings });
+      const inTheTab = drawingOf();
+      tab.unmount();
+      inCircle();
+      const circle = renderFace({ settings });
+      const inTheCircle = drawingOf();
+      circle.unmount();
+      backToTheBrowser();
+      return { inTheTab, inTheCircle };
+    };
+    const on = drawings({ voiceOn: true, speechVolume: 0.6 });
+    const off = drawings({ voiceOn: false, speechVolume: 0.6 });
+    const quiet = drawings({ voiceOn: true, speechVolume: 0 });
+    expect(on.inTheCircle).toBe(on.inTheTab);
+    expect(off.inTheCircle).toBe(off.inTheTab);
+    expect(quiet.inTheCircle).toBe(off.inTheCircle);
+    expect(off.inTheCircle).not.toBe(on.inTheCircle);
+  });
+
+  it('Space switches the voice from the keyboard and keeps the focus while it saves', async () => {
+    inCircle();
+    const updateSettings = vi
+      .fn<ApiClient['updateSettings']>()
+      .mockReturnValue(new Promise(() => undefined));
+    const { user } = renderFace({ settings: { voiceOn: true }, client: { updateSettings } });
+    const speaker = within(bottomRow()).getByRole('switch', { name: 'Voz' });
+    speaker.focus();
+    await user.keyboard(' ');
+    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: false } });
+    expect(speaker).toHaveFocus();
+  });
+});
+
 describe('the conversation the voice follows, on the face', () => {
   const FOLLOWED = {
     folder: '/projects/shop',
@@ -1636,6 +1714,111 @@ describe.each(Object.keys(FULL_SURFACES) as (keyof typeof FULL_SURFACES)[])(
     });
   },
 );
+
+const OTHER_SURFACES = {
+  tab: FULL_SURFACES.tab,
+  'widget-full': FULL_SURFACES['widget-full'],
+  'widget-compact': () => {
+    window.history.replaceState(null, '', '/assistant?surface=widget');
+    resizeTo(168, 168);
+  },
+};
+
+const SURFACE_SIZE_CLASS = /^(?:pointer-coarse:)?size-/;
+
+interface Control {
+  role: 'button' | 'switch';
+  name: string;
+}
+
+const SCENES: { scene: string; controls: Control[]; render: () => unknown }[] = [
+  {
+    scene: 'at rest, voice on',
+    controls: [
+      { role: 'button', name: 'Ligação' },
+      { role: 'button', name: WAKE_LISTENING },
+      { role: 'button', name: 'Calar' },
+      { role: 'switch', name: 'Voz' },
+      { role: 'button', name: 'Abrir no Claude Code' },
+    ],
+    render: () => renderFace({ settings: { voiceOn: true, speechVolume: 0.6 } }),
+  },
+  {
+    scene: 'in a call, voice off, turn running',
+    controls: [
+      { role: 'button', name: 'Ligação' },
+      { role: 'button', name: WAKE_LISTENING },
+      { role: 'button', name: 'Parar' },
+      { role: 'switch', name: 'Voz' },
+    ],
+    render: () =>
+      renderFace({
+        wakeByVoice: true,
+        status: { state: 'thinking', conversation: 'open', rootTurnRunning: true },
+        settings: { voiceOn: false, speechVolume: 0.6 },
+      }),
+  },
+  {
+    scene: 'with a request waiting',
+    controls: [
+      { role: 'button', name: 'Mandar agora' },
+      { role: 'button', name: 'Cancelar o pedido' },
+    ],
+    render: () =>
+      renderFace({
+        status: {
+          pendingRequest: {
+            id: 'pending-3',
+            text: 'roda os testes',
+            sendsAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        },
+      }),
+  },
+];
+
+async function lookOf(control: Control) {
+  const element = screen.getByRole(control.role, { name: control.name });
+  const disabled = (element as HTMLButtonElement).disabled;
+  return {
+    pressed: element.getAttribute('aria-pressed'),
+    checked: element.getAttribute('aria-checked'),
+    busy: element.getAttribute('aria-busy'),
+    disabled,
+    icon: element.querySelector('svg')?.outerHTML ?? null,
+    classes: element.className
+      .split(' ')
+      .filter((name) => !SURFACE_SIZE_CLASS.test(name))
+      .join(' '),
+    tooltip: disabled ? null : await hoveredTooltipOf(element),
+  };
+}
+
+describe('every control is the same on every surface', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    resizeTo(1024, 768);
+  });
+
+  it.each(
+    (Object.keys(OTHER_SURFACES) as (keyof typeof OTHER_SURFACES)[]).flatMap((surface) =>
+      SCENES.flatMap(({ scene, controls, render }) =>
+        controls.map((control) => ({ surface, scene, control, render, name: control.name })),
+      ),
+    ),
+  )(
+    'on the $surface, $scene, $name has the name, icon, states and tooltip it has in the panel',
+    async ({ surface, control, render }) => {
+      const panel = render() as { unmount: () => void };
+      const expected = await lookOf(control);
+      panel.unmount();
+      OTHER_SURFACES[surface]();
+      render();
+      expect(document.documentElement.dataset.surface).toBe(surface);
+      expect(await lookOf(control)).toEqual(expected);
+    },
+  );
+});
 
 describe('the native window of the helper', () => {
   beforeEach(() => {

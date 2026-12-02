@@ -164,6 +164,7 @@ def test_push_to_talk_transcribes_everything_between_open_and_close_with_its_ter
         "audioEndAt": 0,
         "overlappedOwnSpeech": False,
         "model": "whisperLarge",
+        "strippedTailCharacters": 0,
     }
     assert "useEffect" in rig.large.prompts[0]
     assert rig.preloads == 1
@@ -724,6 +725,60 @@ def test_a_wake_phrase_and_a_thanks_said_in_full_deliver_the_thanks():
     rig.feed(1.2)
     rig.engine.process_pending()
     assert rig.data("utterance")["text"] == "obrigado."
+
+
+OWNER_REQUEST = "Quando eu colo uma imagem, ela aparece no campo com um X do lado para remover."
+OWNER_CREDIT_TAIL = " Legenda por Sônia Ruberti"
+
+
+def test_a_subtitle_credit_whisper_added_after_a_real_request_is_cut_and_only_its_length_sent():
+    rig = Rig(large=[OWNER_REQUEST + OWNER_CREDIT_TAIL])
+    rig.engine.open_push_to_talk(PushToTalkRequest("ptt-credit", ()))
+    rig.feed(3.0)
+    rig.engine.close_push_to_talk()
+    rig.engine.process_pending()
+    utterance = rig.data("utterance")
+    assert utterance["text"] == OWNER_REQUEST
+    assert utterance["rawText"] == OWNER_REQUEST
+    assert utterance["strippedTailCharacters"] == len(OWNER_CREDIT_TAIL)
+    assert "Sônia" not in repr(rig.events)
+
+
+def test_a_subtitle_credit_after_a_request_with_the_wake_phrase_is_cut_too():
+    rig = Rig(
+        small=["Ei, Vega, abre o loop da loja."],
+        large=["Ei, Vega, abre o loop da loja. Legendas pela comunidade Amara.org"],
+    )
+    rig.feed(2.0)
+    rig.engine.process_pending()
+    assert rig.names() == ["wake", "utterance"]
+    assert rig.data("utterance")["text"] == "abre o loop da loja."
+
+
+@pytest.mark.parametrize(
+    "credit", ["Legenda por Sônia Ruberti", "Legendas pela comunidade Amara.org."]
+)
+def test_a_subtitle_credit_alone_is_dropped_whatever_the_voice(credit):
+    rig = Rig(large=[credit])
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-credit", (), mode="tap"))
+    rig.feed(2.0)
+    rig.engine.process_pending()
+    assert "utterance" not in rig.names()
+    assert without_evidence(rig.data("utterance.dropped")) == {
+        "id": "tap-credit",
+        "source": "pushToTalk",
+        "reason": "subtitleCredit",
+        "rawText": credit,
+    }
+
+
+def test_a_request_that_only_mentions_a_caption_is_delivered_whole():
+    rig = Rig(large=["Abre o loop. A legenda do botão está errada."])
+    rig.engine.open_push_to_talk(PushToTalkRequest("tap-caption", (), mode="tap"))
+    rig.feed(2.0)
+    rig.engine.process_pending()
+    assert rig.data("utterance")["text"] == "Abre o loop. A legenda do botão está errada."
+    assert rig.data("utterance")["strippedTailCharacters"] == 0
 
 
 def test_a_normal_request_on_the_least_voice_is_untouched_by_the_phantom_screen():
