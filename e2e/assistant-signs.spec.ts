@@ -64,7 +64,7 @@ async function litSpread(page: Page, canvas: Locator, path: string): Promise<Lit
 async function openGallery(page: Page, query: Record<string, string>) {
   await signIn(page);
   await page.goto(
-    `/assistant/signs?${new URLSearchParams({ theme: 'dark', ...query }).toString()}`,
+    `/assistant/signs?${new URLSearchParams({ theme: 'dark', guesses: '0', ...query }).toString()}`,
   );
   const canvas = page.locator('[data-face-size] canvas');
   await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
