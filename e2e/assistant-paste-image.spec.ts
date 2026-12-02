@@ -40,6 +40,11 @@ async function pasteFile(
   }, file);
 }
 
+async function clickTheMiddleOf(page: Page): Promise<void> {
+  const size = page.viewportSize() ?? TAB;
+  await page.mouse.click(size.width / 2, size.height / 4);
+}
+
 async function typedRequests(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
     const ticketResponse = await fetch('/api/events/ticket', { method: 'POST' });
@@ -99,7 +104,7 @@ test('in the circle, an image pasted on the focused face is attached and kept in
   await page.goto('/widget-backdrop');
   const widget = page.frameLocator('iframe[title="widget"]');
   await expect(widget.getByRole('heading', { level: 1, name: NAME })).toBeAttached();
-  await widget.locator('[data-face-line]').click({ force: true });
+  await clickTheMiddleOf(page);
   await pasteFile(widget, { name: 'tela.png', type: 'image/png', bytes: PNG_BYTES });
   await expect.poll(() => attachedCount(page)).toBe(1);
   const [kept] = readdirSync(PASTED_IMAGES);
@@ -121,7 +126,7 @@ test('in the tab, a pasted image goes with the request sent next, typed as its p
 }) => {
   await page.setViewportSize(TAB);
   await page.goto('/assistant?theme=dark');
-  await page.locator('[data-face-line]').click({ force: true });
+  await clickTheMiddleOf(page);
   await pasteFile(page, { name: 'tela.png', type: 'image/png', bytes: PNG_BYTES });
   await expect.poll(() => attachedCount(page)).toBe(1);
   const [kept] = readdirSync(PASTED_IMAGES);
@@ -145,7 +150,7 @@ for (const theme of ['dark', 'light'] as const) {
   }) => {
     await page.setViewportSize(TAB);
     await page.goto(`/assistant?theme=${theme}`);
-    await page.locator('[data-face-line]').click({ force: true });
+    await clickTheMiddleOf(page);
     await pasteFile(page, { name: 'relatorio.pdf', type: 'application/pdf', bytes: [0x25] });
     await expect(page.getByText('Só dá para anexar imagem PNG, JPEG, GIF ou WebP.')).toBeVisible();
     expect(await attachedCount(page)).toBe(0);
