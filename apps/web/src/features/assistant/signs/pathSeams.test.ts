@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   blendedSeams,
+  neighborsAround,
   MOST_SEAMS,
   type Seam,
   seamedValue,
@@ -211,6 +212,24 @@ describe('the weight of a seam', () => {
     const ended = { ...seam, settles: seam.closes };
     expect(seamWeightAt(ended, ended.closes)).toBe(1);
     expect(seamWeightAt(ended, ended.closes + 0.001)).toBe(0);
+  });
+
+  it('a dot that closes its stroke takes its neighbours around the circle, not across the lifted pen', () => {
+    const lastPoint = 255;
+    const dot: Seam = {
+      opens: 86 / lastPoint,
+      closes: 170 / lastPoint,
+      settles: 170 / lastPoint,
+      strength: 1,
+    };
+    expect(neighborsAround([dot], { index: 86, lastPoint })).toEqual({ before: 169, after: 87 });
+    expect(neighborsAround([dot], { index: 170, lastPoint })).toEqual({ before: 169, after: 87 });
+    expect(neighborsAround([dot], { index: 120, lastPoint })).toEqual({ before: 119, after: 121 });
+    expect(neighborsAround([seam], { index: 102, lastPoint })).toEqual({ before: 101, after: 103 });
+    expect(neighborsAround([], { index: lastPoint, lastPoint })).toEqual({
+      before: 254,
+      after: 255,
+    });
   });
 
   it('a morph brings a seam in early and lets it go late, and never past full strength', () => {

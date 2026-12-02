@@ -15,12 +15,8 @@ import {
   weightsFor,
   weightsToward,
 } from './faceMotion.ts';
-import {
-  FACE_COLUMN_FRAGMENT_SHADER,
-  FACE_FRAGMENT_SHADER,
-  FACE_VERTEX_SHADER,
-} from './faceShader.ts';
-import { seamedValue, seamUniformsOf } from './signs/pathSeams.ts';
+import { FACE_VERTEX_SHADER, faceColumnShaderOf, faceShaderOf } from './faceShader.ts';
+import { neighborsAround, seamedValue, seamUniformsOf } from './signs/pathSeams.ts';
 import { columnLayoutOf, type Drawing, pathUniformsOf } from './signs/pathUniforms.ts';
 import { trembleOf } from './signs/signLayout.ts';
 import { SIGNS } from './signs/signLibrary.ts';
@@ -191,11 +187,19 @@ function columnTarget(gl: WebGLRenderingContext) {
 
 type Program<Names extends readonly string[]> = NonNullable<ReturnType<typeof linked<Names>>>;
 
-interface Scene {
-  gl: WebGLRenderingContext;
+interface Programs {
   columns: Program<typeof COLUMN_UNIFORMS>;
   face: Program<typeof FACE_UNIFORMS>;
+}
+
+interface Scene extends Programs {
+  gl: WebGLRenderingContext;
   target: NonNullable<ReturnType<typeof columnTarget>>;
+}
+
+interface Scenes {
+  plain: Scene;
+  seamed: Scene;
 }
 
 interface Pass {
@@ -283,24 +287,34 @@ function drawFace({ gl, face, target }: Scene, pass: Pass) {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
-function sceneOf(canvas: HTMLCanvasElement): Scene | null {
+function programsOf(gl: WebGLRenderingContext, seamed: boolean): Programs | null {
+  const columns = linked(gl, {
+    fragment: faceColumnShaderOf({ seamed }),
+    uniforms: COLUMN_UNIFORMS,
+  });
+  const face = linked(gl, { fragment: faceShaderOf({ seamed }), uniforms: FACE_UNIFORMS });
+  return columns === null || face === null ? null : { columns, face };
+}
+
+function scenesOf(canvas: HTMLCanvasElement): Scenes | null {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
   if (gl === null) return null;
-  const columns = linked(gl, { fragment: FACE_COLUMN_FRAGMENT_SHADER, uniforms: COLUMN_UNIFORMS });
-  const face = linked(gl, { fragment: FACE_FRAGMENT_SHADER, uniforms: FACE_UNIFORMS });
+  const plain = programsOf(gl, false);
+  const seamed = programsOf(gl, true);
   const target = columnTarget(gl);
-  if (columns === null || face === null || target === null) return null;
-  return { gl, columns, face, target };
+  if (plain === null || seamed === null || target === null) return null;
+  return { plain: { gl, target, ...plain }, seamed: { gl, target, ...seamed } };
 }
 
 function webglPainter(canvas: HTMLCanvasElement): Painter | null {
-  const scene = sceneOf(canvas);
-  if (scene === null) return null;
-  const { gl, columns, face, target } = scene;
+  const scenes = scenesOf(canvas);
+  if (scenes === null) return null;
+  const { gl, target } = scenes.plain;
+  const programs = [scenes.plain, scenes.seamed].flatMap(({ columns, face }) => [columns, face]);
   const corners = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, corners);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  for (const corner of [face.corner, columns.corner]) {
+  for (const { corner } of programs) {
     gl.enableVertexAttribArray(corner);
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
   }
@@ -319,12 +333,12 @@ function webglPainter(canvas: HTMLCanvasElement): Painter | null {
         columnSpan: { margin, span },
         uniforms,
       };
+      const scene = (frame.drawing?.seams.length ?? 0) > 0 ? scenes.seamed : scenes.plain;
       drawColumns(scene, pass);
       drawFace(scene, pass);
     },
     dispose: () => {
-      gl.deleteProgram(columns.program);
-      gl.deleteProgram(face.program);
+      for (const { program } of programs) gl.deleteProgram(program);
       gl.deleteBuffer(corners);
       gl.deleteTexture(target.texture);
       gl.deleteFramebuffer(target.framebuffer);
@@ -346,8 +360,10 @@ function fallbackPath(context: CanvasRenderingContext2D, { frame, drawing }: Fal
   const middle = frame.height / 2;
   const amplitude = middle + (trembleOf(frame) * drawing.calm - middle) * drawing.fold;
   const lifted = (index: number) => {
-    const before = Math.max(index - 1, 0);
-    const after = Math.min(index + 1, PATH_POINTS - 1);
+    const { before, after } = neighborsAround(drawing.seams, {
+      index,
+      lastPoint: PATH_POINTS - 1,
+    });
     const dx = (drawing.points[after * 2] ?? 0) - (drawing.points[before * 2] ?? 0);
     const dy = (drawing.points[after * 2 + 1] ?? 0) - (drawing.points[before * 2 + 1] ?? 0);
     const length = Math.hypot(dx, dy) || 1;

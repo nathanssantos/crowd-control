@@ -19,6 +19,26 @@ export function seamShiftOf(seam: Seam): number {
   return seam.closes - seam.opens;
 }
 
+export function strokeEndsAtSeam(seam: Seam): boolean {
+  return seam.settles <= seam.closes;
+}
+
+export function neighborsAround(
+  seams: readonly Seam[],
+  { index, lastPoint }: { index: number; lastPoint: number },
+): { before: number; after: number } {
+  let before = Math.max(index - 1, 0);
+  let after = Math.min(index + 1, lastPoint);
+  for (const seam of seams) {
+    if (seam.strength <= 0 || !strokeEndsAtSeam(seam)) continue;
+    const opens = Math.round(seam.opens * lastPoint);
+    const closes = Math.round(seam.closes * lastPoint);
+    if (index === opens) before = closes - 1;
+    if (index === closes) after = opens + 1;
+  }
+  return { before, after };
+}
+
 export function seamWeightAt(seam: Seam, x: number): number {
   if (x <= seam.closes) {
     const rises = seam.closes - seamShiftOf(seam) * SEAM_RISE_SHARE_OF_LOOP;

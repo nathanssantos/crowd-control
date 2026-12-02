@@ -10,15 +10,7 @@ void main() {
 }
 `;
 
-const COMMON = `
-precision highp float;
-
-uniform float u_time;
-uniform vec3 u_lookA;
-uniform vec3 u_lookB;
-uniform float u_glitches;
-uniform float u_margin;
-uniform float u_span;
+const SEAMS_COMMON = `
 uniform vec4 u_seams[${String(MOST_SEAMS)}];
 
 const int SEAMS = ${String(MOST_SEAMS)};
@@ -36,7 +28,59 @@ float seamWeight(vec4 seam, float x) {
 }
 `;
 
-export const FACE_COLUMN_FRAGMENT_SHADER = `${COMMON}
+interface Seamed {
+  seamed: boolean;
+}
+
+const COMMON = `
+precision highp float;
+
+uniform float u_time;
+uniform vec3 u_lookA;
+uniform vec3 u_lookB;
+uniform float u_glitches;
+uniform float u_margin;
+uniform float u_span;
+`;
+
+const PLAIN_COLUMN_MAIN = `void main() {
+  float x = (gl_FragCoord.x - 0.5 - u_margin) / u_span;
+  float t = u_time;
+  gl_FragColor = vec4(
+    strand(x, t, 0.0, 1.0),
+    strand(x, t, 2.1, 0.62),
+    strand(x, t, 4.4, -0.38),
+    echoCurve(x, u_time)
+  );
+}
+`;
+
+const SEAMED_COLUMN_MAIN = `vec4 columnAt(float x, float t) {
+  return vec4(
+    strand(x, t, 0.0, 1.0),
+    strand(x, t, 2.1, 0.62),
+    strand(x, t, 4.4, -0.38),
+    echoCurve(x, t)
+  );
+}
+
+void main() {
+  float x = (gl_FragCoord.x - 0.5 - u_margin) / u_span;
+  float t = u_time;
+  vec4 column = columnAt(x, t);
+  for (int k = 0; k < SEAMS; k++) {
+    float weight = seamWeight(u_seams[k], x);
+    if (weight > 0.0) column = mix(column, columnAt(x - seamShift(u_seams[k]), t), weight);
+  }
+  gl_FragColor = column;
+}
+`;
+
+function commonOf({ seamed }: Seamed): string {
+  return seamed ? `${COMMON}${SEAMS_COMMON}` : COMMON;
+}
+
+const COLUMN_BODY = `
 uniform float u_input;
 uniform float u_output;
 uniform float u_echo;
@@ -154,28 +198,39 @@ float echoCurve(float x, float t) {
   return 1.25 * speakWave(x + 0.012, t - 0.22, u_echo * 0.7, 0.0);
 }
 
-vec4 columnAt(float x, float t) {
-  return vec4(
-    strand(x, t, 0.0, 1.0),
-    strand(x, t, 2.1, 0.62),
-    strand(x, t, 4.4, -0.38),
-    echoCurve(x, t)
-  );
-}
-
-void main() {
-  float x = (gl_FragCoord.x - 0.5 - u_margin) / u_span;
-  float t = u_time;
-  vec4 column = columnAt(x, t);
-  for (int k = 0; k < SEAMS; k++) {
-    float weight = seamWeight(u_seams[k], x);
-    if (weight > 0.0) column = mix(column, columnAt(x - seamShift(u_seams[k]), t), weight);
-  }
-  gl_FragColor = column;
-}
 `;
 
-export const FACE_FRAGMENT_SHADER = `${COMMON}
+export function faceColumnShaderOf({ seamed }: Seamed): string {
+  return `${commonOf({ seamed })}${COLUMN_BODY}${seamed ? SEAMED_COLUMN_MAIN : PLAIN_COLUMN_MAIN}`;
+}
+
+const SEAMED_SCAN_LIGHT = `float seamedScanLight(float x, float t) {
+  float light = scanLight(x, t);
+  for (int k = 0; k < SEAMS; k++) {
+    float weight = seamWeight(u_seams[k], x);
+    if (weight > 0.0) light = mix(light, scanLight(x - seamShift(u_seams[k]), t), weight);
+  }
+  return light;
+}
+
+`;
+
+const COLUMNS_ALONG_STROKE = `vec4 columnsAlongStroke(float along, float x) {
+  vec4 straight = columnsAt(along);
+  float sampled = (along - u_margin) / u_span;
+  for (int k = 0; k < SEAMS; k++) {
+    vec4 seam = u_seams[k];
+    bool strokeEndsThere = seam.z <= seam.y;
+    if (seam.w <= 0.0 || !strokeEndsThere || x < seam.x || x > seam.y) continue;
+    float wrap = sampled > seam.y ? -1.0 : (sampled < seam.x ? 1.0 : 0.0);
+    if (wrap != 0.0) straight = mix(straight, columnsAt(along + wrap * seamShift(seam) * u_span), seam.w);
+  }
+  return straight;
+}
+
+`;
+
+const FACE_UNTIL_COLUMNS = `
 uniform vec2 u_size;
 uniform float u_lineUnit;
 uniform vec3 u_line;
@@ -208,16 +263,9 @@ float scanLight(float x, float t) {
   return exp(-pow((x - lead) * 5.0, 2.0)) + 0.7 * exp(-pow((x - trail) * 6.0, 2.0));
 }
 
-float seamedScanLight(float x, float t) {
-  float light = scanLight(x, t);
-  for (int k = 0; k < SEAMS; k++) {
-    float weight = seamWeight(u_seams[k], x);
-    if (weight > 0.0) light = mix(light, scanLight(x - seamShift(u_seams[k]), t), weight);
-  }
-  return light;
-}
+`;
 
-vec4 columnsAt(float texel) {
+const COLUMNS_AT = `vec4 columnsAt(float texel) {
   float index = floor(texel);
   float part = texel - index;
   vec4 left = texture2D(u_columns, vec2((index + 0.5) / u_columnsWidth, 0.5));
@@ -225,20 +273,9 @@ vec4 columnsAt(float texel) {
   return mix(left, right, part);
 }
 
-vec4 columnsAlongStroke(float along, float x) {
-  vec4 straight = columnsAt(along);
-  float sampled = (along - u_margin) / u_span;
-  for (int k = 0; k < SEAMS; k++) {
-    vec4 seam = u_seams[k];
-    bool strokeEndsThere = seam.z <= seam.y;
-    if (seam.w <= 0.0 || !strokeEndsThere || x < seam.x || x > seam.y) continue;
-    float wrap = sampled > seam.y ? -1.0 : (sampled < seam.x ? 1.0 : 0.0);
-    if (wrap != 0.0) straight = mix(straight, columnsAt(along + wrap * seamShift(seam) * u_span), seam.w);
-  }
-  return straight;
-}
+`;
 
-float chunkBound(vec2 p, vec4 chunk) {
+const FACE_UNTIL_LOOKUPS = `float chunkBound(vec2 p, vec4 chunk) {
   return length(p - chunk.xy) - chunk.z;
 }
 
@@ -334,13 +371,9 @@ void main() {
     ink = nearest.w * u_presence;
   }
 
-  vec4 here = columnsAlongStroke(along, x);
-  vec4 ahead = columnsAlongStroke(along + DENSITY, x);
-  vec4 behind = columnsAlongStroke(along - DENSITY, x);
-  vec4 n0 = columnsAlongStroke(along + float(-2) * 4.5 * u_lineUnit * DENSITY, x);
-  vec4 n1 = columnsAlongStroke(along + float(-1) * 4.5 * u_lineUnit * DENSITY, x);
-  vec4 n3 = columnsAlongStroke(along + float(1) * 4.5 * u_lineUnit * DENSITY, x);
-  vec4 n4 = columnsAlongStroke(along + float(2) * 4.5 * u_lineUnit * DENSITY, x);
+`;
+
+const FACE_UNTIL_SCAN_LIGHT = `
 
   vec2 main1 = lineOf(vec4(1.0, 0.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width);
   vec2 side1 = lineOf(vec4(0.0, 1.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width * 0.8);
@@ -349,7 +382,9 @@ void main() {
   float ed = echoDistance(along, here.w, across, reach);
   float echo = u_lookB.x * ((1.0 - smoothstep(width, width * 3.0, ed)) * 0.3 + exp(-ed / (12.0 * u_lineUnit)) * 0.1 * u_halo) * ink;
 
-  float scan = u_lookA.z * seamedScanLight(x, t);
+  float scan = u_lookA.z * `;
+
+const FACE_AFTER_SCAN_LIGHT = `(x, t);
   float flicker = 1.0 - u_lookA.z * 0.3 * step(0.86, hash(floor(t * 17.0))) * u_glitches;
   float breathe = 1.0 - u_lookB.y * 0.35 * (0.5 - 0.5 * sin(t * 3.4));
   float dim = 1.0 - 0.72 * u_lookB.z;
@@ -364,3 +399,36 @@ void main() {
   gl_FragColor = vec4(color * alpha + u_ghost * echoAlpha, alpha + echoAlpha);
 }
 `;
+
+const COLUMN_LOOKUPS = [
+  ['here', 'along'],
+  ['ahead', 'along + DENSITY'],
+  ['behind', 'along - DENSITY'],
+  ['n0', 'along + float(-2) * 4.5 * u_lineUnit * DENSITY'],
+  ['n1', 'along + float(-1) * 4.5 * u_lineUnit * DENSITY'],
+  ['n3', 'along + float(1) * 4.5 * u_lineUnit * DENSITY'],
+  ['n4', 'along + float(2) * 4.5 * u_lineUnit * DENSITY'],
+] as const;
+
+function lookupsOf({ seamed }: Seamed): string {
+  return COLUMN_LOOKUPS.map(([name, along]) =>
+    seamed
+      ? `  vec4 ${name} = columnsAlongStroke(${along}, x);`
+      : `  vec4 ${name} = columnsAt(${along});`,
+  ).join('\n');
+}
+
+export function faceShaderOf({ seamed }: Seamed): string {
+  return [
+    commonOf({ seamed }),
+    FACE_UNTIL_COLUMNS,
+    seamed ? SEAMED_SCAN_LIGHT : '',
+    COLUMNS_AT,
+    seamed ? COLUMNS_ALONG_STROKE : '',
+    FACE_UNTIL_LOOKUPS,
+    lookupsOf({ seamed }),
+    FACE_UNTIL_SCAN_LIGHT,
+    seamed ? 'seamedScanLight' : 'scanLight',
+    FACE_AFTER_SCAN_LIGHT,
+  ].join('');
+}
