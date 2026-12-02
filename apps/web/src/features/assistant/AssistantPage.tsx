@@ -53,7 +53,11 @@ import { FailureNotice } from '../../components/FailureNotice.tsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.ts';
 import { messages } from '../../messages.ts';
 import { useApiClient, usePanelStore } from '../../panelContext.ts';
-import { type SaveOptions, useSaveSettings } from '../settings/useSaveSettings.ts';
+import {
+  type SaveOptions,
+  useSaveSettings,
+  withChosenAssistant,
+} from '../settings/useSaveSettings.ts';
 import { OpeningNotice, OpenInClaudeCodeButton } from './HandOver.tsx';
 import { OscilloscopeLine } from './OscilloscopeLine.tsx';
 import { THEME_LINE_COLOR } from './tokenColors.ts';
@@ -1289,16 +1293,17 @@ function AssistantLine(props: AssistantLineProps) {
 function useAssistantInputs() {
   const folder = faceFolderOf(window.location.search);
   const view = usePanelStore((state) => assistantViewOfWindow(state.workspace, folder));
-  const settings = usePanelStore((state) =>
+  const storedSettings = usePanelStore((state) =>
     effectiveAssistantSettings({
       settings: state.workspace.settings,
       assistant: assistantViewOfWindow(state.workspace, folder),
     }),
   );
+  const saver = useSaveSettings();
+  const settings = withChosenAssistant(storedSettings, saver.chosen);
   const surface = useSurface();
   const levels = useAssistantLevels();
   const reducedMotion = useReducedMotion();
-  const saver = useSaveSettings();
   const actions = useAssistantActions(folder);
   const attachments = useImageAttachments(folder);
   usePastedImages({ onImages: attachments.attach, onOthers: attachments.refuseOthers });

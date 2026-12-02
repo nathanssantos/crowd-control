@@ -14,7 +14,7 @@ import { messages } from '../../messages.ts';
 import { usePanelStore } from '../../panelContext.ts';
 import { AssistantSettings } from './AssistantSettings.tsx';
 import { TestAlertButton } from './TestAlertButton.tsx';
-import { useSaveSettings } from './useSaveSettings.ts';
+import { useSaveSettings, withChosenAssistant, withChosenSettings } from './useSaveSettings.ts';
 
 const words = messages.settings;
 const SOURCE_WATCH_MINUTES = [5, 10, 30, 60, 0];
@@ -140,10 +140,12 @@ function SwitchingSection({ settings, saver }: SettingsSectionProps) {
 }
 
 export function SettingsPage() {
-  const settings = usePanelStore((state) => state.workspace.settings);
+  const storedSettings = usePanelStore((state) => state.workspace.settings);
   const projects = usePanelStore((state) => state.workspace.projects);
-  const assistant = usePanelStore((state) => effectiveAssistantSettings(state.workspace));
+  const storedAssistant = usePanelStore((state) => effectiveAssistantSettings(state.workspace));
   const saver = useSaveSettings();
+  const settings = withChosenSettings(storedSettings, saver.chosen);
+  const assistant = withChosenAssistant(storedAssistant, saver.chosen);
   useDocumentTitle(words.title);
 
   return (

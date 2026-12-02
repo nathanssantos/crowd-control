@@ -33,6 +33,7 @@ import {
   orderAccountsBodySchema,
   parseEnvelope,
   projectSchema,
+  savedSettingsSchema,
   serverInfoSchema,
   setupDetailsResponseSchema,
   setupResponseSchema,
@@ -269,8 +270,7 @@ function machineCalls({
       openedTerminalSchema.parse(await answerTo('/terminals', { purpose })),
     terminalOpening: async (terminalId) =>
       openedTerminalSchema.parse(await getJson(`/terminals/${encodeURIComponent(terminalId)}`)),
-    updateSettings: async (body) =>
-      settingsResponseSchema.parse(await answerTo('/settings', body)).settings,
+    updateSettings: async (body) => savedSettingsSchema.parse(await answerTo('/settings', body)),
     testAlert: async () => {
       await post('/alerts/test');
     },

@@ -31,6 +31,7 @@ import type {
   SaveSetupIdentityBody,
   SaveSetupKeyBody,
   ServerInfo,
+  SavedSettings,
   SettingsBody,
   SetupDetailsResponse,
   SetupResponse,
@@ -117,7 +118,7 @@ export interface ApiClient {
   choosePython: (path: string) => Promise<WorkspaceSettings>;
   chooseProjectsFolder: (path: string) => Promise<WorkspaceSettings>;
   openTerminal: (purpose: TerminalPurpose) => Promise<OpenedTerminal>;
-  updateSettings: (body: SettingsBody) => Promise<WorkspaceSettings>;
+  updateSettings: (body: SettingsBody) => Promise<SavedSettings>;
   testAlert: () => Promise<void>;
   observation: () => Promise<ObservationStatus>;
   installObservation: (fingerprint: string) => Promise<ObservationStatus>;

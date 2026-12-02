@@ -9,6 +9,7 @@ import {
   type PersonaView,
   type ProposalItem,
   ROOT_ASSISTANT_ID,
+  type SavedSettings,
   STARTING_ASSISTANT_STATUS,
 } from '@crowd-control/protocol';
 import { act, waitFor, fireEvent, screen, within } from '@testing-library/react';
@@ -82,7 +83,7 @@ function renderFace(scene: Scene = {}) {
   const assistantStop = vi.fn<ApiClient['assistantStop']>().mockResolvedValue(undefined);
   const updateSettings = vi
     .fn<ApiClient['updateSettings']>()
-    .mockResolvedValue({ alertsEnabled: true });
+    .mockResolvedValue({ settings: { alertsEnabled: true }, lastEventId: 0 });
   const levels: LevelsStreamHandlers[] = [];
   const openAssistantLevels = vi.fn((handlers: LevelsStreamHandlers) => {
     levels.push(handlers);
@@ -108,6 +109,54 @@ function renderFace(scene: Scene = {}) {
     unmount: rendered.unmount,
     user: userEvent.setup(),
   };
+}
+
+function heldSaves() {
+  const held: { resolve: (saved: SavedSettings) => void; reject: (error: unknown) => void }[] = [];
+  const updateSettings = vi.fn<ApiClient['updateSettings']>(
+    () =>
+      new Promise<SavedSettings>((resolve, reject) => {
+        held.push({ resolve, reject });
+      }),
+  );
+  const oldest = () => {
+    const first = held.shift();
+    if (first === undefined) throw new Error('no save is waiting for an answer');
+    return first;
+  };
+  return {
+    updateSettings,
+    pending: () => held.length,
+    answer: ({ lastEventId }: { lastEventId: number }) => {
+      oldest().resolve({ settings: { alertsEnabled: true }, lastEventId });
+    },
+    refuse: () => {
+      oldest().reject(new ApiError({ status: 500, code: 'failed', message: 'refused' }));
+    },
+  };
+}
+
+function echoReviewBeforeSending(
+  store: ReturnType<typeof createPanelStore>,
+  { id, on }: { id: number; on: boolean },
+) {
+  const { settings } = store.getState().workspace;
+  store.getState().applyEvent({
+    id,
+    at: AT,
+    stream: 'workspace',
+    type: 'workspace.settings_changed',
+    payload: {
+      settings: {
+        ...settings,
+        assistant: {
+          ...DEFAULT_ASSISTANT_SETTINGS,
+          ...settings.assistant,
+          reviewBeforeSending: on,
+        },
+      },
+    },
+  });
 }
 
 function resizeTo(width: number, height: number) {
@@ -850,6 +899,25 @@ describe('the voice switch in the circle', () => {
     expect(off.inTheCircle).not.toBe(on.inTheCircle);
   });
 
+  it('Space then Enter, faster than the save, end on the voice the keyboard chose last', async () => {
+    inCircle();
+    const saves = heldSaves();
+    const { user } = renderFace({
+      settings: { voiceOn: true },
+      client: { updateSettings: saves.updateSettings },
+    });
+    const speaker = within(bottomRow()).getByRole('switch', { name: 'Voz' });
+    speaker.focus();
+    await user.keyboard(' ');
+    await user.keyboard('{Enter}');
+    expect(speaker).toHaveAttribute('aria-checked', 'true');
+    saves.answer({ lastEventId: 1 });
+    await waitFor(() => {
+      expect(saves.updateSettings).toHaveBeenCalledTimes(2);
+    });
+    expect(saves.updateSettings).toHaveBeenLastCalledWith({ assistant: { voiceOn: true } });
+  });
+
   it('Space switches the voice from the keyboard and keeps the focus while it saves', async () => {
     inCircle();
     const updateSettings = vi
@@ -918,6 +986,74 @@ describe('the switch of review before sending', () => {
       });
     },
   );
+
+  it.each(['circle', 'tab'] as const)(
+    'in the %s, a second press while the first is still saving is kept, and the last choice is the one saved',
+    async (surface) => {
+      if (surface === 'circle') inCircle();
+      else embedPage();
+      const saves = heldSaves();
+      const { user } = renderFace({ client: { updateSettings: saves.updateSettings } });
+      const control = screen.getByRole('switch', { name: NAME });
+      await user.click(control);
+      expect(control).toHaveAttribute('aria-checked', 'true');
+      await user.click(control);
+      expect(control).toHaveAttribute('aria-checked', 'false');
+      expect(saves.updateSettings).toHaveBeenCalledTimes(1);
+      saves.answer({ lastEventId: 1 });
+      await waitFor(() => {
+        expect(saves.updateSettings).toHaveBeenCalledTimes(2);
+      });
+      saves.answer({ lastEventId: 2 });
+      expect(saves.updateSettings.mock.calls.map(([body]) => body)).toEqual([
+        { assistant: { reviewBeforeSending: true } },
+        { assistant: { reviewBeforeSending: false } },
+      ]);
+      expect(control).toHaveAttribute('aria-checked', 'false');
+    },
+  );
+
+  it('the echo of the first choice arriving after the second one does not bring the first back', async () => {
+    inCircle();
+    const saves = heldSaves();
+    const { user, store } = renderFace({ client: { updateSettings: saves.updateSettings } });
+    const control = screen.getByRole('switch', { name: NAME });
+    await user.click(control);
+    await user.click(control);
+    saves.answer({ lastEventId: 1 });
+    await waitFor(() => {
+      expect(saves.updateSettings).toHaveBeenCalledTimes(2);
+    });
+    saves.answer({ lastEventId: 2 });
+    await waitFor(() => {
+      expect(saves.pending()).toBe(0);
+    });
+    act(() => {
+      echoReviewBeforeSending(store, { id: 1, on: true });
+    });
+    expect(control).toHaveAttribute('aria-checked', 'false');
+    await user.click(control);
+    expect(saves.updateSettings).toHaveBeenLastCalledWith({
+      assistant: { reviewBeforeSending: true },
+    });
+    act(() => {
+      echoReviewBeforeSending(store, { id: 2, on: false });
+    });
+    expect(control).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('a press the service refuses goes back to the choice before it', async () => {
+    inCircle();
+    const saves = heldSaves();
+    const { user } = renderFace({ client: { updateSettings: saves.updateSettings } });
+    const control = screen.getByRole('switch', { name: NAME });
+    await user.click(control);
+    expect(control).toHaveAttribute('aria-checked', 'true');
+    saves.refuse();
+    await waitFor(() => {
+      expect(control).toHaveAttribute('aria-checked', 'false');
+    });
+  });
 
   it('its note is drawn filled while it is on', () => {
     const drawingOf = () =>

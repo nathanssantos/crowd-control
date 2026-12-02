@@ -28,6 +28,12 @@ export const settingsBodySchema = workspaceSettingsSchema
   .extend({ assistant: assistantSettingsPatchSchema.optional() });
 export type SettingsBody = z.infer<typeof settingsBodySchema>;
 
+export const savedSettingsSchema = z.object({
+  settings: workspaceSettingsSchema,
+  lastEventId: z.number(),
+});
+export type SavedSettings = z.infer<typeof savedSettingsSchema>;
+
 export const directoryListingSchema = z.object({
   path: z.string(),
   parent: z.string().nullable(),

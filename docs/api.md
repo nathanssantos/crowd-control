@@ -30,7 +30,7 @@ accounts and settings, observes the terminal sessions, reads loops and sources a
 |---|---|---|
 | `POST /api/projects` | `RegisterProjectBody` | `{ project }`. The same folder registered again, written another way (trailing slash, link), returns the existing project, with no error |
 | `DELETE /api/projects/:projectId` | — | 204 |
-| `POST /api/settings` | `SettingsBody`, with only the fields that change | `{ settings }`. A field that is not a setting is ignored |
+| `POST /api/settings` | `SettingsBody`, with only the fields that change | `SavedSettings`: `{ settings, lastEventId }`. `lastEventId` is the last event once the change is recorded, so a screen knows when the echo of its own change has arrived. A field that is not a setting is ignored |
 | `POST /api/alerts/test` | — | 204 |
 | `POST /api/accounts` | `AddAccountBody`: the account name | `AccountResponse`: the account and the command the person runs to sign in to it |
 | `POST /api/accounts/:accountId` | `UpdateAccountBody`: name, on or off, and the projects it may work on | `{ account }` |

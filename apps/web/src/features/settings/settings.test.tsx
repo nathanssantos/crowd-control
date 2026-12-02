@@ -25,7 +25,7 @@ function renderSettings(settings: Partial<WorkspaceSettings> = {}, overrides = {
   const updateSettings = vi
     .fn<ApiClient['updateSettings']>()
     .mockImplementation(({ assistant: _assistant, ...body }) =>
-      Promise.resolve({ ...defaults, ...body }),
+      Promise.resolve({ settings: { ...defaults, ...body }, lastEventId: 0 }),
     );
   const testAlert = vi.fn<ApiClient['testAlert']>().mockResolvedValue(undefined);
   const changeAssistantIdentity = vi
