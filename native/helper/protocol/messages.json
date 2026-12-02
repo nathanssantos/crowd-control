@@ -1282,6 +1282,15 @@
           "square": true,
           "diameter": 240,
           "hasShadow": true,
+          "spaces": {
+            "widget": [
+              "joinsAllSpaces",
+              "showsOverFullScreenApps",
+              "staysPutInMissionControl",
+              "skipsWindowCycling"
+            ],
+            "window": ["opensItsOwnFullScreen", "managedBySpaces"]
+          },
           "edgeBand": {
             "insideOwnedShare": 0.25,
             "outsideOwnedShare": 0

@@ -67,7 +67,9 @@ extension TheAssistantWindow {
                 spaces?["widget"]?.arrayValue?.compactMap(\.stringValue)
                     == ["joinsAllSpaces", "showsOverFullScreenApps", "staysPutInMissionControl", "skipsWindowCycling"])
             #expect(
-                spaces?["window"]?.arrayValue?.compactMap(\.stringValue) == ["opensItsOwnFullScreen", "managedBySpaces"])
+                spaces?["window"]?.arrayValue?.compactMap(\.stringValue) == [
+                    "opensItsOwnFullScreen", "managedBySpaces",
+                ])
         }
     }
 

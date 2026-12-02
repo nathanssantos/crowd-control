@@ -51,7 +51,8 @@ private let onMonitor = CGPoint(x: 2400, y: 500)
     @Test func aCornerDistanceLargerThanTheNewDisplayKeepsTheWidgetInsideIt() {
         let farFromTheLeft = CGRect(x: 2140, y: 24, width: 240, height: 240)
         #expect(
-            WidgetPlacement.frame(farFromTheLeft, displays: [laptop, monitor, small], pointer: CGPoint(x: -400, y: 300))
+            WidgetPlacement.frame(
+                farFromTheLeft, displays: [laptop, monitor, small], pointer: CGPoint(x: -400, y: 300))
                 == CGRect(x: -240, y: 24, width: 240, height: 240))
     }
 
