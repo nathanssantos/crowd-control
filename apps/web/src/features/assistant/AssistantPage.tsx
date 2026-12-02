@@ -30,6 +30,7 @@ import {
   MutedIcon,
   NotListeningIcon,
   ProblemIcon,
+  ReviewBeforeSendingIcon,
   PulseDot,
   SilenceIcon,
   Select,
@@ -736,7 +737,8 @@ function shownWhen(visible: boolean): string {
 
 type CircleRowProps = AssistantLayoutProps & { size: IconButtonSize };
 
-function CircleTopRow({ view, pointerInside, actions, choice, handOver, size }: CircleRowProps) {
+function CircleTopRow(props: CircleRowProps) {
+  const { view, settings, save, pointerInside, actions, choice, handOver, size } = props;
   return (
     <div
       data-window-no-drag=""
@@ -758,6 +760,7 @@ function CircleTopRow({ view, pointerInside, actions, choice, handOver, size }: 
         size={size}
         circleRow="top"
       />
+      <ReviewBeforeSendingSwitch settings={settings} save={save} size={size} circleRow="top" />
     </div>
   );
 }
@@ -1052,6 +1055,24 @@ function VoiceSwitch({ settings, save, size = 'sm', circleRow }: VoiceSwitchProp
   );
 }
 
+function ReviewBeforeSendingSwitch({ settings, save, size = 'sm', circleRow }: VoiceSwitchProps) {
+  const on = settings.reviewBeforeSending;
+  return (
+    <IconButton
+      label={words.reviewBeforeSending}
+      {...tooltipPropsOf(circleRow, words.tooltips.reviewBeforeSending(on))}
+      size={size}
+      role="switch"
+      aria-checked={on}
+      onClick={() => {
+        save({ reviewBeforeSending: !on });
+      }}
+    >
+      <ReviewBeforeSendingIcon active={on} />
+    </IconButton>
+  );
+}
+
 function SpeakerSplitButton({
   settings,
   save,
@@ -1134,6 +1155,7 @@ function FullControls(props: AssistantLayoutProps & VolumeToggle) {
       />
       <WakeListeningButton {...control} />
       <SpeechButtons {...props} />
+      <ReviewBeforeSendingSwitch settings={settings} save={save} />
       {inTab ? <HandOverButton status={view.status} handOver={handOver} /> : null}
       <ModelAndEffort {...control} choice={choice} />
     </div>

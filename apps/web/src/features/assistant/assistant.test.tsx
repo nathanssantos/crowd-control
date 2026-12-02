@@ -864,6 +864,72 @@ describe('the voice switch in the circle', () => {
   });
 });
 
+describe('the switch of review before sending', () => {
+  const NAME = 'Revisar antes de enviar';
+  afterEach(backToTheBrowser);
+
+  function labelsOf(row: Element | null): (string | null)[] {
+    if (row === null) throw new Error('the row is missing');
+    return Array.from(row.querySelectorAll('button'), (button) =>
+      button.getAttribute('aria-label'),
+    );
+  }
+
+  it('in the circle it closes the top row, which keeps four controls like the bottom row', () => {
+    inCircle();
+    renderFace({ settings: { model: 'opus', effort: 'medium' } });
+    const top = labelsOf(document.querySelector('[data-controls-top]'));
+    expect(top).toHaveLength(4);
+    expect(top.slice(-2)).toEqual(['Abrir no Claude Code', NAME]);
+    expect(labelsOf(document.querySelector('[data-controls]'))).toHaveLength(4);
+  });
+
+  it('in the tab it comes right after the speaker and its volume arrow', () => {
+    embedPage();
+    renderFace();
+    const row = labelsOf(document.querySelector('[data-controls]'));
+    expect(row.slice(row.indexOf('Volume e voz'), row.indexOf('Volume e voz') + 2)).toEqual([
+      'Volume e voz',
+      NAME,
+    ]);
+  });
+
+  it.each(['circle', 'tab'] as const)(
+    'in the %s, off by default, a click turns it on and the next one off, with the tooltip saying what the click does',
+    async (surface) => {
+      if (surface === 'circle') inCircle();
+      else embedPage();
+      const off = renderFace();
+      const control = screen.getByRole('switch', { name: NAME });
+      expect(control).toHaveAttribute('aria-checked', 'false');
+      expect(await hoveredTooltipOf(control)).toBe('Revisar antes de enviar');
+      await off.user.click(control);
+      expect(off.updateSettings).toHaveBeenLastCalledWith({
+        assistant: { reviewBeforeSending: true },
+      });
+      off.unmount();
+      const on = renderFace({ settings: { reviewBeforeSending: true } });
+      const shown = screen.getByRole('switch', { name: NAME });
+      expect(shown).toHaveAttribute('aria-checked', 'true');
+      expect(await hoveredTooltipOf(shown)).toBe('Enviar direto');
+      await on.user.click(shown);
+      expect(on.updateSettings).toHaveBeenLastCalledWith({
+        assistant: { reviewBeforeSending: false },
+      });
+    },
+  );
+
+  it('its note is drawn filled while it is on', () => {
+    const drawingOf = () =>
+      screen.getByRole('switch', { name: NAME }).querySelector('svg')?.innerHTML ?? '';
+    const off = renderFace();
+    const whenOff = drawingOf();
+    off.unmount();
+    renderFace({ settings: { reviewBeforeSending: true } });
+    expect(drawingOf()).not.toBe(whenOff);
+  });
+});
+
 describe('the conversation the voice follows, on the face', () => {
   const FOLLOWED = {
     folder: '/projects/shop',
@@ -1735,6 +1801,7 @@ const OTHER_SURFACES = {
 };
 
 const SURFACE_SIZE_CLASS = /^(?:pointer-coarse:)?size-/;
+const REVIEW_BEFORE_SENDING = 'Revisar antes de enviar';
 
 interface Control {
   role: 'button' | 'switch';
@@ -1750,8 +1817,14 @@ const SCENES: { scene: string; controls: Control[]; render: () => unknown }[] = 
       { role: 'button', name: 'Calar' },
       { role: 'switch', name: 'Voz' },
       { role: 'button', name: 'Abrir no Claude Code' },
+      { role: 'switch', name: REVIEW_BEFORE_SENDING },
     ],
     render: () => renderFace({ settings: { voiceOn: true, speechVolume: 0.6 } }),
+  },
+  {
+    scene: 'reviewing before sending',
+    controls: [{ role: 'switch', name: REVIEW_BEFORE_SENDING }],
+    render: () => renderFace({ settings: { reviewBeforeSending: true } }),
   },
   {
     scene: 'in a call, voice off, turn running',
