@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import {
   type AfterTool,
   type AssistantBrain,
@@ -10,8 +11,9 @@ import {
   type ModelChoice,
   type Persona,
   type RewriteInput,
+  type TurnImageData,
 } from '@crowd-control/assistant-brain';
-import type { Brain, BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
+import type { Brain, BrainEvent, BrainTurn, TurnImage } from '@crowd-control/assistant-runtime';
 import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import type { EffortLevel, ProposalItem, UserUtterance } from '@crowd-control/protocol';
 import { heldSentence } from './service-speech.ts';
@@ -147,6 +149,7 @@ interface DeliveryRequest {
   persona: Persona;
   model: string;
   words: TurnWords;
+  images?: readonly TurnImage[];
 }
 
 function createTurnEvents(
@@ -328,7 +331,8 @@ function createDelivery(
     return [words.notice, decided, cards].filter((part) => part !== null).join('\n\n') || null;
   }
 
-  async function deliver({ turnId, persona, model, words }: DeliveryRequest): Promise<void> {
+  async function deliver(request: DeliveryRequest): Promise<void> {
+    const { turnId, persona, model, words } = request;
     if (state.released) {
       events.fail(turnId, RELEASED);
       return;
@@ -337,12 +341,14 @@ function createDelivery(
       const brain = await brainFor(persona, model);
       const context = await contextNow();
       const notice = await noticeFor(words);
+      const images = await imageDataOf(request.images ?? []);
       state.turn = { id: turnId, spoken: false, heldBefore: heldIds(options.gate.items()) };
       brain.send({
         context,
         utterance: words.utterance,
         notice: notice === null ? null : mask(notice),
         typed: words.typed,
+        ...(images.length === 0 ? {} : { images }),
       });
     } catch (error) {
       events.fail(turnId, error instanceof Error ? error.message : String(error));
@@ -356,6 +362,28 @@ function createDelivery(
       .finally(() => {
         state.waitingDeliveries -= 1;
       });
+  };
+}
+
+async function imageDataOf(images: readonly TurnImage[]): Promise<TurnImageData[]> {
+  return Promise.all(
+    images.map(async (image) => ({
+      mediaType: image.mediaType,
+      base64: (await readFile(image.path)).toString('base64'),
+    })),
+  );
+}
+
+function deliveryOf(
+  options: BrainAdapterOptions,
+  { brainTurn, persona }: { brainTurn: BrainTurn; persona: Persona },
+): DeliveryRequest {
+  return {
+    turnId: brainTurn.turnId,
+    persona,
+    model: brainTurn.model,
+    words: wordsOf(options, brainTurn.text),
+    ...(brainTurn.images === undefined ? {} : { images: brainTurn.images }),
   };
 }
 
@@ -389,8 +417,7 @@ export function createBrainAdapter(options: BrainAdapterOptions): BrainAdapter {
       const persona = personaOf(brainTurn, language());
       state.lastPersona = persona;
       state.lastModel = brainTurn.model;
-      const words = wordsOf(options, brainTurn.text);
-      enqueue({ turnId: brainTurn.turnId, persona, model: brainTurn.model, words });
+      enqueue(deliveryOf(options, { brainTurn, persona }));
     },
     interrupt: (turnId) => {
       if (state.turn?.id !== turnId || state.running === null) return;

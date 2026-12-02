@@ -961,6 +961,64 @@ describe('the assistant brain, wired in the service', () => {
     services.stop();
   });
 
+  it('open in Claude Code, the assistant conversation gets the path of each pasted image typed', async () => {
+    const { services, sessions, settle, commandsSent } = setup();
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    sessions[0]!.options.handlers.onInit({
+      sessionId: 'claude-7',
+      model: 'm',
+      tools: [],
+      mcpServers: [],
+    });
+    await services.handOver.open();
+    services.brainFor({ folder: () => null, front: () => true }).send({
+      ...TURN,
+      turnId: 'turn-2',
+      text: 'o que tem nessa tela?',
+      images: [{ path: '/data/pasted-images/a.png', mediaType: 'image/png' }],
+    });
+    await settle();
+    expect(commandsSent().at(-1)?.payload.command).toEqual({
+      kind: 'type_into_terminal',
+      terminalId: 'terminal-1',
+      text: 'o que tem nessa tela? /data/pasted-images/a.png',
+    });
+    services.stop();
+  });
+
+  it('a request with pasted images is typed into the attached conversation with the path of each image', async () => {
+    const { services, manager, projects, commandsSent, settle } = setup();
+    await services.start();
+    const folder = join(projects, 'assistant');
+    manager.recordTerminal({
+      id: 'session-running',
+      projectId: null,
+      directory: folder,
+      title: 'Corrige o frete',
+      state: 'idle',
+      waiting: null,
+      agents: [],
+      startedAt: '2026-11-28T11:00:00.000Z',
+      lastActivityAt: '2026-11-28T11:00:00.000Z',
+      termProgram: 'vscode',
+    });
+    await services.projects.attach(folder, { sessionId: 'session-running' });
+    services.brainFor({ folder: () => folder, front: () => true }).send({
+      ...TURN,
+      text: 'termina isso aqui',
+      images: [{ path: '/data/pasted-images/a.png', mediaType: 'image/png' }],
+    });
+    await settle();
+    expect(commandsSent().at(-1)?.payload.command).toEqual({
+      kind: 'type_into_session',
+      sessionId: 'session-running',
+      text: 'termina isso aqui /data/pasted-images/a.png',
+    });
+    services.stop();
+  });
+
   it('a model or effort typed into the attached conversation shows on it once the typing is done, and not when it failed', async () => {
     const { services, manager, projects, server, commandsSent, settle } = setup();
     await services.start();
