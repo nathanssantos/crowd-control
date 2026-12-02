@@ -3,12 +3,12 @@ import { useEffect, useRef } from 'react';
 
 const TYPING_TARGETS = 'input, textarea, select, [contenteditable="true"], [role="combobox"]';
 
-export interface PastedFiles {
+interface PastedFiles {
   images: File[];
   others: number;
 }
 
-export function pastedFilesOf(data: DataTransfer | null): PastedFiles {
+function pastedFilesOf(data: DataTransfer | null): PastedFiles {
   const files = data === null ? [] : [...data.files];
   const images = files.filter((file) => isAttachedImageType(file.type));
   return { images, others: files.length - images.length };
