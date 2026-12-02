@@ -78,6 +78,8 @@ public enum CommandName {
     public static let testWindowPointer = "test.windowPointer"
     public static let windowReplayDrag = "window.replayDrag"
     public static let windowSetGlass = "window.setGlass"
+    public static let testWindowKey = "test.windowKey"
+    public static let testWindowResignKey = "test.windowResignKey"
 }
 
 public enum EventName {
@@ -152,6 +154,8 @@ public enum CommandCatalog {
         CommandDescriptor(CommandName.windowReplayDrag),
         CommandDescriptor(CommandName.windowSetGlass),
         CommandDescriptor(CommandName.testWindowPointer, testModeOnly: true),
+        CommandDescriptor(CommandName.testWindowKey, testModeOnly: true),
+        CommandDescriptor(CommandName.testWindowResignKey, testModeOnly: true),
     ]
 
     public static func descriptor(named name: String) -> CommandDescriptor? {

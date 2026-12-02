@@ -1253,6 +1253,13 @@
           "hitCornerIsNothing": true,
           "ignoresMouseEvents": false,
           "canBecomeKey": false,
+          "isKey": false,
+          "editMenu": [
+            "Recortar ⌘X cut:",
+            "Copiar ⌘C copy:",
+            "Colar ⌘V paste:",
+            "Selecionar tudo ⌘A selectAll:"
+          ],
           "acceptsFirstMouse": true,
           "acceptsMouseMovedEvents": true,
           "tracksHoverWhenInactive": true,
@@ -1401,6 +1408,38 @@
         "ok": true,
         "result": {
           "sent": "moved"
+        }
+      }
+    },
+    "test.windowKey": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c100",
+        "command": "test.windowKey",
+        "params": {
+          "key": "v"
+        }
+      },
+      "response": {
+        "id": "c100",
+        "ok": true,
+        "result": {
+          "sent": "v"
+        }
+      }
+    },
+    "test.windowResignKey": {
+      "realInTestMode": true,
+      "request": {
+        "id": "c101",
+        "command": "test.windowResignKey",
+        "params": {}
+      },
+      "response": {
+        "id": "c101",
+        "ok": true,
+        "result": {
+          "key": false
         }
       }
     },

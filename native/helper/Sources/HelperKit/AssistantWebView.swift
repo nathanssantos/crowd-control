@@ -36,7 +36,10 @@ final class AssistantWebView: WKWebView {
     var menuProvider: (() -> NSMenu)?
     var layout = PageLayout()
     weak var dragTarget: WindowDragTarget?
-    private(set) var lastPressReachedPage = false
+    var onPressReachedPage: (() -> Void)?
+    private(set) var lastPressReachedPage = false {
+        didSet { if lastPressReachedPage { onPressReachedPage?() } }
+    }
     private var hoverArea: NSTrackingArea?
 
     static let dragThreshold: CGFloat = 3
@@ -187,7 +190,8 @@ final class WidgetContent: NSView {
 }
 
 final class WidgetPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
+    var takesKeyboard = false
+    override var canBecomeKey: Bool { takesKeyboard }
     override var canBecomeMain: Bool { false }
 }
 
