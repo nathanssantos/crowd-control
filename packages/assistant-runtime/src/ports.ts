@@ -63,7 +63,7 @@ export type BrainEvent =
   | { kind: 'started'; turnId: string; text: string; source: 'typed' | 'service' | 'voice' }
   | { kind: 'piece'; turnId: string; text: string }
   | { kind: 'acted'; turnId: string }
-  | { kind: 'done'; turnId: string; waitsForYou: boolean; notice?: boolean }
+  | { kind: 'done'; turnId: string; waitsForYou: boolean; notice?: boolean; cut?: boolean }
   | { kind: 'failed'; turnId: string; reason: string };
 
 export interface Brain {

@@ -1484,6 +1484,7 @@ function followBrain(
       turn.acted = true;
       break;
     case 'done':
+      if (event.cut === true) silenceTurn(core);
       turn.done = true;
       turn.waitsForYou = event.waitsForYou;
       turn.notice = event.notice === true;
@@ -1509,6 +1510,14 @@ function onBrain(core: Core, event: BrainEvent): void {
   if (
     event.kind === 'failed' &&
     settleTypedAhead(core, { turnId: event.turnId, outcome: 'failed' })
+  ) {
+    publish(core);
+    return;
+  }
+  if (
+    event.kind === 'done' &&
+    event.cut === true &&
+    settleTypedAhead(core, { turnId: event.turnId, outcome: 'canceled' })
   ) {
     publish(core);
     return;
