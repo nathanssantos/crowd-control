@@ -196,6 +196,7 @@ import Testing
             CommandCatalog.all.filter(\.testModeOnly).map(\.name) == [
                 CommandName.testSetAudioDevices, CommandName.testInjectHotkey, CommandName.testSetCaptureFile,
                 CommandName.testMenuSelect, CommandName.testWindowScript, CommandName.testWindowPointer,
+                CommandName.testWindowKey, CommandName.testWindowResignKey,
             ])
     }
 
