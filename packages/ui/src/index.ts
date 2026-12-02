@@ -128,8 +128,6 @@ export {
   SubagentIcon,
   TalkIcon,
   UpLevelIcon,
-  VoiceIcon,
-  VoiceOffIcon,
   VolumeIcon,
   WaitingIcon,
   WakeIcon,
