@@ -567,6 +567,14 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   the same distortion.
 - Each sign is a path of a few strokes, like an oscilloscope in XY mode. Between two strokes the pen lifts, and the
   segment does not show. While it speaks, the sign trembles with the voice.
+- **The listening loop and the thinking dots meet themselves with no cut (02/12/2026).** The wave is read along the
+  stroke. A stroke that comes back to a point it already passed met itself at two different heights: the listening
+  loop where it returns to the line, and each thinking dot where its circle closes. The line looked cut there, one end
+  apart from the other, and the glow showed a straight edge. Now those two shapes declare their loop. Over the second
+  half of the loop, the wave fades into the wave of the point where the loop began. After the listening loop, the line
+  fades back to its own wave. The glow of a dot reads its circle all the way round. In a bend, the loop reaches full
+  strength in the first 30% of the move. The other signs that close a stroke (the face of the smile and the wink, the
+  clock, the padlock body, among others) still meet themselves at two heights, waiting for a decision.
 - The sign sits in the center and takes 66% of the screen's shorter side. Every sign fits in the circle of the compact
   window.
 - **Each state has a shape, which stays while the state lasts:**
