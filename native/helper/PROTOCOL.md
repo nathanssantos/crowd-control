@@ -295,7 +295,7 @@ A client can choose the input and the output the assistant uses, apart from the 
 - **The voice engine of the last capture is kept, stopped.** A capture that ends on the devices it was built on keeps
   its engine with voice processing on, running no device. The next capture on the same devices starts it again in
   about 0.2 s instead of building a new one in about 1 s; a capture on other devices, a rebuild or a failed restart
-  drops it (ADR-0055).
+  drops it (ADR-0056).
 - **`firstAudio` says how long it took.** The voice pipeline writes one line per capture start to the service log:
   `capture started: first audio after 1834 ms, input Office Headset (bluetooth, 16000 Hz x1), attempts 1, engine
   restarts 1, new engine` (or `kept engine`). It also writes each engine the helper starts, once until it changes: `audio engine: output on output

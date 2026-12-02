@@ -1,4 +1,4 @@
-# ADR-0055: the helper keeps its voice engine between captures
+# ADR-0056: the helper keeps its voice engine between captures
 
 - **Status:** accepted. Built-in microphone measured on 02/12/2026; the Bluetooth headset is for the attended session
 - **Date:** 02/12/2026
