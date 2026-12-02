@@ -16,6 +16,7 @@ export type {
   MicrophoneUtterance,
   PersonaForTurn,
   RuntimeClock,
+  TurnImage,
   VoiceCommand,
   VoiceEvent,
   VoicePipeline,

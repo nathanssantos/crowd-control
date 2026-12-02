@@ -198,6 +198,7 @@ interface Core {
   heldTranscriptsOwed: number;
   ducked: boolean;
   microphoneOpen: boolean;
+  lookBeforeListening: AssistantStatus['state'];
   personSpeaking: boolean;
   speechEndedAt: number;
   outsideHours: boolean;
@@ -252,6 +253,7 @@ function createCore(options: AssistantRuntimeOptions): Core {
     heldTranscriptsOwed: 0,
     ducked: false,
     microphoneOpen: false,
+    lookBeforeListening: 'idle',
     personSpeaking: false,
     speechEndedAt: Number.NEGATIVE_INFINITY,
     outsideHours: false,
@@ -391,6 +393,17 @@ function stateOf(core: Core): AssistantStatus['state'] {
   return waitsInItsTerminal(core) && WAITS_IN_THE_TERMINAL_OVER.has(state) ? 'waiting' : state;
 }
 
+function captureFlows(core: Core): boolean {
+  return core.options.voice?.captureFlowing?.() ?? true;
+}
+
+function shownStateOf(core: Core): AssistantStatus['state'] {
+  const state = stateOf(core);
+  if (state === 'listening' && !captureFlows(core)) return core.lookBeforeListening;
+  if (state !== 'listening') core.lookBeforeListening = state;
+  return state;
+}
+
 function statusOf(core: Core): AssistantStatus {
   const current = core.options.settings();
   const state = stateOf(core);
@@ -400,7 +413,7 @@ function statusOf(core: Core): AssistantStatus {
     conversationTitle: core.conversationTitle,
     model: current.model,
     effort: current.effort,
-    state,
+    state: shownStateOf(core),
     reason: core.reason,
     muted: nothingKeepsTheMicrophoneOpen(core),
     microphoneOpen: core.microphoneOpen,

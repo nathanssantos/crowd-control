@@ -103,29 +103,39 @@ describe('the audio devices the helper follows', () => {
     ]);
   });
 
-  it('each capture start logs how long the microphone took to deliver its first audio, on which device and format', async () => {
+  it('each capture start logs how long the microphone took to deliver its first audio, on which device and format, and whether the engine was kept from the last capture', async () => {
     const infos: string[] = [];
     const { helper, pipeline } = await started({
       warn: () => undefined,
       info: (line) => infos.push(line),
     });
+    const openAndClose = async (): Promise<void> => {
+      pipeline.send({ kind: 'open_microphone', glossary: [] });
+      await settle();
+      pipeline.send({ kind: 'close_microphone' });
+      await settle();
+    };
+    const firstAudio = {
+      afterMs: 1834,
+      attempts: 1,
+      engineRestarts: 1,
+      input: HEADSET_IN,
+      inputFormat: CALL_PROFILE_MONO,
+    };
+    helper.results.set('capture.start', { firstAudio: { ...firstAudio, engine: 'built' } });
+    await openAndClose();
     helper.results.set('capture.start', {
-      firstAudio: {
-        afterMs: 1834,
-        attempts: 1,
-        engineRestarts: 1,
-        input: HEADSET_IN,
-        inputFormat: CALL_PROFILE_MONO,
-      },
+      firstAudio: { ...firstAudio, afterMs: 212, engineRestarts: 0, engine: 'kept' },
     });
-    pipeline.send({ kind: 'open_microphone', glossary: [] });
-    await settle();
-    pipeline.send({ kind: 'close_microphone' });
-    await settle();
+    await openAndClose();
+    helper.results.set('capture.start', { firstAudio: { ...firstAudio, engine: null } });
+    await openAndClose();
     helper.results.set('capture.start', { firstAudio: null });
     pipeline.send({ kind: 'open_microphone', glossary: [] });
     await settle();
     expect(infos.slice(1)).toEqual([
+      'capture started: first audio after 1834 ms, input Office Headset (bluetooth, 16000 Hz x1), attempts 1, engine restarts 1, new engine',
+      'capture started: first audio after 212 ms, input Office Headset (bluetooth, 16000 Hz x1), attempts 1, engine restarts 0, kept engine',
       'capture started: first audio after 1834 ms, input Office Headset (bluetooth, 16000 Hz x1), attempts 1, engine restarts 1',
     ]);
   });

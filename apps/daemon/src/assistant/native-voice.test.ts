@@ -681,6 +681,17 @@ describe('the real voice pipeline in the native mode', () => {
     cleared.mockRestore();
   });
 
+  it('a deferred voice answers whether the capture flows from the pipeline it waits for', () => {
+    const waiting = deferredVoice();
+    expect(waiting.pipeline.captureFlowing?.()).toBe(true);
+    const capture = { flowing: false };
+    const voice = { ...fakeVoice(), captureFlowing: () => capture.flowing };
+    waiting.attach(voice);
+    expect(waiting.pipeline.captureFlowing?.()).toBe(false);
+    capture.flowing = true;
+    expect(waiting.pipeline.captureFlowing?.()).toBe(true);
+  });
+
   it('a deferred voice drops what waited once the start failed', () => {
     const waiting = deferredVoice();
     waiting.pipeline.send({ kind: 'mute', muted: true });

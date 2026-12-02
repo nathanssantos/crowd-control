@@ -39,8 +39,8 @@ export function useOpenInClaudeCode() {
       return opened.inVsCode ? null : opened.command;
     }, afterCommand);
   };
-  const showCommand = (terminalId: string) => {
-    run(async () => (await client.terminalOpening(terminalId)).command);
+  const showCommand = (terminalId: string, afterCommand?: () => void) => {
+    run(async () => (await client.terminalOpening(terminalId)).command, afterCommand);
   };
   const showOpened = (opened: { inVsCode: boolean; command: string } | null | undefined) => {
     setOpening(

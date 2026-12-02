@@ -167,6 +167,7 @@ The detail and the consequences are in `docs/connectors.md`.
 - https://code.claude.com/docs/en/workflows.md
 - https://code.claude.com/docs/en/agent-teams.md
 - https://code.claude.com/docs/en/hooks
+- https://code.claude.com/docs/en/common-workflows ("Work with images": an image path in the prompt, checked on 02/12/2026)
 - https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan
 
 ### APIs

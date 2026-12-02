@@ -1,4 +1,4 @@
-import { StopIcon as SquareGlyph } from '@phosphor-icons/react';
+import { ImageIcon as PictureGlyph, StopIcon as SquareGlyph } from '@phosphor-icons/react';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -6,6 +6,7 @@ import { EmptyState } from './components/EmptyState.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { Tab, TabList, Tabs } from './components/Tabs.tsx';
 import {
+  AttachedImageIcon,
   CallIcon,
   CallOpenIcon,
   FolderIcon,
@@ -69,6 +70,12 @@ describe('icons of the panel', () => {
     expect(stop.markup).toBe(drawing(<SquareGlyph size={16} weight="regular" />).markup);
     expect(stop.markup).not.toBe(drawing(<StoppedIcon />).markup);
     expect([stop.pixels, stop.hidden]).toEqual(['16', 'true']);
+  });
+
+  it('an attached image is drawn as a picture, hidden from the reading of the screen', () => {
+    const image = drawing(<AttachedImageIcon />);
+    expect(image.markup).toBe(drawing(<PictureGlyph size={16} weight="regular" />).markup);
+    expect(image.hidden).toBe('true');
   });
 
   it('without a size an icon is the one of dense rows', () => {

@@ -2,6 +2,7 @@ import {
   type HookCallback,
   type HookCallbackMatcher,
   type HookInput,
+  type SDKUserMessage,
   SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
 } from '@anthropic-ai/claude-agent-sdk';
 import {
@@ -217,6 +218,23 @@ describe('the assistant session', () => {
       'Seu nome é Case.\n\nSeco.',
     );
     expect(transport.last().options.env).not.toHaveProperty('CLAUDE_CONFIG_DIR');
+  });
+
+  it('the images of a turn go before its words, as images the model reads', async () => {
+    const { brain, transport } = startBrain();
+    brain.send({
+      context: null,
+      utterance: SAID,
+      notice: null,
+      images: [{ mediaType: 'image/png', base64: 'iVBORw==' }],
+    });
+    const { prompt } = transport.last();
+    if (typeof prompt === 'string') throw new Error('the session got a single prompt');
+    const next: IteratorResult<SDKUserMessage> = await prompt[Symbol.asyncIterator]().next();
+    expect(next.done === true ? null : next.value.message.content).toEqual([
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw==' } },
+      { type: 'text', text: 'A pessoa disse: “como estão os projetos?”' },
+    ]);
   });
 
   it('the service context goes in the user turn, never in the system prompt', async () => {

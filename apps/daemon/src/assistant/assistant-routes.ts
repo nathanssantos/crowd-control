@@ -28,6 +28,7 @@ import {
 } from '@crowd-control/protocol';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { AssistantHost } from './assistant-host.ts';
+import { registerAttachmentRoutes } from './attachment-routes.ts';
 import type { PendingRequestPort } from './pending-request-port.ts';
 import type { ProjectConversationChoice } from './project-conversation-choice.ts';
 import { registerWakeDiagnosticsRoutes } from './wake-diagnostics-routes.ts';
@@ -245,6 +246,7 @@ export function registerAssistantRoutes(server: FastifyInstance, routes: Assista
   registerConversationRoutes(server, routes);
   registerWindowRoutes(server, assistant);
   registerWakeDiagnosticsRoutes(server, () => assistant.wakeDiagnostics());
+  registerAttachmentRoutes(server, assistant);
 
   assistant.scriptedService?.register(server);
 

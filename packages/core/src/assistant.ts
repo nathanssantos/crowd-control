@@ -1,5 +1,6 @@
 import {
   ASSISTANT_CAPTIONS_KEPT,
+  type AttachedImage,
   type AssistantCaption,
   type AssistantIdentity,
   type AssistantSettings,
@@ -26,6 +27,7 @@ export function emptyAssistantView(): AssistantView {
     audioDevices: null,
     front: null,
     windows: {},
+    attachments: [],
   };
 }
 
@@ -93,12 +95,18 @@ function shownFace(view: AssistantView, face: WindowFace): AssistantView {
     status: face.status,
     captions: face.captions,
     projectVoice: face.projectVoice,
+    attachments: face.attachments ?? [],
   };
 }
 
 function windowFaceOf(view: AssistantView, folder: string): WindowFace {
   return (
-    view.windows[folder] ?? { status: STARTING_ASSISTANT_STATUS, captions: [], projectVoice: null }
+    view.windows[folder] ?? {
+      status: STARTING_ASSISTANT_STATUS,
+      captions: [],
+      projectVoice: null,
+      attachments: [],
+    }
   );
 }
 
@@ -146,6 +154,14 @@ function projectVoiceChanged(
   return withWindowFace(view, { folder, change: () => ({ projectVoice }) });
 }
 
+function attachmentsChanged(
+  view: AssistantView,
+  { attachments, folder }: { attachments: AttachedImage[]; folder?: string },
+): AssistantView {
+  if (folder === undefined) return { ...view, attachments };
+  return withWindowFace(view, { folder, change: () => ({ attachments }) });
+}
+
 const viewsOfWindows = new WeakMap<AssistantView, Map<string, AssistantView>>();
 
 function restingFace(view: AssistantView): WindowFace {
@@ -165,6 +181,7 @@ function restingFace(view: AssistantView): WindowFace {
     },
     captions: [],
     projectVoice: null,
+    attachments: [],
   };
 }
 
@@ -197,6 +214,8 @@ export function applyToAssistant(view: AssistantView, event: EventEnvelope): Ass
       return projectVoiceChanged(view, event.payload);
     case 'assistant.audio_devices_changed':
       return { ...view, audioDevices: event.payload.audioDevices };
+    case 'assistant.attachments_changed':
+      return attachmentsChanged(view, event.payload);
     case 'assistant.gate.proposed':
       return {
         ...view,

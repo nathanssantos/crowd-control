@@ -58,6 +58,8 @@ export function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     assistantPreviewVoice: unexpected('assistantPreviewVoice'),
     assistantPendingRequest: unexpected('assistantPendingRequest'),
     assistantProjectOptions: unexpected('assistantProjectOptions'),
+    assistantAttachImage: unexpected('assistantAttachImage'),
+    assistantRemoveImage: unexpected('assistantRemoveImage'),
     openAssistantLevels: () => ({ close: () => undefined }),
     ...overrides,
   };

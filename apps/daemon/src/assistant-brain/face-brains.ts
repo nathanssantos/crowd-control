@@ -2,6 +2,7 @@ import type { SpeechLanguage } from '@crowd-control/assistant-gate';
 import { type Brain, createBrainRouting, type RoutedFace } from '@crowd-control/assistant-runtime';
 import { type FolderListener, sameFolder } from './project-conversation.ts';
 import { spokenByTheRoot } from './synced-brain.ts';
+import { typedWithImagePaths } from './turn-images.ts';
 
 export interface FaceOfWindow extends RoutedFace {
   folder: () => string | null;
@@ -47,8 +48,9 @@ export function createFaceBrains(parts: FaceBrainsParts): (face: FaceOfWindow) =
       },
       send: (turn) => {
         const attached = project();
-        if (attached !== null && turn.answersNotice === undefined) attached.send(turn);
-        else routed.send(turn);
+        if (attached !== null && turn.answersNotice === undefined) {
+          attached.send(typedWithImagePaths(turn));
+        } else routed.send(turn);
       },
       interrupt: (turnId) => {
         parts.projects.interrupt(turnId);

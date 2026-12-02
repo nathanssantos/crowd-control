@@ -19,6 +19,7 @@ private let commandsCoveredHere: Set<String> = [
     CommandName.windowSetInteractive, CommandName.windowPerform, CommandName.windowSetMenu, CommandName.windowState,
     CommandName.windowReplayDrag, CommandName.windowSetGlass,
     CommandName.testMenuSelect, CommandName.testWindowScript, CommandName.windowInspect, CommandName.testWindowPointer,
+    CommandName.testWindowKey, CommandName.testWindowResignKey,
     CommandName.micUsers, CommandName.hotkeySet, CommandName.hotkeyClear, CommandName.testInjectHotkey,
     CommandName.appOpen, CommandName.appActivate, CommandName.appFrontmost,
     CommandName.windowList, CommandName.windowFocus, CommandName.notificationShow,

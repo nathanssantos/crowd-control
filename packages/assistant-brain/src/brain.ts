@@ -27,6 +27,7 @@ import { InputQueue } from './input-queue.ts';
 import type { StartQuery } from './start-query.ts';
 import { type AssistantTurn, type Persona, systemPrompt, turnText } from './prompt.ts';
 import { createSentenceCutter, cutSentences, type SentenceCutter } from './sentences.ts';
+import { type TurnImageData, userContentOf } from './turn-images.ts';
 
 const GATE_HOOK_TIMEOUT_SECONDS = 60 * 2; // 120 s
 const MAX_STDERR_CHARS = 4_000;
@@ -199,7 +200,7 @@ export interface ContextUsage {
 
 export interface AssistantBrain {
   contextUsage: () => Promise<ContextUsage>;
-  send(turn: AssistantTurn): void;
+  send(turn: AssistantTurn & { images?: readonly TurnImageData[] }): void;
   cancel(): Promise<void>;
   changeModel(model: string): Promise<void>;
   changeEffort(effort: EffortLevel | null): Promise<void>;
@@ -208,10 +209,10 @@ export interface AssistantBrain {
   close(): void;
 }
 
-function userMessage(text: string): SDKUserMessage {
+function userMessage(text: string, images: readonly TurnImageData[] = []): SDKUserMessage {
   return {
     type: 'user',
-    message: { role: 'user', content: [{ type: 'text', text }] },
+    message: { role: 'user', content: userContentOf(text, images) },
     parent_tool_use_id: null,
   };
 }
@@ -541,7 +542,7 @@ function createBrainControls({ state, effort, sessions }: BrainControlParts): As
       }
       state.turnsInFlight += 1;
       state.gate.startTurn(turn.utterance, turn.typed ?? null);
-      sessions.current.input.push(userMessage(turnText(turn)));
+      sessions.current.input.push(userMessage(turnText(turn), turn.images));
     },
     contextUsage: async () => contextUsageOf(await running().getContextUsage()),
     async cancel() {

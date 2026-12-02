@@ -107,6 +107,7 @@ export interface WakeDiagnosticsWindow {
 }
 
 export interface VoicePipelineController extends VoicePipeline {
+  captureFlowing: () => boolean;
   listenHealth: (listener: (event: HealthEvent) => void) => () => void;
   health: () => {
     microphone: MicrophoneState;

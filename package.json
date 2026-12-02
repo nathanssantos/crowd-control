@@ -38,6 +38,7 @@
     "helper:client:test": "pnpm helper:build && swift build --package-path native/helper --product crowd-control-helper && pnpm --filter @crowd-control/assistant-helper-client test:integration",
     "helper:devices:test": "bash native/helper/scripts/devices-test.sh",
     "helper:headset:probe": "bash native/helper/scripts/headset-probe.sh",
+    "helper:start:probe": "bash native/helper/scripts/start-probe.sh",
     "assistant:pipeline:test": "swift build --package-path native/helper --product crowd-control-helper && pnpm --filter @crowd-control/assistant-voice-pipeline test:integration",
     "assistant:live": "node --experimental-transform-types --no-warnings packages/assistant-voice-pipeline/src/live/main.ts",
     "proof:assistant-brain": "pnpm --filter @crowd-control/assistant-brain proof",

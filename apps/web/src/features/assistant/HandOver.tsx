@@ -11,7 +11,6 @@ const words = messages.assistant;
 interface OpenInClaudeCodeButtonProps {
   onOpen: () => void;
   waiting?: boolean;
-  offWhileHandedOver?: boolean;
   size?: IconButtonSize;
   circleRow?: CircleRowPlace;
   handedOverTo: { terminalId: string; showCommand: (terminalId: string) => void } | null;
@@ -28,18 +27,10 @@ export function OpenInClaudeCodeButton({
   onOpen,
   waiting = false,
   handedOverTo,
-  offWhileHandedOver = false,
   size = 'sm',
   circleRow,
 }: OpenInClaudeCodeButtonProps) {
   const handedOverTooltip = tooltipPropsOf(circleRow, words.tooltips.handedOver);
-  if (handedOverTo !== null && offWhileHandedOver) {
-    return (
-      <IconButton label={words.openInClaudeCode} {...handedOverTooltip} size={size} disabled>
-        <CommandIcon />
-      </IconButton>
-    );
-  }
   if (handedOverTo !== null) {
     return (
       <IconButton

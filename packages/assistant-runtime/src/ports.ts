@@ -1,4 +1,9 @@
-import type { SoundLevels, TalkAction, UserUtterance } from '@crowd-control/protocol';
+import type {
+  AttachedImageType,
+  SoundLevels,
+  TalkAction,
+  UserUtterance,
+} from '@crowd-control/protocol';
 
 export type MicrophoneUtterance = Extract<UserUtterance, { source: 'microphone' }>;
 
@@ -17,7 +22,8 @@ export type VoiceEvent =
       delivering: boolean;
       problem?: 'silent' | 'permission' | 'permission_unasked' | 'permission_pending';
     }
-  | { kind: 'utterance_dropped'; reason: string };
+  | { kind: 'utterance_dropped'; reason: string }
+  | { kind: 'capture_flowing'; flowing: boolean };
 
 export type VoiceCommand =
   | { kind: 'open_microphone'; glossary: string[] }
@@ -42,12 +48,18 @@ export type VoiceCommand =
 export interface VoicePipeline {
   listen: (listener: (event: VoiceEvent) => void) => () => void;
   send: (command: VoiceCommand) => void;
+  captureFlowing?: () => boolean;
 }
 
 export interface PersonaForTurn {
   prompt: string;
   honesty: number;
   humor: number;
+}
+
+export interface TurnImage {
+  path: string;
+  mediaType: AttachedImageType;
 }
 
 export interface BrainTurn {
@@ -57,6 +69,7 @@ export interface BrainTurn {
   model: string;
   persona: PersonaForTurn;
   answersNotice?: string;
+  images?: readonly TurnImage[];
 }
 
 export type BrainEvent =

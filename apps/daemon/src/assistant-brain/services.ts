@@ -83,6 +83,7 @@ import {
 } from './brain-adapter.ts';
 import { createSyncedBrain } from './synced-brain.ts';
 import { createFaceBrains, type FaceOfWindow } from './face-brains.ts';
+import { typedWithImagePaths } from './turn-images.ts';
 import {
   createTerminalBrain,
   type TerminalBrain,
@@ -1570,7 +1571,7 @@ function rootConversation({
       };
     },
     send: (turn) => {
-      if (inTerminal()) terminalBrain.send(turn);
+      if (inTerminal()) terminalBrain.send(typedWithImagePaths(turn));
       else serviceBrain.send(turn);
     },
     interrupt: (turnId) => {

@@ -24,6 +24,7 @@ extension Helper {
         registerWindowShapeHandlers()
         registerWindowMenuHandlers()
         registerWindowTestHandlers()
+        registerKeyboardTestHandlers()
     }
 
     private func registerWindowDisplayHandlers() {
@@ -169,6 +170,24 @@ extension Helper {
             let script = try request.requiredString("script")
             DispatchQueue.main.async {
                 self.windowController().evaluate(script) { respond($0) }
+            }
+        }
+    }
+
+    private func registerKeyboardTestHandlers() {
+        handlers[CommandName.testWindowKey] = { [unowned self] request, respond in
+            let key = try request.requiredString("key")
+            guard key.count == 1 else { throw ControlFailure.invalidParam("key", "is one character") }
+            self.onMain(respond) {
+                try self.windowController().sendCommandKey(key)
+                return ["sent": .string(key)]
+            }
+        }
+        handlers[CommandName.testWindowResignKey] = { [unowned self] _, respond in
+            self.onMain(respond) {
+                let controller = self.windowController()
+                controller.active.resignKey()
+                return ["key": .bool(controller.active.isKeyWindow)]
             }
         }
     }

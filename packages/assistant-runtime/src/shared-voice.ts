@@ -7,6 +7,7 @@ const EVERY_LANE_EVENTS: ReadonlySet<VoiceEvent['kind']> = new Set([
   'microphone_health',
   'microphone_taken',
   'microphone_released',
+  'capture_flowing',
 ]);
 const EVERY_LANE_COMMANDS: ReadonlySet<VoiceCommand['kind']> = new Set(['volume']);
 
@@ -137,6 +138,7 @@ export function createSharedVoice(
       send: (command) => {
         sendFrom(shared, { laneId, command });
       },
+      ...(pipeline.captureFlowing === undefined ? {} : { captureFlowing: pipeline.captureFlowing }),
     }),
     giveMicrophoneTo: (laneId) => {
       shared.owner = laneId;

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
+import { type Browser, expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
 import { E2E_HOME, E2E_ORIGIN, E2E_PROJECT_NAME, E2E_PROJECTS } from '../playwright.config.ts';
 
 export const PROJECT = 'Loja';
@@ -152,4 +152,47 @@ export async function pixelsOf(page: Page, png: Buffer): Promise<Pixels> {
     height: decoded.height,
     data: Buffer.from(decoded.rgba, 'base64'),
   };
+}
+
+const HELD_REQUEST_MS = 10000;
+const DEFAULT_REQUEST_DELAY_MS = 3000;
+
+export async function holdRequestsForTheScriptedConversation(page: Page, name: string) {
+  await signIn(page);
+  await postToService(page, '/settings', {
+    assistant: { name, projectRequestDelayMs: HELD_REQUEST_MS },
+  });
+  await postToService(page, '/assistant/conversation', {
+    project: { sessionId: 'scripted-vscode' },
+  });
+}
+
+export async function leaveTheScriptedConversation(browser: Browser): Promise<void> {
+  const page = await browser.newPage();
+  await signIn(page);
+  await postToService(page, '/settings', {
+    assistant: { projectRequestDelayMs: DEFAULT_REQUEST_DELAY_MS },
+  });
+  await postToService(page, '/assistant/conversation', { sessionId: null });
+  await page.close();
+}
+
+export const WIDGET_BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
+
+export async function openTheWidgetOverABackdrop(
+  page: Page,
+  { theme, name }: { theme: keyof typeof WIDGET_BACKDROPS; name: string },
+): Promise<FrameLocator> {
+  await page.route(`${E2E_ORIGIN}/widget-backdrop`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html style="color-scheme:${theme}"><body style="margin:0;background:${WIDGET_BACKDROPS[theme]}">
+<iframe title="widget" src="/assistant?surface=widget&theme=${theme}" style="width:100vw;height:100vh;border:0;background:transparent" allowtransparency="true"></iframe>
+</body></html>`,
+    }),
+  );
+  await page.goto('/widget-backdrop');
+  const widget = page.frameLocator('iframe[title="widget"]');
+  await expect(widget.getByRole('heading', { level: 1, name })).toBeAttached();
+  return widget;
 }

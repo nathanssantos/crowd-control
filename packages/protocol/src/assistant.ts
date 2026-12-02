@@ -8,6 +8,7 @@ import {
   proposalItemSchema,
   SECRET_FILE_MODES,
 } from './assistant-gate.ts';
+import { attachedImageSchema } from './assistant-attachments.ts';
 import {
   ASSISTANT_ITEMS_ROUTE,
   assistantCommandSchema,
@@ -468,6 +469,10 @@ export const assistantEventPayloadSchemas = {
   'assistant.audio_devices_changed': z.object({
     audioDevices: assistantAudioDevicesSchema.nullable(),
   }),
+  'assistant.attachments_changed': z.object({
+    attachments: z.array(attachedImageSchema),
+    folder: faceFolder,
+  }),
 } as const;
 
 export const ASSISTANT_MODES = ['scripted', 'native'] as const;
@@ -477,6 +482,7 @@ export const windowFaceSchema = z.object({
   status: assistantStatusSchema,
   captions: z.array(assistantCaptionSchema),
   projectVoice: projectVoiceSchema.nullable().default(null),
+  attachments: z.array(attachedImageSchema).optional(),
 });
 export type WindowFace = z.infer<typeof windowFaceSchema>;
 
@@ -489,6 +495,7 @@ export const assistantViewSchema = z.object({
   audioDevices: assistantAudioDevicesSchema.nullable().default(null),
   front: z.string().nullable().default(null),
   windows: z.record(z.string(), windowFaceSchema).default({}),
+  attachments: z.array(attachedImageSchema).optional(),
 });
 export type AssistantView = z.infer<typeof assistantViewSchema>;
 

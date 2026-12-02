@@ -71,6 +71,7 @@ export function deferredVoice(): DeferredVoice {
         if (attached !== null) attached.send(command);
         else waiting?.push(command);
       },
+      captureFlowing: () => attached?.captureFlowing?.() ?? true,
     },
     attach: (voice) => {
       attached = voice;

@@ -4,7 +4,13 @@ import {
   audioEngineStarted,
   sendPreferredDevices,
 } from './audioDevices.ts';
-import { captureLevel, reconcileCapture, setMicrophone, setOutput } from './capture.ts';
+import {
+  captureLevel,
+  reconcileCapture,
+  setCapturing,
+  setMicrophone,
+  setOutput,
+} from './capture.ts';
 import { holderOf } from './mapping.ts';
 import { type PipelineContext, VOICE_PROCESSING } from './pipelineContext.ts';
 import { DUCK_LEVEL, type WindowEvent } from './pipelineTypes.ts';
@@ -95,7 +101,7 @@ function windowAndInputSubscriptions(context: PipelineContext): (() => void)[] {
 
 function helperConnectionChanged(context: PipelineContext, connected: boolean): void {
   const { state } = context;
-  state.capturing = false;
+  setCapturing(context, false);
   if (connected) {
     state.voiceCaptureConnected = false;
     void applyHelperState(context).then(() => reconcileCapture(context));
@@ -124,7 +130,7 @@ function captureAndPlaybackSubscriptions(context: PipelineContext): (() => void)
       relayTiming(context, { speech: data.speech, from: null, until: data.audibleUntilUptimeNs });
     }),
     helper.on('capture.stopped', (data) => {
-      context.state.capturing = false;
+      setCapturing(context, false);
       if (data.reason === 'sourceEnded') {
         setMicrophone(context, { state: 'off', reason: 'the capture source ended' });
       }

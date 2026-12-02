@@ -36,8 +36,6 @@ import {
   Slider,
   TouchScope,
   StopSpeakingIcon,
-  VoiceIcon,
-  VoiceOffIcon,
   VolumeIcon,
   WarningIcon,
 } from '@crowd-control/ui';
@@ -61,6 +59,9 @@ import { THEME_LINE_COLOR } from './tokenColors.ts';
 import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { useCircleControlSize } from './useCircleControlSize.ts';
+import { type ImageAttachments, useImageAttachments } from './useImageAttachments.ts';
+import { AttachedImagesInTheCircle, AttachedImagesRow } from './AttachedImages.tsx';
+import { usePastedImages } from './usePastedImages.ts';
 import {
   CIRCLE_BOTTOM_ROW,
   CIRCLE_ROW,
@@ -320,24 +321,6 @@ interface SettingControlProps {
   circleRow?: CircleRowPlace;
 }
 
-function VoiceOnButton({ settings, saving, save }: SettingControlProps) {
-  return (
-    <IconButton
-      label={words.voiceOn}
-      tooltip={words.voiceOnDescription}
-      size="sm"
-      className={PRESSED}
-      aria-pressed={settings.voiceOn}
-      disabled={saving}
-      onClick={() => {
-        save({ voiceOn: !settings.voiceOn });
-      }}
-    >
-      {settings.voiceOn ? <VoiceIcon /> : <VoiceOffIcon />}
-    </IconButton>
-  );
-}
-
 interface VolumePanelProps extends SettingControlProps {
   id: string;
   audioDevices: AssistantAudioDevices | null;
@@ -365,7 +348,7 @@ function VolumePanel({ id, audioDevices, ...control }: VolumePanelProps) {
             save({ speechVolume: value / WHOLE });
           }}
         />
-        <VoiceOnButton {...control} />
+        <VoiceSwitch settings={settings} save={save} />
       </div>
       <SpeechRateSlider
         rate={settings.speechRate}
@@ -698,11 +681,25 @@ function ModelAndEffort({
   );
 }
 
-function Failures({ actions, saver }: { actions: Actions; saver: Saver }) {
+function Failures({
+  actions,
+  saver,
+  attachments,
+}: {
+  actions: Actions;
+  saver: Saver;
+  attachments: ImageAttachments;
+}) {
   return (
     <>
       {actions.failure === null ? null : (
         <FailureNotice summary={words.actionFailed} error={actions.failure} />
+      )}
+      {attachments.refused === null ? null : (
+        <FailureNotice summary={words.imageRefusals[attachments.refused.refusal]} error={null} />
+      )}
+      {attachments.failure === null ? null : (
+        <FailureNotice summary={words.imageNotAttached} error={attachments.failure} />
       )}
       {saver.failed ? (
         <FailureNotice summary={messages.settings.saveFailed} error={saver.error} />
@@ -728,6 +725,7 @@ interface AssistantLayoutProps {
   save: Save;
   choice: ModelChoice;
   handOver: HandOver;
+  attachments: ImageAttachments;
   inTab: boolean;
   fillsWindow: boolean;
 }
@@ -752,8 +750,11 @@ function CircleTopRow({ view, pointerInside, actions, choice, handOver, size }: 
           handOver.open(actions.openInTheLargerWindow);
         }}
         waiting={handOver.opening.kind === 'opening'}
-        handedOverTo={handedOverOf(view.status, handOver)}
-        offWhileHandedOver
+        handedOverTo={handedOverOf({
+          status: view.status,
+          handOver,
+          afterCommand: actions.openInTheLargerWindow,
+        })}
         size={size}
         circleRow="top"
       />
@@ -879,6 +880,11 @@ function CompactAssistant(props: AssistantLayoutProps) {
           </div>
           <h1 className="sr-only">{settings.name}</h1>
           <CircleCenter {...props} />
+          <AttachedImagesInTheCircle
+            images={view.attachments ?? []}
+            refused={props.attachments.refused}
+            onRemove={props.attachments.remove}
+          />
           {view.status.projectConversation === null ? null : (
             <ProjectMark projectName={place.projectName} />
           )}
@@ -898,10 +904,21 @@ interface HandOverControlProps {
   handOver: HandOver;
 }
 
-function handedOverOf(status: AssistantStatus, handOver: HandOver) {
+interface HandedOverSource {
+  status: AssistantStatus;
+  handOver: HandOver;
+  afterCommand?: () => void;
+}
+
+function handedOverOf({ status, handOver, afterCommand }: HandedOverSource) {
   return status.handedOverTo === null
     ? null
-    : { terminalId: status.handedOverTo, showCommand: handOver.showCommand };
+    : {
+        terminalId: status.handedOverTo,
+        showCommand: (terminalId: string) => {
+          handOver.showCommand(terminalId, afterCommand);
+        },
+      };
 }
 
 function HandOverButton({ status, handOver }: HandOverControlProps) {
@@ -911,7 +928,7 @@ function HandOverButton({ status, handOver }: HandOverControlProps) {
         handOver.open();
       }}
       waiting={handOver.opening.kind === 'opening'}
-      handedOverTo={handedOverOf(status, handOver)}
+      handedOverTo={handedOverOf({ status, handOver })}
     />
   );
 }
@@ -1143,9 +1160,13 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
       ) : null}
       {silent ? <p className="text-xs text-pretty text-ink-muted">{words.voiceOff}</p> : null}
       <WaitingItems items={view.items} />
-      <Failures actions={actions} saver={saver} />
+      <Failures actions={actions} saver={saver} attachments={props.attachments} />
     </>
   );
+}
+
+function ImagesOfTheFace({ view, attachments }: AssistantLayoutProps) {
+  return <AttachedImagesRow images={view.attachments ?? []} onRemove={attachments.remove} />;
 }
 
 function FullControlsColumn({
@@ -1155,6 +1176,7 @@ function FullControlsColumn({
   if (!props.fillsWindow) {
     return (
       <div className="flex flex-col gap-3">
+        <ImagesOfTheFace {...props} />
         <FullNotices {...props} />
         <FullControls {...props} />
         <FullBelowControls {...props} />
@@ -1163,6 +1185,7 @@ function FullControlsColumn({
   }
   return (
     <div className={cx('flex flex-col gap-3', COLUMN)}>
+      <ImagesOfTheFace {...props} />
       <FullControls {...props} />
       <div ref={belowRef} className="flex flex-col gap-3">
         <FullNotices {...props} />
@@ -1255,6 +1278,8 @@ function useAssistantInputs() {
   const reducedMotion = useReducedMotion();
   const saver = useSaveSettings();
   const actions = useAssistantActions(folder);
+  const attachments = useImageAttachments(folder);
+  usePastedImages({ onImages: attachments.attach, onOthers: attachments.refuseOthers });
   const handOver = useOpenInClaudeCode();
   const choice = useModelChoice({
     settings,
@@ -1274,6 +1299,7 @@ function useAssistantInputs() {
     reducedMotion,
     saver,
     actions,
+    attachments,
     handOver,
     choice,
     heard,

@@ -79,6 +79,8 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         webView.menuProvider = { [weak self] in self?.buildMenu() ?? NSMenu() }
         layoutRelay.received = { [weak self] body in self?.webView.layout = PageLayout(message: body) }
         webView.dragTarget = self
+        webView.onPressReachedPage = { [weak self] in self?.takeKeyboard() }
+        EditMenu.install()
         restore()
         observeWherePersonIs()
     }
@@ -191,6 +193,18 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
 
     func changed() {
         onChange?(state())
+    }
+
+    func takeKeyboard() {
+        guard mode == .widget, visible else { return }
+        widget.takesKeyboard = true
+        widget.makeKey()
+        widget.makeFirstResponder(webView)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === widget else { return }
+        widget.takesKeyboard = false
     }
 
     func windowDidMove(_ notification: Notification) {

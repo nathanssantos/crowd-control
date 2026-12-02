@@ -7,7 +7,10 @@ import type {
 } from '@crowd-control/assistant-brain';
 import type { BrainEvent, BrainTurn } from '@crowd-control/assistant-runtime';
 import { type ProposalItem, ROOT_ASSISTANT_ID, type UserUtterance } from '@crowd-control/protocol';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { type BrainAdapterOptions, createBrainAdapter, RELEASED } from './brain-adapter.ts';
 
 const SAID: UserUtterance = {
@@ -154,6 +157,28 @@ describe('the real brain behind the runtime port', () => {
       resume: null,
     });
     expect(brains[0]!.sent[0]).toMatchObject({ utterance: SAID, notice: null, typed: null });
+  });
+
+  it('the pasted images go to the model as images of the turn, read from their files', async () => {
+    const { adapter, brains } = harness();
+    const path = join(mkdtempSync(join(tmpdir(), 'turn-images-')), 'a.png');
+    writeFileSync(path, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    adapter.send(turn({ images: [{ path, mediaType: 'image/png' }] }));
+    await vi.waitFor(() => {
+      expect(brains[0]?.sent[0]).toMatchObject({
+        utterance: SAID,
+        images: [{ mediaType: 'image/png', base64: 'iVBORw==' }],
+      });
+    });
+  });
+
+  it('a pasted image whose file is gone fails the turn instead of sending it without the image', async () => {
+    const { adapter, brains, events } = harness();
+    adapter.send(turn({ images: [{ path: '/nowhere/a.png', mediaType: 'image/png' }] }));
+    await vi.waitFor(() => {
+      expect(events.at(-1)).toMatchObject({ kind: 'failed', turnId: 'turn-1' });
+    });
+    expect(brains[0]?.sent ?? []).toEqual([]);
   });
 
   it('the situation of the projects is never pushed; the context goes first and again only when it changed', async () => {

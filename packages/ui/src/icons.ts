@@ -25,6 +25,7 @@ import {
   HandPalmIcon as HandPalmGlyph,
   HardDriveIcon as HardDriveGlyph,
   HeadphonesIcon as HeadphonesGlyph,
+  ImageIcon as ImageGlyph,
   KeyIcon as KeyGlyph,
   LightningIcon as LightningGlyph,
   ListChecksIcon as ListChecksGlyph,
@@ -48,8 +49,6 @@ import {
   TreeStructureIcon as TreeStructureGlyph,
   WarningIcon as WarningGlyph,
   WarningCircleIcon as WarningCircleGlyph,
-  WaveformIcon as WaveformGlyph,
-  WaveformSlashIcon as WaveformSlashGlyph,
   WifiSlashIcon as WifiSlashGlyph,
   XIcon as XGlyph,
   XCircleIcon as XCircleGlyph,
@@ -286,20 +285,12 @@ export function VolumeIcon(props: IconProps) {
   return createElement(Drawn, { glyph: SpeakerHighGlyph, ...props });
 }
 
-export function VoiceIcon(props: IconProps) {
-  return createElement(Drawn, { glyph: WaveformGlyph, ...props });
-}
-
 export function WakeIcon(props: IconProps) {
   return createElement(Drawn, { glyph: BellSimpleRingingGlyph, ...props });
 }
 
 export function WakeOffIcon(props: IconProps) {
   return createElement(Drawn, { glyph: BellSimpleSlashGlyph, ...props });
-}
-
-export function VoiceOffIcon(props: IconProps) {
-  return createElement(Drawn, { glyph: WaveformSlashGlyph, ...props });
 }
 
 export function ListeningIcon(props: IconProps) {
@@ -328,6 +319,10 @@ export function SendNowIcon(props: IconProps) {
 
 export function CancelRequestIcon(props: IconProps) {
   return createElement(Drawn, { glyph: XGlyph, ...props });
+}
+
+export function AttachedImageIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: ImageGlyph, ...props });
 }
 
 export function PreviewVoiceIcon(props: IconProps) {
