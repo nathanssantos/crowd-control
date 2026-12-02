@@ -43,6 +43,7 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
     var pendingSave: DispatchWorkItem?
     var pendingCompact = false
     var glassChoice = StoredGlass.standard
+    var keyWait: NSObjectProtocol?
 
     static let storeFileName = "window.json"
 
