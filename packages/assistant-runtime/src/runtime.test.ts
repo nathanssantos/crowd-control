@@ -3181,6 +3181,34 @@ describe('what the person says while a project conversation is working', () => {
     expect(rig.state()).toBe('thinking');
   });
 
+  it('while its terminal waits for the person the face waits instead of thinking, and thinks again when it goes on', () => {
+    const { rig } = working();
+    expect(rig.state()).toBe('thinking');
+    rig.runtime.setProjectConversation({
+      ...RUNNING,
+      waitingInTerminal: true,
+      waitingFor: 'permission',
+    });
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'waiting',
+      projectConversation: { waitingFor: 'permission' },
+    });
+    rig.runtime.setProjectConversation({ ...RUNNING, waitingInTerminal: false, waitingFor: null });
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('a wait in its terminal shows even with nothing running here', () => {
+    const { thinker, rig, first } = working();
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false, cut: true });
+    expect(rig.state()).toBe('idle');
+    rig.runtime.setProjectConversation({
+      ...RUNNING,
+      waitingInTerminal: true,
+      waitingFor: 'question',
+    });
+    expect(rig.state()).toBe('waiting');
+  });
+
   it('a project conversation that cannot take text holds what is said until the turn ends', () => {
     const { raw, thinker, first } = working({}, { ...RUNNING, canType: false });
     raw.emit(heard('e olha o lint'));

@@ -379,10 +379,16 @@ function transcribingTheHold(core: Core): boolean {
   return core.phase === 'listening' && core.talk === 'none' && awaitsHeldTranscript(core);
 }
 
+const WAITS_IN_THE_TERMINAL_OVER: ReadonlySet<AssistantStatus['state']> = new Set([
+  'idle',
+  'thinking',
+]);
+
 function stateOf(core: Core): AssistantStatus['state'] {
   if (core.reason !== null && (speechBlocked(core) || core.phase === 'idle')) return 'unavailable';
   if (transcribingTheHold(core)) return 'thinking';
-  return core.phase === 'idle' && turnRunsHere(core) ? 'thinking' : core.phase;
+  const state = core.phase === 'idle' && turnRunsHere(core) ? 'thinking' : core.phase;
+  return waitsInItsTerminal(core) && WAITS_IN_THE_TERMINAL_OVER.has(state) ? 'waiting' : state;
 }
 
 function statusOf(core: Core): AssistantStatus {
