@@ -469,6 +469,28 @@ describe('the routes of the assistant', () => {
     ).toBe('conta uma história');
   });
 
+  it('a simulated wait in the terminal shows the face waiting for it, and its end says how it ended', async () => {
+    const { post, snapshot } = await start();
+    await post('/api/assistant/simulate', { kind: 'terminal_wait', waitingFor: 'question' });
+    expect((await snapshot()).view.status).toMatchObject({
+      state: 'waiting',
+      projectConversation: { waitingInTerminal: true, waitingFor: 'question' },
+    });
+    await post('/api/assistant/simulate', { kind: 'terminal_wait', waitingFor: 'permission' });
+    await post('/api/assistant/simulate', {
+      kind: 'terminal_wait',
+      waitingFor: null,
+      outcome: 'allowed',
+    });
+    const { status } = (await snapshot()).view;
+    expect(status.state).not.toBe('waiting');
+    expect(status.projectConversation).toMatchObject({
+      waitingInTerminal: false,
+      waitingFor: null,
+      waitEnded: { kind: 'permission', outcome: 'allowed' },
+    });
+  });
+
   it('the voices are listed, one is installed only on request, and a refused download says why', async () => {
     const { server, post } = await start();
     const listed = await server.inject({

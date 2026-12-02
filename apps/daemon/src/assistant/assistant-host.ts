@@ -728,6 +728,33 @@ function simulatedHandOver(
       };
 }
 
+const SIMULATED_TERMINAL_SESSION = 'simulated-terminal-session';
+
+function simulateTerminalWait(
+  parts: HostParts,
+  body: Extract<SimulateBody, { kind: 'terminal_wait' }>,
+): void {
+  const attached = parts.runtime.status().projectConversation;
+  const conversation: ProjectConversation = attached ?? {
+    folder: parts.projectsFolder(),
+    sessionId: SIMULATED_TERMINAL_SESSION,
+    terminalId: null,
+    origin: 'running',
+    title: null,
+    canType: true,
+  };
+  const before = conversation.waitingFor ?? null;
+  const ends = body.waitingFor === null && before !== null;
+  parts.runtime.setProjectConversation({
+    ...conversation,
+    waitingInTerminal: body.waitingFor !== null,
+    waitingFor: body.waitingFor,
+    waitEnded: ends
+      ? { kind: before, outcome: body.outcome ?? 'left', at: new Date().toISOString() }
+      : (conversation.waitEnded ?? null),
+  });
+}
+
 function simulateWith(
   parts: HostParts,
   scriptedVoice: ScriptedVoice,
@@ -752,6 +779,9 @@ function simulateWith(
         return { heard: true };
       case 'pending_request':
         parts.runtime.holdRequest(body.text);
+        return { heard: true };
+      case 'terminal_wait':
+        simulateTerminalWait(parts, body);
         return { heard: true };
       case 'audio_devices':
         recordAudioDevices(parts.options.manager, body.audioDevices);
