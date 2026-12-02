@@ -13,8 +13,16 @@ import type {
   TerminalPurpose,
   TerminalSession,
 } from '@crowd-control/protocol';
-import { PROJECT_CONVERSATION_ENDS } from '@crowd-control/protocol';
+import {
+  PROJECT_CONVERSATION_ENDS,
+  type WaitEnd,
+  type WaitKind,
+  waitKindOf,
+} from '@crowd-control/protocol';
 import { Refused } from '../errors.ts';
+import type { ClaudePresence } from '../observation/claude-presence.ts';
+import { type PermissionAnswer, readPermissionAnswer } from '../observation/permission-answer.ts';
+import { createHookWaits, type HookWaits } from './hook-waits.ts';
 import type { TerminalCommand } from '../terminals.ts';
 import type { CommandChannel } from './command-channel.ts';
 import { createLastUsedSessions, type LastUsedSessions } from './last-used-sessions.ts';
@@ -77,7 +85,17 @@ export interface ProjectConversationsOptions {
     target: () => TypingTarget | null;
     seen: (seen: TerminalSeen) => void;
     turnIdPrefix: string;
+    presence: () => ClaudePresence | null;
   }) => TerminalBrain;
+  answerOf?: (
+    transcriptPath: string,
+    wait: { since: string; toolName: string | null },
+  ) => PermissionAnswer | null;
+  presenceOf?: (place: {
+    configDirectory: string | null;
+    pid: number;
+    sessionId: string;
+  }) => ClaudePresence | null;
   seen?: (folder: string, seen: TerminalSeen) => void;
   folderShown?: (folder: string, conversation: ProjectConversation | null) => void;
   transcriptOf?: (session: { folder: string; sessionId: string }) => string;
@@ -131,6 +149,7 @@ interface Held extends AttachedProject {
   token: string | null;
   files: string[];
   stopWatching: () => void;
+  hookWaits: HookWaits;
 }
 
 export interface ObservedPlace {
@@ -354,6 +373,7 @@ function hold(core: Conversations, holding: Holding): Held {
     target: () => typingTargetOf(current),
     seen: optionsSeen,
     turnIdPrefix: `${TURN_ID_PREFIX}-${String(core.brainsMade)}`,
+    presence: () => presenceOfConversation(options, current),
   });
   followed.listen((event) => {
     passOnFromItsFolder(core, { event, folder: current.folder });
@@ -371,6 +391,10 @@ function hold(core: Conversations, holding: Holding): Held {
     token: holding.token,
     files: holding.files,
     stopWatching: () => undefined,
+    hookWaits: createHookWaits({
+      now: options.now ?? (() => new Date()),
+      answerOf: options.answerOf ?? readPermissionAnswer,
+    }),
   };
   core.held.set(holding.folder, entry);
   core.record(current);
@@ -379,6 +403,17 @@ function hold(core: Conversations, holding: Holding): Held {
     seen: optionsSeen,
   });
   return entry;
+}
+
+function presenceOfConversation(
+  options: ProjectConversationsOptions,
+  { sessionId }: ProjectConversation,
+): ClaudePresence | null {
+  if (sessionId === null || options.presenceOf === undefined) return null;
+  const session = options.sessions().find((each) => each.id === sessionId);
+  const pid = session?.pid;
+  if (pid === null || pid === undefined) return null;
+  return options.presenceOf({ configDirectory: session?.configDirectory ?? null, pid, sessionId });
 }
 
 function runsNow(options: ProjectConversationsOptions, session: TerminalSession): boolean {
@@ -622,9 +657,27 @@ function conversationCommand(
   return { command: parts.join(' '), directory: purpose.folder };
 }
 
-function markWaiting(core: Conversations, { entry, waits }: { entry: Held; waits: boolean }) {
-  if ((entry.conversation.waitingInTerminal ?? false) === waits) return;
-  entry.conversation = { ...entry.conversation, waitingInTerminal: waits };
+function markWaiting(
+  core: Conversations,
+  {
+    entry,
+    wait,
+  }: { entry: Held; wait: { waitingFor: WaitKind | null; waitEnded?: WaitEnd | null } },
+) {
+  const waits = wait.waitingFor !== null;
+  const { conversation } = entry;
+  const waitEnded = wait.waitEnded ?? conversation.waitEnded ?? null;
+  const same =
+    (conversation.waitingInTerminal ?? false) === waits &&
+    (conversation.waitingFor ?? null) === wait.waitingFor &&
+    (conversation.waitEnded ?? null)?.at === waitEnded?.at;
+  if (same) return;
+  entry.conversation = {
+    ...conversation,
+    waitingInTerminal: waits,
+    waitingFor: wait.waitingFor,
+    waitEnded,
+  };
   core.record(entry.conversation);
 }
 
@@ -632,14 +685,15 @@ function hookTargetFor(core: Conversations, token: string): HookTarget | null {
   const found = [...core.held].find(([, entry]) => entry.token === token);
   if (found === undefined) return null;
   const [key, entry] = found;
+  const waits = entry.hookWaits;
   return {
     brain: entry.brain,
     folder: () => entry.conversation.folder,
     ended: () => {
       endAndFollow(core, key);
     },
-    waiting: (waits) => {
-      markWaiting(core, { entry, waits });
+    waiting: (signal) => {
+      markWaiting(core, { entry, wait: waits.after(signal) });
     },
     sessionSeen: (sessionId) => {
       if (entry.conversation.sessionId === sessionId) return;
@@ -755,16 +809,24 @@ function retitle(core: Conversations, { entry, title }: { entry: Held; title: st
   core.record(entry.conversation);
 }
 
+function followSeenSession(core: Conversations, session: TerminalSession): void {
+  for (const [, entry] of core.held) {
+    if (entry.conversation.sessionId !== session.id) continue;
+    retitle(core, { entry, title: session.title });
+    if (entry.conversation.origin !== 'running') continue;
+    markWaiting(core, {
+      entry,
+      wait: {
+        waitingFor: session.waiting === null ? null : waitKindOf(session.waiting),
+        waitEnded: session.waitEnded ?? null,
+      },
+    });
+  }
+}
+
 function watchTerminals(core: Conversations, event: EventEnvelope): void {
   if (event.type === 'terminal.session_seen') {
-    const { session } = event.payload;
-    for (const [, entry] of core.held) {
-      if (entry.conversation.sessionId !== session.id) continue;
-      retitle(core, { entry, title: session.title });
-      if (entry.conversation.origin === 'running') {
-        markWaiting(core, { entry, waits: session.waiting !== null });
-      }
-    }
+    followSeenSession(core, event.payload.session);
     return;
   }
   if (event.type === 'terminal.closed') {

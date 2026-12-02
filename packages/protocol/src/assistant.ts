@@ -16,6 +16,7 @@ import {
   openedConversationSchema,
   projectConversationSchema,
 } from './assistant-service.ts';
+import { WAIT_OUTCOMES, waitKindSchema } from './observation.ts';
 
 export const ASSISTANT_NAME_PLACEHOLDER = '{nome}';
 export const ASSISTANT_ROUTE = '/api/assistant';
@@ -662,6 +663,11 @@ export const simulateBodySchema = z.discriminatedUnion('kind', [
       .max(PHRASE_LENGTH * 4),
   }),
   z.object({ kind: z.literal('command'), command: assistantCommandSchema }),
+  z.object({
+    kind: z.literal('terminal_wait'),
+    waitingFor: waitKindSchema.nullable(),
+    outcome: z.enum(WAIT_OUTCOMES).optional(),
+  }),
 ]);
 export type SimulateBody = z.infer<typeof simulateBodySchema>;
 

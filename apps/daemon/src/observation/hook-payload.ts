@@ -1,16 +1,16 @@
 import { z } from 'zod';
 import { oneLine, withSecretsMasked } from './masked-text.ts';
 
-const QUESTION_TOOL = 'AskUserQuestion';
+export const QUESTION_TOOL = 'AskUserQuestion';
 const ASKED_TEXT_LENGTH = 600;
 const TITLE_LENGTH = 120;
 const OPTIONS_SHOWN = 8;
 const MESSAGES_OF_THE_ENGINE = '<';
-const ASKING_NOTIFICATIONS: ReadonlySet<string> = new Set([
-  'permission_prompt',
-  'elicitation_dialog',
-  'elicitation_url_dialog',
-  'agent_needs_input',
+const ASKING_NOTIFICATIONS: ReadonlyMap<string, AskedThePerson['kind']> = new Map([
+  ['permission_prompt', 'permission'],
+  ['elicitation_dialog', 'question'],
+  ['elicitation_url_dialog', 'question'],
+  ['agent_needs_input', 'question'],
 ]);
 const IDLE_NOTIFICATION = 'idle_prompt';
 
@@ -50,7 +50,7 @@ export type Happened =
   | { kind: 'started' }
   | { kind: 'prompted'; title: string | null }
   | { kind: 'asked'; asked: AskedThePerson }
-  | { kind: 'reminded'; message: string }
+  | { kind: 'reminded'; message: string; asks: AskedThePerson['kind'] }
   | { kind: 'acted' }
   | { kind: 'went_idle' }
   | { kind: 'finished'; failed: boolean; nothingInBackground: boolean }
@@ -107,9 +107,10 @@ function titleOfPrompt(prompt: string): string | null {
 function notificationHappened(raw: unknown): Happened | null {
   const notification = notificationSchema.parse(raw);
   if (notification.notification_type === IDLE_NOTIFICATION) return { kind: 'went_idle' };
-  return ASKING_NOTIFICATIONS.has(notification.notification_type)
-    ? { kind: 'reminded', message: oneLine(notification.message, ASKED_TEXT_LENGTH) }
-    : null;
+  const asks = ASKING_NOTIFICATIONS.get(notification.notification_type);
+  return asks === undefined
+    ? null
+    : { kind: 'reminded', message: oneLine(notification.message, ASKED_TEXT_LENGTH), asks };
 }
 
 function agentHappened(common: z.infer<typeof commonSchema>): Happened | null {

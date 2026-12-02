@@ -1105,6 +1105,33 @@ describe('the levels of the line', () => {
     expect(line).toHaveAttribute('data-rest', 'sign:thinking');
   });
 
+  it.each([
+    ['permission', 'sign:lock'],
+    ['question', 'sign:doubt'],
+    ['plan', 'sign:magnifier'],
+    ['other', 'sign:attention'],
+  ] as const)(
+    'while the attached conversation waits for %s in its terminal, the face rests on %s, not on the dots',
+    (waitingFor, rest) => {
+      renderFace({
+        status: {
+          state: 'waiting',
+          projectConversation: {
+            folder: '/projects/shop',
+            sessionId: 'p-1',
+            terminalId: null,
+            origin: 'running',
+            title: 'Ajustar o checkout',
+            canType: true,
+            waitingInTerminal: true,
+            waitingFor,
+          },
+        },
+      });
+      expect(document.querySelector('canvas')).toHaveAttribute('data-rest', rest);
+    },
+  );
+
   it('asking for less motion is passed to the line', () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: true,

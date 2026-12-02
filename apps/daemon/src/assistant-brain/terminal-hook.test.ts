@@ -5,6 +5,7 @@ import {
   registerProjectConversationHook,
   registerTerminalHook,
   TERMINAL_HOOK_PATH,
+  type WaitSignal,
 } from './terminal-hook.ts';
 
 const SECRET = 'hook-secret';
@@ -15,6 +16,7 @@ function setup(options: { active?: boolean; context?: () => Promise<string | nul
   const stops: (string | null)[] = [];
   const stopDetails: object[] = [];
   const ended = { count: 0 };
+  const sessionsSeen: string[] = [];
   registerTerminalHook(server, {
     holdsSecret: (candidate) => candidate === SECRET,
     brain: {
@@ -31,6 +33,7 @@ function setup(options: { active?: boolean; context?: () => Promise<string | nul
     ended: () => {
       ended.count += 1;
     },
+    sessionSeen: (sessionId) => sessionsSeen.push(sessionId),
     contextWaitMs: 50,
   });
   const hook = (body: object, headers: Record<string, string> = {}) =>
@@ -40,10 +43,17 @@ function setup(options: { active?: boolean; context?: () => Promise<string | nul
       headers: { authorization: `${TOKEN_SCHEME} ${SECRET}`, ...headers },
       payload: body,
     });
-  return { hook, prompts, stops, stopDetails, ended };
+  return { hook, prompts, stops, stopDetails, ended, sessionsSeen };
 }
 
 describe('the hooks of the assistant terminal', () => {
+  it('each hook tells which Claude Code session runs in the terminal, so its presence can be read', async () => {
+    const { hook, sessionsSeen } = setup();
+    await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'oi', session_id: 'session-7' });
+    await hook({ hook_event_name: 'Stop', session_id: 'session-7' });
+    expect(sessionsSeen).toEqual(['session-7', 'session-7']);
+  });
+
   it('a hook from inside a subagent never reaches the brain; the stop brings its last message, the background work and the effort level', async () => {
     const { hook, prompts, stopDetails } = setup();
     for (const event of ['UserPromptSubmit', 'Stop']) {
@@ -293,7 +303,7 @@ describe('the hooks of a project conversation the service opened', () => {
     const server = Fastify();
     const prompts: string[] = [];
     const sessions: string[] = [];
-    const waits: boolean[] = [];
+    const waits: WaitSignal[] = [];
     const ended = { count: 0 };
     registerProjectConversationHook(server, {
       holdsSecret: (candidate) => candidate === SECRET,
@@ -338,9 +348,26 @@ describe('the hooks of a project conversation the service opened', () => {
       'PermissionRequest',
       'Stop',
     ]) {
-      await hook('token-1', { hook_event_name, session_id: 'session-1', tool_name: 'Bash' });
+      await hook('token-1', {
+        hook_event_name,
+        session_id: 'session-1',
+        tool_name: 'Bash',
+        transcript_path: '/t/session-1.jsonl',
+      });
     }
-    expect(waits).toEqual([false, true, false, true, false]);
+    const movedOn = (answered: boolean) => ({
+      kind: 'moved_on',
+      answered,
+      transcriptPath: '/t/session-1.jsonl',
+    });
+    const asked = { kind: 'asked', toolName: 'Bash' };
+    expect(waits).toEqual([
+      { kind: 'moved_on', answered: false, transcriptPath: null },
+      asked,
+      movedOn(true),
+      asked,
+      movedOn(false),
+    ]);
     await hook('token-1', { hook_event_name: 'SessionEnd', session_id: 'session-1' });
     expect(ended.count).toBe(1);
   });

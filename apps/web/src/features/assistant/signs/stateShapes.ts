@@ -1,13 +1,30 @@
-import type { AssistantState } from '@crowd-control/protocol';
+import type { AssistantState, WaitEnd, WaitKind } from '@crowd-control/protocol';
 import type { RestingFigure } from './signLayout.ts';
 import type { SignId } from './signLibrary.ts';
+import { DEFAULT_HOLD_MS, FOLD_MS } from './signMotion.ts';
 
 export type Conversation = 'asleep' | 'open';
 
 export interface FaceState {
   state: AssistantState;
   conversation: Conversation;
+  waitingFor?: WaitKind | null;
+  waitEnded?: WaitEnd | null;
 }
+
+export interface EntrySign {
+  id: SignId;
+  holdMs: number;
+}
+
+const WAIT_SIGNS: Readonly<Record<WaitKind, SignId>> = {
+  permission: 'lock',
+  question: 'doubt',
+  plan: 'magnifier',
+  other: 'attention',
+};
+const OWN_WAIT_SIGN: SignId = 'lock';
+export const UNLOCK_HOLD_MS = FOLD_MS;
 
 export type FaceRest =
   | { kind: 'line' }
@@ -33,7 +50,7 @@ export function restOf(face: FaceState): FaceRest {
     case 'speaking':
       return LINE;
     case 'waiting':
-      return { kind: 'sign', id: 'lock' };
+      return { kind: 'sign', id: face.waitingFor ? WAIT_SIGNS[face.waitingFor] : OWN_WAIT_SIGN };
     case 'muted':
     case 'handed_over':
     case 'unavailable':
@@ -47,10 +64,22 @@ export function restKeyOf(rest: FaceRest): string {
   return rest.kind === 'figure' ? `figure:${rest.figure}` : `sign:${rest.id}`;
 }
 
-export function entrySignOf(before: FaceState | null, now: FaceState): SignId | null {
+function unlockedNow(before: FaceState, now: FaceState): boolean {
+  const ended = now.waitEnded ?? null;
+  const waitedForPermission = before.state === 'waiting' && before.waitingFor === 'permission';
+  const stillWaits = now.state === 'waiting' && now.waitingFor === 'permission';
+  if (!waitedForPermission || stillWaits || ended === null) return false;
+  const fresh = ended.at !== (before.waitEnded ?? null)?.at;
+  return fresh && ended.kind === 'permission' && ended.outcome === 'allowed';
+}
+
+export function entrySignOf(before: FaceState | null, now: FaceState): EntrySign | null {
   if (before === null) return null;
-  if (now.state === 'muted' && before.state !== 'muted') return 'refused';
+  if (unlockedNow(before, now)) return { id: 'unlocked', holdMs: UNLOCK_HOLD_MS };
+  if (now.state === 'muted' && before.state !== 'muted') {
+    return { id: 'refused', holdMs: DEFAULT_HOLD_MS };
+  }
   const fellAsleep = before.conversation === 'open' && now.conversation === 'asleep';
-  if (now.state === 'idle' && fellAsleep) return 'sleep';
+  if (now.state === 'idle' && fellAsleep) return { id: 'sleep', holdMs: DEFAULT_HOLD_MS };
   return null;
 }

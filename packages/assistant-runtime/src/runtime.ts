@@ -381,10 +381,16 @@ function transcribingTheHold(core: Core): boolean {
   return core.phase === 'listening' && core.talk === 'none' && awaitsHeldTranscript(core);
 }
 
+const WAITS_IN_THE_TERMINAL_OVER: ReadonlySet<AssistantStatus['state']> = new Set([
+  'idle',
+  'thinking',
+]);
+
 function stateOf(core: Core): AssistantStatus['state'] {
   if (core.reason !== null && (speechBlocked(core) || core.phase === 'idle')) return 'unavailable';
   if (transcribingTheHold(core)) return 'thinking';
-  return core.phase === 'idle' && turnRunsHere(core) ? 'thinking' : core.phase;
+  const state = core.phase === 'idle' && turnRunsHere(core) ? 'thinking' : core.phase;
+  return waitsInItsTerminal(core) && WAITS_IN_THE_TERMINAL_OVER.has(state) ? 'waiting' : state;
 }
 
 function captureFlows(core: Core): boolean {
@@ -1497,6 +1503,7 @@ function followBrain(
       turn.acted = true;
       break;
     case 'done':
+      if (event.cut === true) silenceTurn(core);
       turn.done = true;
       turn.waitsForYou = event.waitsForYou;
       turn.notice = event.notice === true;
@@ -1522,6 +1529,14 @@ function onBrain(core: Core, event: BrainEvent): void {
   if (
     event.kind === 'failed' &&
     settleTypedAhead(core, { turnId: event.turnId, outcome: 'failed' })
+  ) {
+    publish(core);
+    return;
+  }
+  if (
+    event.kind === 'done' &&
+    event.cut === true &&
+    settleTypedAhead(core, { turnId: event.turnId, outcome: 'canceled' })
   ) {
     publish(core);
     return;

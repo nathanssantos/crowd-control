@@ -5,7 +5,9 @@ import { holdsSecret, loadOrCreateHookSecret } from '../security.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
 import { accountOfFolder } from './account-of-folder.ts';
 import { createHookInstaller, type HookInstaller } from './hook-installer.ts';
+import { readClaudePresence } from './claude-presence.ts';
 import { claudeVersionOnPath, isAlive, later, modifiedAt } from './machine.ts';
+import { readPermissionAnswer } from './permission-answer.ts';
 import { OLDEST_CLAUDE_VERSION } from './observation-hooks.ts';
 import {
   createTerminalWatch,
@@ -76,6 +78,12 @@ function watchTerminals({ config, manager, now }: ObservationServicesOptions): T
     transcriptsRoot: join(config.claudeConfigDirectory, CONVERSATIONS_FOLDER),
     now,
     later,
+    presenceOf: (place) =>
+      readClaudePresence({
+        ...place,
+        configDirectory: place.configDirectory ?? config.claudeConfigDirectory,
+      }),
+    answerOf: readPermissionAnswer,
   });
 }
 

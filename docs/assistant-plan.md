@@ -577,14 +577,18 @@ accessibility and automation (apps and windows), screen recording (only if it ne
     listening shape, drawn exactly as when it listens; when you stop, the dots come back if it is still thinking.
     Never both at once **(decided on 01/12/2026)**;
   - speaking: the voice wave, which never goes flat while it speaks;
-  - waiting for you: the padlock, in amber, pulsing, with the wave calmer so the padlock reads well;
+  - waiting for you: the padlock, in amber, pulsing, with the wave calmer so the padlock reads well. While the
+    attached conversation waits in its terminal, the sign says for what: the padlock for a permission, the question
+    mark for a question, the magnifier for a plan to approve, the exclamation mark for anything else
+    **(decided on 02/12/2026, [ADR-0055](decisions/adr-0055-claude-code-presence-ends-a-turn-it-dropped.md))**;
   - on mute: the line dimmed and broken in the middle.
 - **Listening and speaking, the wave follows the sound.** The shape comes from the spectrum (24 bands, from low to
   high): the lows move the long waves, the highs the fine ripple, and the intensity gives the height. A deep voice, a
   high "s" and silence draw different lines. Each band rises fast and falls slowly. With no spectrum, the earlier wave
   applies. With reduced motion, the response is calmer. A sign held while it speaks trembles with the same bands.
-- **On entering a state:** mute starts with the x; the conversation that closes starts with the "z z". The other states
-  change shape directly, and the bend itself is the transition.
+- **On entering a state:** mute starts with the x; the conversation that closes starts with the "z z"; a permission the
+  person allowed opens the padlock (the shackle lifts) before the next state, and a refused one does not. The other
+  states change shape directly, and the bend itself is the transition.
 - The shape does not depend on the color: a test compares the shapes of every pair of states, in silence and with
   voice, with and without reduced motion. Asleep and in conversation are both the line, so that pair is told apart by
   motion only: asleep the line is still, in conversation it breathes.

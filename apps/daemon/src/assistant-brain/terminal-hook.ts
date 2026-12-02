@@ -30,6 +30,7 @@ const hookSchema = z.looseObject({
   last_assistant_message: z.string().optional(),
   background_tasks: z.array(z.unknown()).optional(),
   session_crons: z.array(z.unknown()).optional(),
+  tool_name: z.string().max(200).optional(),
 });
 
 export interface HookTarget {
@@ -37,8 +38,14 @@ export interface HookTarget {
   folder?: () => string | null;
   ended: () => void;
   sessionSeen?: (sessionId: string) => void;
-  waiting?: (waits: boolean) => void;
+  waiting?: (signal: WaitSignal) => void;
 }
+
+export type WaitSignal =
+  | { kind: 'asked'; toolName: string | null }
+  | { kind: 'moved_on'; answered: boolean; transcriptPath: string | null };
+
+const ANSWERED = 'PostToolBatch';
 
 const WAITS_FOR_AN_ANSWER = 'PermissionRequest';
 const MOVED_ON = new Set(['PostToolBatch', 'UserPromptSubmit', 'Stop', 'StopFailure']);
@@ -48,6 +55,7 @@ export interface TerminalHookOptions {
   brain: Pick<TerminalBrain, 'prompted' | 'stopped'>;
   active: () => boolean;
   ended: () => void;
+  sessionSeen?: (sessionId: string) => void;
   contextWaitMs?: number;
   sessionGuidance?: SessionGuidance;
 }
@@ -109,8 +117,16 @@ const NO_CONTENT: HookAnswer = { status: 204 };
 
 function noteHookState(target: HookTarget, hook: ParsedHook): void {
   if (hook.session_id !== undefined) target.sessionSeen?.(hook.session_id);
-  if (hook.hook_event_name === WAITS_FOR_AN_ANSWER) target.waiting?.(true);
-  if (MOVED_ON.has(hook.hook_event_name)) target.waiting?.(false);
+  if (hook.hook_event_name === WAITS_FOR_AN_ANSWER) {
+    target.waiting?.({ kind: 'asked', toolName: hook.tool_name ?? null });
+  }
+  if (MOVED_ON.has(hook.hook_event_name)) {
+    target.waiting?.({
+      kind: 'moved_on',
+      answered: hook.hook_event_name === ANSWERED,
+      transcriptPath: hook.transcript_path ?? null,
+    });
+  }
 }
 
 function guidedSession({ target }: HookAnswering, hook: ParsedHook) {
@@ -200,7 +216,14 @@ export function registerTerminalHook(server: FastifyInstance, options: TerminalH
   registerHookRoute(server, {
     path: TERMINAL_HOOK_PATH,
     holdsSecret: options.holdsSecret,
-    targetOf: () => (options.active() ? { brain: options.brain, ended: options.ended } : null),
+    targetOf: () =>
+      options.active()
+        ? {
+            brain: options.brain,
+            ended: options.ended,
+            ...(options.sessionSeen ? { sessionSeen: options.sessionSeen } : {}),
+          }
+        : null,
     contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
     notes: options.sessionGuidance ? createGuidanceNotes(options.sessionGuidance) : null,
   });

@@ -18,6 +18,7 @@ import {
   PROMPT_SEEN_WAIT_MS,
   QUEUED_TAKE_WAIT_MS,
   NOT_TYPED,
+  IDLE_WITHOUT_STOP_WAIT_MS,
   STOP_TEXT_WAIT_MS,
   SERVICE_MARK,
   TERMINAL_CLOSED,
@@ -423,7 +424,7 @@ describe('a turn the person interrupts in the terminal', () => {
     poll();
     expect(events).toEqual([
       { kind: 'started', turnId: 'terminal-typed-1', text: 'claude', source: 'typed' },
-      { kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false },
+      { kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false, cut: true },
     ]);
     expect(brain.busy()).toBe(false);
   });
@@ -1515,5 +1516,170 @@ describe('a spoken request Claude Code receives in another shape', () => {
     poll();
     expect(events).toEqual([{ kind: 'failed', turnId: 'voice-1', reason: NOT_SEEN }]);
     expect(brain.busy()).toBe(false);
+  });
+});
+
+describe('a turn Claude Code drops without a trace in the transcript', () => {
+  const ASKED = 'O texto assim, se referindo à primeira pessoa, tinha algum precedente?';
+  const NEXT = 'Obrigado.';
+  const OPENED_AT = Date.parse('2026-11-30T16:53:06.801Z');
+
+  function apiRequest(): string {
+    return line({
+      type: 'api-request',
+      sessionId: 'deffc101-2c16-4ed3-b481-305040762699',
+      timestamp: '2026-11-30T16:53:07.093Z',
+      version: '2.1.332',
+    });
+  }
+
+  function takenBack(text: string): string {
+    return line({
+      type: 'queue-operation',
+      operation: 'popAll',
+      timestamp: '2026-12-01T19:06:30.513Z',
+      sessionId: 'deffc101-2c16-4ed3-b481-305040762699',
+      content: text,
+    });
+  }
+
+  function presenceRig(overrides: Partial<TerminalBrainOptions> = {}) {
+    let now = OPENED_AT;
+    let presence: { status: string; changedAt: number } | null = {
+      status: 'idle',
+      changedAt: OPENED_AT - 60_000,
+    };
+    const parts = rig({
+      speech: 'final_answer',
+      now: () => now,
+      presence: () => presence,
+      ...overrides,
+    });
+    const claudeCode = (status: string) => {
+      presence = { status, changedAt: now };
+    };
+    const wait = (ms: number) => {
+      for (let waited = 0; waited < ms; waited += 100) {
+        now += 100;
+        parts.poll();
+      }
+    };
+    return { ...parts, claudeCode, wait };
+  }
+
+  it('Esc before any answer: the turn ends without a word once Claude Code went idle, and never as failed', async () => {
+    const { brain, transcript, events, settle, write, claudeCode, wait } = presenceRig();
+    brain.send({ ...TURN, turnId: 'voice-1', text: ASKED });
+    await settle();
+    claudeCode('busy');
+    await brain.prompted({ prompt: ASKED, transcriptPath: transcript });
+    write(humanPrompt('rewound', ASKED) + apiRequest());
+    wait(3000);
+    expect(turnsOf(events)).toEqual(['started:voice-1']);
+    claudeCode('idle');
+    wait(IDLE_WITHOUT_STOP_WAIT_MS - 100);
+    expect(turnsOf(events)).toEqual(['started:voice-1']);
+    wait(100);
+    expect(events.at(-1)).toEqual({
+      kind: 'done',
+      turnId: 'voice-1',
+      waitsForYou: false,
+      cut: true,
+    });
+    expect(events.some((event) => event.kind === 'failed' || event.kind === 'piece')).toBe(false);
+    expect(brain.busy()).toBe(false);
+  });
+
+  it('after it, the next request starts and is answered as usual', async () => {
+    const { brain, transcript, events, settle, write, claudeCode, wait } = presenceRig();
+    claudeCode('busy');
+    await brain.prompted({ prompt: ASKED, transcriptPath: transcript });
+    write(humanPrompt('rewound', ASKED) + apiRequest());
+    claudeCode('shell');
+    wait(IDLE_WITHOUT_STOP_WAIT_MS);
+    brain.send({ ...TURN, turnId: 'voice-2', text: NEXT });
+    await settle();
+    claudeCode('busy');
+    await brain.prompted({ prompt: NEXT, transcriptPath: transcript });
+    write(humanPrompt('next', NEXT) + finalAnswer('thanks', 'De nada!'));
+    brain.stopped({ transcriptPath: transcript, lastMessage: 'De nada!' });
+    claudeCode('idle');
+    wait(IDLE_WITHOUT_STOP_WAIT_MS);
+    expect(turnsOf(events)).toEqual([
+      'started:terminal-typed-1',
+      'done:terminal-typed-1',
+      'started:voice-2',
+      'piece:voice-2',
+      'done:voice-2',
+    ]);
+    expect(events.at(-1)).toEqual({ kind: 'done', turnId: 'voice-2', waitsForYou: false });
+  });
+
+  it('a long tool run, a permission prompt and a question never end the turn, however long they take', async () => {
+    const { brain, transcript, events, write, claudeCode, wait } = presenceRig();
+    claudeCode('busy');
+    await brain.prompted({ prompt: 'roda a prova inteira', transcriptPath: transcript });
+    write(toolWork('gate'));
+    wait(10 * 60 * 1000);
+    claudeCode('waiting');
+    wait(5 * 60 * 1000);
+    expect(turnsOf(events)).toEqual(['started:terminal-typed-1']);
+    expect(brain.busy()).toBe(true);
+  });
+
+  it('an idle state older than the turn is not taken as its end', async () => {
+    const { brain, transcript, events, wait } = presenceRig();
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
+    wait(60_000);
+    expect(turnsOf(events)).toEqual(['started:terminal-typed-1']);
+  });
+
+  it('a stop that already came keeps its own ending, even when it waits for background work', async () => {
+    const { brain, transcript, events, write, claudeCode, wait } = presenceRig();
+    claudeCode('busy');
+    await brain.prompted({ prompt: 'roda os testes em segundo plano', transcriptPath: transcript });
+    write(toolWork('bg'));
+    brain.stopped({ transcriptPath: transcript, lastMessage: '', backgroundWork: true });
+    claudeCode('shell');
+    wait(60_000);
+    expect(turnsOf(events)).toEqual(['started:terminal-typed-1']);
+    expect(brain.busy()).toBe(true);
+  });
+
+  it('a turn whose end is in the transcript but whose stop never came is spoken, not cut', async () => {
+    const { brain, transcript, events, write, claudeCode, wait } = presenceRig();
+    claudeCode('busy');
+    await brain.prompted({ prompt: 'e o deploy?', transcriptPath: transcript });
+    write(finalAnswer('end', 'O deploy terminou.'));
+    claudeCode('idle');
+    wait(IDLE_WITHOUT_STOP_WAIT_MS);
+    expect(piecesOf(events)).toEqual(['terminal-typed-1:O deploy terminou.']);
+    expect(events.at(-1)).toEqual({ kind: 'done', turnId: 'terminal-typed-1', waitsForYou: false });
+  });
+
+  it('with no presence to read, the turn waits for its stop as before', async () => {
+    const { brain, transcript, events, poll } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: ASKED, transcriptPath: transcript });
+    for (let waited = 0; waited < 60_000; waited += 100) poll();
+    expect(turnsOf(events)).toEqual(['started:terminal-typed-1']);
+  });
+
+  it('a spoken request waiting in the queue that the person takes back into the input closes without a word, never as failed', async () => {
+    const { brain, transcript, events, settle, write, poll } = rig({ speech: 'final_answer' });
+    await brain.prompted({ prompt: 'roda o loop', transcriptPath: transcript });
+    brain.send({ ...TURN, turnId: 'voice-1', text: 'De novo.' });
+    await settle();
+    await brain.prompted({ prompt: 'De novo.', transcriptPath: transcript });
+    write(enqueued('De novo.') + takenBack('De novo.'));
+    poll();
+    expect(turnsOf(events)).toEqual(['started:terminal-typed-1', 'done:voice-1']);
+    expect(events.at(-1)).toEqual({
+      kind: 'done',
+      turnId: 'voice-1',
+      waitsForYou: false,
+      cut: true,
+    });
+    for (let waited = 0; waited < QUEUED_TAKE_WAIT_MS * 2; waited += 100) poll();
+    expect(events.some((event) => event.kind === 'failed')).toBe(false);
   });
 });

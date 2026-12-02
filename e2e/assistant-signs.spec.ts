@@ -15,6 +15,7 @@ const SIGNS: Record<string, string> = {
   attention: 'Atenção',
   thinking: 'Pensando',
   lock: 'Cadeado',
+  unlocked: 'Cadeado aberto',
   heart: 'Coração',
   smile: 'Sorriso',
   wink: 'Piscadela',

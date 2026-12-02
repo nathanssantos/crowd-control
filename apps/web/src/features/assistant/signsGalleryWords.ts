@@ -43,6 +43,7 @@ export const signsGalleryWords = {
     attention: 'Atenção',
     thinking: 'Pensando',
     lock: 'Cadeado',
+    unlocked: 'Cadeado aberto',
     heart: 'Coração',
     smile: 'Sorriso',
     wink: 'Piscadela',

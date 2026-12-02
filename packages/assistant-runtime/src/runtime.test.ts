@@ -3146,6 +3146,69 @@ describe('what the person says while a project conversation is working', () => {
     expect(rig.state()).toBe('thinking');
   });
 
+  it('a turn cut short in Claude Code stops its voice at once, leaves thinking, and the next request runs as usual', () => {
+    const { thinker, rig, first } = working();
+    thinker.emit({ kind: 'piece', turnId: first, text: 'Rodando os testes agora. ' });
+    expect(rig.state()).toBe('speaking');
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false, cut: true });
+    expect(rig.kinds()).toContain('stop_speaking');
+    expect(rig.state()).toBe('idle');
+    expect(rig.captions().some((caption) => caption.outcome === 'failed')).toBe(false);
+    const next = 'terminal-typed-2';
+    thinker.emit({ kind: 'started', turnId: next, text: 'e olha o lint', source: 'typed' });
+    expect(rig.state()).toBe('thinking');
+    thinker.emit({ kind: 'piece', turnId: next, text: 'O lint passou.' });
+    thinker.emit({ kind: 'done', turnId: next, waitsForYou: false });
+    expect(rig.captions().find((caption) => caption.id === next)).toMatchObject({
+      text: 'O lint passou.',
+      outcome: 'done',
+    });
+  });
+
+  it('a turn cut short before it said anything leaves thinking with no caption at all', () => {
+    const { thinker, rig, first } = working();
+    expect(rig.state()).toBe('thinking');
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false, cut: true });
+    expect(rig.state()).toBe('idle');
+    expect(rig.publishedCaptions().some((caption) => caption.id === first)).toBe(false);
+  });
+
+  it('a request typed ahead that the person takes back into the input shows as canceled, never as failed, and the running turn goes on', () => {
+    const { raw, thinker, rig } = working();
+    raw.emit(heard('e olha o lint'));
+    thinker.emit({ kind: 'done', turnId: thinker.last(), waitsForYou: false, cut: true });
+    expect(lineOf(rig, 'e olha o lint')?.outcome).toBe('canceled');
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('while its terminal waits for the person the face waits instead of thinking, and thinks again when it goes on', () => {
+    const { rig } = working();
+    expect(rig.state()).toBe('thinking');
+    rig.runtime.setProjectConversation({
+      ...RUNNING,
+      waitingInTerminal: true,
+      waitingFor: 'permission',
+    });
+    expect(rig.runtime.status()).toMatchObject({
+      state: 'waiting',
+      projectConversation: { waitingFor: 'permission' },
+    });
+    rig.runtime.setProjectConversation({ ...RUNNING, waitingInTerminal: false, waitingFor: null });
+    expect(rig.state()).toBe('thinking');
+  });
+
+  it('a wait in its terminal shows even with nothing running here', () => {
+    const { thinker, rig, first } = working();
+    thinker.emit({ kind: 'done', turnId: first, waitsForYou: false, cut: true });
+    expect(rig.state()).toBe('idle');
+    rig.runtime.setProjectConversation({
+      ...RUNNING,
+      waitingInTerminal: true,
+      waitingFor: 'question',
+    });
+    expect(rig.state()).toBe('waiting');
+  });
+
   it('a project conversation that cannot take text holds what is said until the turn ends', () => {
     const { raw, thinker, first } = working({}, { ...RUNNING, canType: false });
     raw.emit(heard('e olha o lint'));
