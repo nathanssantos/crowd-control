@@ -3,14 +3,18 @@ import { join } from 'node:path';
 import { expect, type FrameLocator, type Page, test } from '@playwright/test';
 import type { AssistantSnapshot } from '@crowd-control/protocol';
 import { E2E_DIRECTORY, E2E_HOME, E2E_ORIGIN } from '../playwright.config.ts';
-import { postToService, signIn, waitUntilAnimationsEnd } from './support.ts';
+import {
+  holdRequestsForTheScriptedConversation,
+  leaveTheScriptedConversation,
+  postToService,
+  waitUntilAnimationsEnd,
+} from './support.ts';
 
 const NAME = 'Case';
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'paste-image');
 const PASTED_IMAGES = join(E2E_HOME, 'pasted-images');
 const TAB = { width: 300, height: 560 };
 const CIRCLE_SIDE = 240;
-const LONG_WAIT_MS = 10000;
 const PNG_BYTES = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0];
 const TIME_LEFT_ANIMATIONS = ['pending-request-countdown', 'pending-request-ring'];
 
@@ -72,21 +76,11 @@ async function typedRequests(page: Page): Promise<string[]> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await signIn(page);
-  await postToService(page, '/settings', {
-    assistant: { name: NAME, projectRequestDelayMs: LONG_WAIT_MS },
-  });
-  await postToService(page, '/assistant/conversation', {
-    project: { sessionId: 'scripted-vscode' },
-  });
+  await holdRequestsForTheScriptedConversation(page, NAME);
 });
 
 test.afterAll(async ({ browser }) => {
-  const page = await browser.newPage();
-  await signIn(page);
-  await postToService(page, '/settings', { assistant: { projectRequestDelayMs: 3000 } });
-  await postToService(page, '/assistant/conversation', { sessionId: null });
-  await page.close();
+  await leaveTheScriptedConversation(browser);
 });
 
 test('in the circle, an image pasted on the focused face is attached and kept in the service folder', async ({

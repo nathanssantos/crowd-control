@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
+import { type Browser, expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
 import { E2E_HOME, E2E_ORIGIN, E2E_PROJECT_NAME, E2E_PROJECTS } from '../playwright.config.ts';
 
 export const PROJECT = 'Loja';
@@ -152,4 +152,27 @@ export async function pixelsOf(page: Page, png: Buffer): Promise<Pixels> {
     height: decoded.height,
     data: Buffer.from(decoded.rgba, 'base64'),
   };
+}
+
+const HELD_REQUEST_MS = 10000;
+const DEFAULT_REQUEST_DELAY_MS = 3000;
+
+export async function holdRequestsForTheScriptedConversation(page: Page, name: string) {
+  await signIn(page);
+  await postToService(page, '/settings', {
+    assistant: { name, projectRequestDelayMs: HELD_REQUEST_MS },
+  });
+  await postToService(page, '/assistant/conversation', {
+    project: { sessionId: 'scripted-vscode' },
+  });
+}
+
+export async function leaveTheScriptedConversation(browser: Browser): Promise<void> {
+  const page = await browser.newPage();
+  await signIn(page);
+  await postToService(page, '/settings', {
+    assistant: { projectRequestDelayMs: DEFAULT_REQUEST_DELAY_MS },
+  });
+  await postToService(page, '/assistant/conversation', { sessionId: null });
+  await page.close();
 }

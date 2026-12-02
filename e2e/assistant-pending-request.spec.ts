@@ -3,7 +3,12 @@ import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import type { AssistantSnapshot } from '@crowd-control/protocol';
 import { E2E_DIRECTORY, E2E_ORIGIN } from '../playwright.config.ts';
-import { postToService, signIn, waitUntilAnimationsEnd } from './support.ts';
+import {
+  holdRequestsForTheScriptedConversation,
+  leaveTheScriptedConversation,
+  postToService,
+  waitUntilAnimationsEnd,
+} from './support.ts';
 
 const NAME = 'Case';
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'face');
@@ -11,7 +16,6 @@ const TAB = { width: 300, height: 560 };
 const BACKDROPS = { dark: '#0b0d12', light: '#f4f1ea' } as const;
 const LONG_REQUEST =
   'roda os testes do checkout, depois abre o relatório de cobertura e me diz o que caiu desde ontem';
-const LONG_WAIT_MS = 10000;
 const TIME_LEFT_ANIMATIONS = ['pending-request-countdown', 'pending-request-ring'];
 
 test.describe.configure({ mode: 'serial' });
@@ -25,21 +29,11 @@ async function pendingOf(page: Page): Promise<unknown> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await signIn(page);
-  await postToService(page, '/settings', {
-    assistant: { name: NAME, projectRequestDelayMs: LONG_WAIT_MS },
-  });
-  await postToService(page, '/assistant/conversation', {
-    project: { sessionId: 'scripted-vscode' },
-  });
+  await holdRequestsForTheScriptedConversation(page, NAME);
 });
 
 test.afterAll(async ({ browser }) => {
-  const page = await browser.newPage();
-  await signIn(page);
-  await postToService(page, '/settings', { assistant: { projectRequestDelayMs: 3000 } });
-  await postToService(page, '/assistant/conversation', { sessionId: null });
-  await page.close();
+  await leaveTheScriptedConversation(browser);
 });
 
 test('in the tab, the pending request shows where it goes, and Escape cancels it', async ({
