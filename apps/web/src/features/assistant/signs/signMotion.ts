@@ -14,6 +14,7 @@ import { PATH_POINTS, type ResampledPath } from './signResample.ts';
 export const FOLD_MS = 400;
 export const FADE_MS = 240;
 export const DEFAULT_HOLD_MS = 1200;
+const PEN_LIT_BY_SHARE_OF_INK = 0.4;
 
 export type FaceSign =
   { kind: 'symbol'; id: SignId; holdMs: number } | { kind: 'text'; text: string; holdMs: number };
@@ -178,6 +179,11 @@ export function heldTimeline(
   };
 }
 
+function litInBend(ink: number): number {
+  const at = Math.min(Math.max(ink / PEN_LIT_BY_SHARE_OF_INK, 0), 1);
+  return at * at * (3 - 2 * at);
+}
+
 export function resolvedShape(
   shape: Shape,
   options: { canvas: Canvas; time: number },
@@ -199,7 +205,7 @@ export function resolvedShape(
     points[index] = (from.points[index] ?? 0) * keep + (to.points[index] ?? 0) * shape.amount;
   }
   for (let index = 0; index < PATH_POINTS; index += 1) {
-    ink[index] = (from.ink[index] ?? 0) * keep + (to.ink[index] ?? 0) * shape.amount;
+    ink[index] = litInBend((from.ink[index] ?? 0) * keep + (to.ink[index] ?? 0) * shape.amount);
   }
   return {
     points,

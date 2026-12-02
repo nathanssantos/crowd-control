@@ -8,6 +8,7 @@ import {
   RESTING_LINE,
   resolvedShape,
   restingTimeline,
+  type Shape,
   type SignTimeline,
   shapeAt,
 } from './signMotion.ts';
@@ -115,5 +116,27 @@ describe('how a sign comes and goes', () => {
     expect(foldAt(timeline, FADE_MS / 2)).toBe(1);
     expect(shapeAt(timeline, FADE_MS)).toMatchObject({ presence: 1 });
     expect(timeline.returnsAtMs).toBe(FADE_MS + HOLD_MS);
+  });
+});
+
+describe('the pen between strokes in a bend', () => {
+  const thinking: Shape = { kind: 'sign', path: resampled(SIGNS.thinking) };
+  const listening: Shape = { kind: 'figure', figure: 'listening' };
+  const inkAt = (from: Shape, to: Shape, amount: number) =>
+    resolvedShape({ kind: 'blend', from, to, amount }, { canvas: CANVAS, time: 0 }).ink;
+  const dimmest = (ink: Float32Array) => Math.min(...Array.from(ink).slice(0, PATH_POINTS - 1));
+
+  it('stays lit through most of the bend, so the line never shows in pieces', () => {
+    for (const amount of [0.1, 0.3, 0.5]) {
+      expect(dimmest(inkAt(thinking, listening, 1 - amount))).toBe(1);
+      expect(dimmest(inkAt(thinking, { kind: 'line' }, 1 - amount))).toBe(1);
+      expect(dimmest(inkAt({ kind: 'line' }, thinking, amount))).toBe(1);
+    }
+  });
+
+  it('lifts only at the end of the bend into the dots', () => {
+    expect(dimmest(inkAt({ kind: 'line' }, thinking, 0.8))).toBeGreaterThan(0);
+    expect(dimmest(inkAt({ kind: 'line' }, thinking, 0.8))).toBeLessThan(1);
+    expect(dimmest(inkAt(listening, thinking, 0.999))).toBeLessThan(0.01);
   });
 });
