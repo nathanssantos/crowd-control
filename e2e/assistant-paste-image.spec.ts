@@ -133,7 +133,9 @@ test('in the tab, a pasted image goes with the request sent next, typed as its p
   const pending = page.getByRole('region', { name: 'Pedido esperando' });
   await pending.getByRole('button', { name: 'Mandar agora' }).click();
   await expect.poll(() => attachedCount(page)).toBe(0);
-  await expect.poll(async () => (await typedRequests(page)).at(-1)).toBe(`termina isso aqui ${path}`);
+  await expect
+    .poll(async () => (await typedRequests(page)).at(-1))
+    .toBe(`termina isso aqui ${path}`);
   expect(existsSync(path)).toBe(true);
 });
 
