@@ -1,3 +1,4 @@
+import { blendedSeams } from './pathSeams.ts';
 import {
   bobbed,
   type Canvas,
@@ -200,5 +201,10 @@ export function resolvedShape(
   for (let index = 0; index < PATH_POINTS; index += 1) {
     ink[index] = (from.ink[index] ?? 0) * keep + (to.ink[index] ?? 0) * shape.amount;
   }
-  return { points, ink, fold: from.fold * keep + to.fold * shape.amount };
+  return {
+    points,
+    ink,
+    seams: blendedSeams(from.seams, { to: to.seams, amount: shape.amount }),
+    fold: from.fold * keep + to.fold * shape.amount,
+  };
 }

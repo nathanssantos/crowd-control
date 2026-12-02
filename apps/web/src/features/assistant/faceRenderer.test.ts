@@ -373,12 +373,12 @@ describe('the face renderer with WebGL', () => {
     stop();
   });
 
-  it('stopping the face releases its programs, buffer, texture and framebuffer', () => {
+  it('stopping the face releases its plain and seamed programs, buffer, texture and framebuffer', () => {
     const gl = fakeWebgl();
     const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
     const stop = startFace(canvas, { ...STILL_FACE, sign: () => null });
     stop();
-    expect(gl.calls.get('deleteProgram')).toHaveLength(2);
+    expect(gl.calls.get('deleteProgram')).toHaveLength(4);
     expect(gl.calls.get('deleteBuffer')).toHaveLength(1);
     expect(gl.calls.get('deleteTexture')).toHaveLength(1);
     expect(gl.calls.get('deleteFramebuffer')).toHaveLength(1);

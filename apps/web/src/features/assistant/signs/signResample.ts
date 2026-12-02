@@ -1,3 +1,4 @@
+import { SEAM_RISE_SHARE_OF_LOOP, type Seam } from './pathSeams.ts';
 import type { Point, Segment, SignFit, SignMotion, SignPath, Stroke } from './signPath.ts';
 
 export const PATH_POINTS = 256;
@@ -12,6 +13,7 @@ export interface ResampledPath {
   height: number;
   points: Float32Array;
   ink: Float32Array;
+  seams: Seam[];
 }
 
 interface SegmentFrom {
@@ -109,15 +111,53 @@ function evenlyAlong(points: readonly Point[], count: number): Point[] {
   return spots;
 }
 
+function lengthUpTo(stroke: Stroke, segments: number): number {
+  return lengthOf(flattened({ from: stroke.from, segments: stroke.segments.slice(0, segments) }));
+}
+
+interface PlacedStroke {
+  stroke: Stroke;
+  firstPoint: number;
+  pointCount: number;
+  budget: number;
+}
+
+function seamOf({ stroke, firstPoint, pointCount, budget }: PlacedStroke): Seam | null {
+  if (stroke.loop === undefined) return null;
+  const total = lengthUpTo(stroke, stroke.segments.length);
+  if (total === 0) return null;
+  const coordinateAt = (length: number) =>
+    (firstPoint + (length / total) * (pointCount - 1)) / (budget - 1);
+  const leaves = lengthUpTo(stroke, stroke.loop.leavesAfter);
+  const returns = lengthUpTo(stroke, stroke.loop.returnsAfter);
+  const goesOn = stroke.loop.returnsAfter < stroke.segments.length;
+  return {
+    opens: coordinateAt(leaves),
+    closes: coordinateAt(returns),
+    settles: goesOn
+      ? coordinateAt(Math.min(total, returns + (returns - leaves) * SEAM_RISE_SHARE_OF_LOOP))
+      : coordinateAt(returns),
+    strength: 1,
+  };
+}
+
 export function resampled(path: SignPath, budget = PATH_POINTS): ResampledPath {
   const strokes = path.strokes.map(flattened);
   const counts = pointBudget(strokes.map(lengthOf), budget);
   const points = new Float32Array(budget * 2);
   const ink = new Float32Array(budget);
   const strokeOf = new Uint8Array(budget);
+  const seams: Seam[] = [];
   let cursor = 0;
   strokes.forEach((stroke, strokeIndex) => {
-    const spots = evenlyAlong(stroke, counts[strokeIndex] ?? SMALLEST_STROKE_POINTS);
+    const pointCount = counts[strokeIndex] ?? SMALLEST_STROKE_POINTS;
+    const source = path.strokes[strokeIndex];
+    const seam =
+      source === undefined
+        ? null
+        : seamOf({ stroke: source, firstPoint: cursor, pointCount, budget });
+    if (seam !== null) seams.push(seam);
+    const spots = evenlyAlong(stroke, pointCount);
     spots.forEach((spot, spotIndex) => {
       points[cursor * 2] = spot[0];
       points[cursor * 2 + 1] = spot[1];
@@ -134,5 +174,6 @@ export function resampled(path: SignPath, budget = PATH_POINTS): ResampledPath {
     height: path.height,
     points,
     ink,
+    seams,
   };
 }
