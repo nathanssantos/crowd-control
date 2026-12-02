@@ -25,6 +25,7 @@ import {
   HandPalmIcon as HandPalmGlyph,
   HardDriveIcon as HardDriveGlyph,
   HeadphonesIcon as HeadphonesGlyph,
+  ImageIcon as ImageGlyph,
   KeyIcon as KeyGlyph,
   LightningIcon as LightningGlyph,
   ListChecksIcon as ListChecksGlyph,
@@ -328,6 +329,10 @@ export function SendNowIcon(props: IconProps) {
 
 export function CancelRequestIcon(props: IconProps) {
   return createElement(Drawn, { glyph: XGlyph, ...props });
+}
+
+export function AttachedImageIcon(props: IconProps) {
+  return createElement(Drawn, { glyph: ImageGlyph, ...props });
 }
 
 export function PreviewVoiceIcon(props: IconProps) {
