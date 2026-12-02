@@ -4,7 +4,6 @@ import {
   type IdentityPatch,
   type SettingsBody,
   type WorkspaceSettings,
-  assistantSettingsOf,
 } from '@crowd-control/protocol';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -82,18 +81,14 @@ export function withChosenAssistant(
   return chosen.assistant === undefined ? settings : { ...settings, ...chosen.assistant };
 }
 
-export function withChosenSettings(
+export function withChosenWorkspaceFields(
   settings: WorkspaceSettings,
   chosen: SettingsBody,
 ): WorkspaceSettings {
-  if (Object.keys(chosen).length === 0) return settings;
-  const { assistant, features, ...others } = chosen;
+  const { assistant: _assistant, features, ...others } = chosen;
   return {
     ...settings,
     ...others,
-    ...(assistant === undefined
-      ? {}
-      : { assistant: withChosenAssistant(assistantSettingsOf(settings), chosen) }),
     ...(features === undefined ? {} : { features: { ...settings.features, ...features } }),
   };
 }
