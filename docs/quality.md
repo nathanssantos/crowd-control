@@ -25,7 +25,7 @@ It runs in this order and stops at the first red step. The fast structural check
 | Lint | `pnpm lint` | A lint finding not in `eslint-suppressions.json` |
 | Types | `pnpm typecheck` | Strict TypeScript, with index access checked |
 | Types of the proofs | `pnpm typecheck:e2e` | The types of `e2e`, `e2e-vscode` and the Playwright configuration |
-| Static analysis | `pnpm quality` | knip, jscpd, ShellCheck; the Swift compiler, swift-format and SwiftLint; the Python comment check, Ruff, vulture and mypy |
+| Static analysis | `pnpm quality` | knip, jscpd, ShellCheck; the licences of the production dependencies, read by `pnpm licenses` from the real install; the Swift compiler, swift-format and SwiftLint; the Python comment check, Ruff, vulture and mypy |
 | Tests | `pnpm test:coverage` | A red test, or a package below its coverage threshold |
 | Build | `pnpm build` | The screens or the extension do not compile |
 
@@ -33,7 +33,7 @@ The gate runs once, on the final state, before a review opens. During the work o
 `pnpm depcruise` takes two seconds: run it before reporting any change.
 
 The heavy checks (dependency advisories, licences, secrets in the history, unused Swift code, Swift data races) run
-apart, when a batch closes: `pnpm static-analysis`.
+apart, when a batch closes: `pnpm static-analysis`. The licence check runs in both, because it takes about a second.
 
 ## What the lint enforces
 
