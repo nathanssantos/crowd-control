@@ -5,6 +5,7 @@ import {
   registerProjectConversationHook,
   registerTerminalHook,
   TERMINAL_HOOK_PATH,
+  type WaitSignal,
 } from './terminal-hook.ts';
 
 const SECRET = 'hook-secret';
@@ -302,7 +303,7 @@ describe('the hooks of a project conversation the service opened', () => {
     const server = Fastify();
     const prompts: string[] = [];
     const sessions: string[] = [];
-    const waits: boolean[] = [];
+    const waits: WaitSignal[] = [];
     const ended = { count: 0 };
     registerProjectConversationHook(server, {
       holdsSecret: (candidate) => candidate === SECRET,
@@ -347,9 +348,26 @@ describe('the hooks of a project conversation the service opened', () => {
       'PermissionRequest',
       'Stop',
     ]) {
-      await hook('token-1', { hook_event_name, session_id: 'session-1', tool_name: 'Bash' });
+      await hook('token-1', {
+        hook_event_name,
+        session_id: 'session-1',
+        tool_name: 'Bash',
+        transcript_path: '/t/session-1.jsonl',
+      });
     }
-    expect(waits).toEqual([false, true, false, true, false]);
+    const movedOn = (answered: boolean) => ({
+      kind: 'moved_on',
+      answered,
+      transcriptPath: '/t/session-1.jsonl',
+    });
+    const asked = { kind: 'asked', toolName: 'Bash' };
+    expect(waits).toEqual([
+      { kind: 'moved_on', answered: false, transcriptPath: null },
+      asked,
+      movedOn(true),
+      asked,
+      movedOn(false),
+    ]);
     await hook('token-1', { hook_event_name: 'SessionEnd', session_id: 'session-1' });
     expect(ended.count).toBe(1);
   });

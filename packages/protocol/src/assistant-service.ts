@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ROOT_ASSISTANT_ID } from './assistant-defaults.ts';
+import { waitEndSchema, waitKindSchema } from './observation.ts';
 
 export const ASSISTANT_TOOLS_PATH = '/mcp/assistant';
 export const ASSISTANT_TOOLS_SECRET_FILE = 'assistant-tools.secret';
@@ -25,6 +26,8 @@ export const projectConversationSchema = z.object({
   model: z.string().nullable().optional(),
   effort: z.string().nullable().optional(),
   waitingInTerminal: z.boolean().optional(),
+  waitingFor: waitKindSchema.nullable().optional(),
+  waitEnded: waitEndSchema.nullable().optional(),
   optionsControl: z.enum(PROJECT_OPTIONS_CONTROLS).optional(),
 });
 export type ProjectConversation = z.infer<typeof projectConversationSchema>;

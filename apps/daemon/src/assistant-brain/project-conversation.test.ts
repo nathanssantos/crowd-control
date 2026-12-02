@@ -382,6 +382,35 @@ describe('a project conversation already running', () => {
     ).toEqual([undefined, true, false]);
   });
 
+  it('carries what its terminal waits for, and how that wait ended, to the face', async () => {
+    const { projects } = bench({ sessions: [session({})] });
+    attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-running' }));
+    const conversation = () => projects.current('/dev/shop')?.conversation;
+    const seen = (fields: Partial<TerminalSession>) => {
+      projects.watch(
+        envelope({ type: 'terminal.session_seen', payload: { session: session(fields) } }),
+      );
+    };
+    const wait = { text: '', options: [], since: '2026-12-02T20:00:00.000Z' };
+    seen({ waiting: { ...wait, kind: 'permission', toolName: 'ExitPlanMode' } });
+    expect(conversation()).toMatchObject({ waitingInTerminal: true, waitingFor: 'plan' });
+    seen({ waiting: { ...wait, kind: 'question', toolName: 'AskUserQuestion' } });
+    expect(conversation()?.waitingFor).toBe('question');
+    seen({ waiting: { ...wait, kind: 'permission', toolName: 'Bash' } });
+    expect(conversation()?.waitingFor).toBe('permission');
+    const allowed = {
+      kind: 'permission',
+      outcome: 'allowed',
+      at: '2026-12-02T20:00:03.000Z',
+    } as const;
+    seen({ waiting: null, waitEnded: allowed });
+    expect(conversation()).toMatchObject({
+      waitingInTerminal: false,
+      waitingFor: null,
+      waitEnded: allowed,
+    });
+  });
+
   it('the hooks from inside its subagents never start or close its turn', async () => {
     const { projects, brainEvents, settle } = bench({ sessions: [session({})] });
     attachedFrom(await projects.attach('/dev/shop', { sessionId: 'session-running' }));

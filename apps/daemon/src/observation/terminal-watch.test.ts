@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import type { TerminalSession } from '@crowd-control/protocol';
 import { describe, expect, it } from 'vitest';
 import type { ClaudePresence } from './claude-presence.ts';
+import type { PermissionAnswer } from './permission-answer.ts';
 import {
   createTerminalWatch,
+  ANSWERED_PROMPT_SETTLE_MS,
   IDLE_WITHOUT_A_HOOK_WAIT_MS,
   type ProcessOfHook,
   receivingOnlyWhileStarted,
@@ -36,6 +38,8 @@ function bench() {
   const projects = [{ id: 'p1', path: shop }];
   let presence: ClaudePresence | null = null;
   const presenceAsked: unknown[] = [];
+  let answer: PermissionAnswer | null = null;
+  const answersAsked: unknown[] = [];
   const watch = createTerminalWatch({
     projects: () => projects,
     known: () => sessions,
@@ -64,6 +68,10 @@ function bench() {
       presenceAsked.push(place);
       return presence;
     },
+    answerOf: (path, wait) => {
+      answersAsked.push({ path, wait });
+      return answer;
+    },
   });
   return {
     watch,
@@ -83,6 +91,10 @@ function bench() {
     claudeCode: (status: string) => {
       presence = { status, changedAt: time };
     },
+    transcriptSays: (said: PermissionAnswer | null) => {
+      answer = said;
+    },
+    answersAsked,
     presenceAsked,
     runScheduled: () => {
       const due = scheduled;
@@ -316,16 +328,25 @@ describe('a session of the terminal that asks something', () => {
     expect(session()).toMatchObject({ state: 'idle', waiting: null });
   });
 
-  it('a reminder of a wait nobody described still shows that it waits', () => {
+  it('a reminder of a wait nobody described still shows that it waits, and what it waits for', () => {
     const { hook, session } = bench();
     hook('Notification', {
       notification_type: 'permission_prompt',
       message: 'Claude needs your permission',
     });
     expect(session()?.waiting).toMatchObject({
-      kind: 'other',
+      kind: 'permission',
       text: 'Claude needs your permission',
     });
+  });
+
+  it('a form a tool or an agent asks to fill is a question', () => {
+    const { hook, session } = bench();
+    hook('Notification', { notification_type: 'elicitation_dialog', message: 'Fill the form' });
+    expect(session()?.waiting).toMatchObject({ kind: 'question', text: 'Fill the form' });
+    hook('Stop', { background_tasks: [] });
+    hook('Notification', { notification_type: 'agent_needs_input', message: 'The agent asks' });
+    expect(session()?.waiting?.kind).toBe('question');
   });
 
   it('a notification that asks for nothing changes nothing', () => {
@@ -574,5 +595,81 @@ describe('a session the person stops with Esc, which sends no hook', () => {
     pass(10 * MINUTE);
     watch.checkPresence();
     expect(session()?.state).toBe('working');
+  });
+});
+
+describe('how a wait of the session ended', () => {
+  const asked = { tool_name: 'Bash', tool_input: { command: 'pnpm test' } };
+
+  it('a permission the tool went on with ended allowed, read from the transcript of the session', () => {
+    const { hook, session, transcriptsRoot, transcriptSays, answersAsked } = bench();
+    const transcript = join(transcriptsRoot, 'shop', 't1.jsonl');
+    hook('UserPromptSubmit', { prompt: 'roda os testes', transcript_path: transcript });
+    hook('PermissionRequest', asked);
+    transcriptSays('allowed');
+    hook('PostToolBatch');
+    expect(session()).toMatchObject({
+      state: 'working',
+      waiting: null,
+      waitEnded: { kind: 'permission', outcome: 'allowed' },
+    });
+    expect(answersAsked).toEqual([
+      { path: transcript, wait: { since: expect.any(String) as unknown, toolName: 'Bash' } },
+    ]);
+  });
+
+  it('a permission the person refused ended refused, and one left by a stop or a new prompt ended left', () => {
+    const { hook, session, transcriptSays, transcriptsRoot } = bench();
+    hook('UserPromptSubmit', { prompt: 'x', transcript_path: join(transcriptsRoot, 't1.jsonl') });
+    hook('PermissionRequest', asked);
+    transcriptSays('refused');
+    hook('PostToolBatch');
+    expect(session()?.waitEnded).toMatchObject({ kind: 'permission', outcome: 'refused' });
+    hook('PermissionRequest', { tool_name: 'ExitPlanMode', tool_input: {} });
+    hook('Stop', { background_tasks: [] });
+    expect(session()?.waitEnded).toMatchObject({ kind: 'plan', outcome: 'left' });
+    hook('PermissionRequest', question);
+    hook('UserPromptSubmit', { prompt: 'deixa' });
+    expect(session()?.waitEnded).toMatchObject({ kind: 'question', outcome: 'left' });
+  });
+
+  it('a permission allowed for a long tool ends as soon as Claude Code works again, before the tool ends', () => {
+    const { watch, hook, session, claudeCode, pass } = bench();
+    hook('PermissionRequest', asked);
+    claudeCode('waiting');
+    pass(5000);
+    claudeCode('busy');
+    pass(ANSWERED_PROMPT_SETTLE_MS - 1);
+    watch.checkPresence();
+    expect(session()?.state).toBe('waiting');
+    pass(1);
+    watch.checkPresence();
+    expect(session()).toMatchObject({
+      state: 'working',
+      waiting: null,
+      waitEnded: { kind: 'permission', outcome: 'allowed' },
+    });
+  });
+
+  it('a refusal the transcript shows is not taken for an approval when Claude Code works again', () => {
+    const { watch, hook, session, claudeCode, pass, transcriptSays, transcriptsRoot } = bench();
+    hook('UserPromptSubmit', { prompt: 'x', transcript_path: join(transcriptsRoot, 't1.jsonl') });
+    hook('PermissionRequest', asked);
+    pass(3000);
+    claudeCode('busy');
+    transcriptSays('refused');
+    pass(ANSWERED_PROMPT_SETTLE_MS);
+    watch.checkPresence();
+    expect(session()?.waitEnded).toMatchObject({ outcome: 'refused' });
+  });
+
+  it('Esc on the prompt ends it left', () => {
+    const { watch, hook, session, claudeCode, pass } = bench();
+    hook('PermissionRequest', asked);
+    pass(3000);
+    claudeCode('idle');
+    pass(IDLE_WITHOUT_A_HOOK_WAIT_MS);
+    watch.checkPresence();
+    expect(session()?.waitEnded).toMatchObject({ kind: 'permission', outcome: 'left' });
   });
 });

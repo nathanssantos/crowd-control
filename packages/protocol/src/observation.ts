@@ -20,6 +20,24 @@ export const terminalWaitSchema = z.object({
 });
 export type TerminalWait = z.infer<typeof terminalWaitSchema>;
 
+export const PLAN_APPROVAL_TOOL = 'ExitPlanMode';
+export const WAIT_KINDS = ['permission', 'question', 'plan', 'other'] as const;
+export const waitKindSchema = z.enum(WAIT_KINDS);
+export type WaitKind = z.infer<typeof waitKindSchema>;
+
+export const WAIT_OUTCOMES = ['allowed', 'refused', 'left'] as const;
+export const waitEndSchema = z.object({
+  kind: waitKindSchema,
+  outcome: z.enum(WAIT_OUTCOMES),
+  at: z.string(),
+});
+export type WaitEnd = z.infer<typeof waitEndSchema>;
+
+export function waitKindOf(wait: Pick<TerminalWait, 'kind' | 'toolName'>): WaitKind {
+  if (wait.kind === 'permission' && wait.toolName === PLAN_APPROVAL_TOOL) return 'plan';
+  return wait.kind;
+}
+
 export const terminalAgentSchema = z.object({
   id: z.string(),
   agentType: z.string().nullable(),
@@ -62,6 +80,7 @@ export const terminalSessionSchema = z.object({
   accountId: z.string().nullable().optional(),
   termProgram: z.string().nullable().optional(),
   accountChange: terminalAccountChangeSchema.nullable().optional(),
+  waitEnded: waitEndSchema.nullable().optional(),
 });
 export type TerminalSession = z.infer<typeof terminalSessionSchema>;
 

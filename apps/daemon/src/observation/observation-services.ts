@@ -7,6 +7,7 @@ import { accountOfFolder } from './account-of-folder.ts';
 import { createHookInstaller, type HookInstaller } from './hook-installer.ts';
 import { readClaudePresence } from './claude-presence.ts';
 import { claudeVersionOnPath, isAlive, later, modifiedAt } from './machine.ts';
+import { readPermissionAnswer } from './permission-answer.ts';
 import { OLDEST_CLAUDE_VERSION } from './observation-hooks.ts';
 import {
   createTerminalWatch,
@@ -82,6 +83,7 @@ function watchTerminals({ config, manager, now }: ObservationServicesOptions): T
         ...place,
         configDirectory: place.configDirectory ?? config.claudeConfigDirectory,
       }),
+    answerOf: readPermissionAnswer,
   });
 }
 
