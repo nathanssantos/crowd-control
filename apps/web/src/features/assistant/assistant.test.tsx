@@ -360,30 +360,37 @@ describe('the name as a watermark', () => {
   });
 });
 
+const SURFACE_OPENERS: readonly (readonly [string, () => void])[] = [
+  ['panel', () => undefined],
+  [
+    'tab',
+    () => {
+      embedPage();
+    },
+  ],
+  [
+    'widget-full',
+    () => {
+      window.history.replaceState(null, '', '/assistant?surface=widget');
+      resizeTo(1280, 800);
+    },
+  ],
+  [
+    'widget-compact',
+    () => {
+      window.history.replaceState(null, '', '/assistant?surface=widget');
+      resizeTo(168, 168);
+    },
+  ],
+];
+
 describe('no mode control, on any surface', () => {
   afterEach(() => {
     window.history.replaceState(null, '', '/');
     resizeTo(1024, 768);
   });
 
-  it.each([
-    ['panel', () => undefined],
-    ['tab', () => embedPage()],
-    [
-      'widget-full',
-      () => {
-        window.history.replaceState(null, '', '/assistant?surface=widget');
-        resizeTo(1280, 800);
-      },
-    ],
-    [
-      'widget-compact',
-      () => {
-        window.history.replaceState(null, '', '/assistant?surface=widget');
-        resizeTo(168, 168);
-      },
-    ],
-  ] as const)(
+  it.each(SURFACE_OPENERS)(
     'the %s shows no mode button, alone or with a project conversation',
     (surface, open) => {
       open();
