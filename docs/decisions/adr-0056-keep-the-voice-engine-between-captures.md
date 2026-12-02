@@ -46,7 +46,15 @@ So almost all the start went into turning on the voice unit, once per press. Two
    in turn.
 4. **The start says which engine it used.** `capture.start` reports `firstAudio.engine` (`kept` or `built`), and the
    service log line ends with "kept engine" or "new engine".
-5. **`pnpm helper:start:probe`** times the start on the real default devices, outside the service: the first press,
+5. **The face shows "listening" only once the audio flows** (the owner's choice of 02/12/2026). Between a press and
+   the first captured audio the face keeps the look it had before (idle, thinking, speaking), and it switches to
+   listening when the capture delivers. No new visual: only the timing changes, and the press and tap gestures stay as
+   they were. The pipeline emits `capture_flowing` (a voice event every face hears) when its capture starts
+   delivering, that is when `capture.start` answers after the first sound, and when it stops; a pipeline also answers
+   `captureFlowing()` for the face that asks later. A pipeline that does not report it (the scripted voice) keeps the
+   old timing. A capture that fails to start goes through the existing failure handling. An open call keeps showing
+   "conversa aberta" at the tap, as before: that look is not the listening state.
+6. **`pnpm helper:start:probe`** times the start on the real default devices, outside the service: the first press,
    six more, and two presses 0.3 s apart. For each it reports the time to the answer, the moment the first captured
    sample was heard (`audioFromMs`, measured from the command), and checks that the microphone is released between
    presses. It plays no sound and is not part of any gate.
@@ -87,5 +95,5 @@ twice when the helper exited).
   presses. What the kept engine saves there, and whether a stopped engine lets the headset go back to its music profile
   as before, is for the attended session.
 - The helper holds one stopped voice engine while idle. It runs no device and claims no microphone.
-- The face still shows "listening" at the press, before the audio flows. A state for "the microphone is starting" has
-  no design yet.
+- With the headset, the face stays in its previous look for the one to three seconds the call profile takes, so the
+  person sees when to start speaking.
