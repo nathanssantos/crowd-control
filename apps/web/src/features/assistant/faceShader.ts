@@ -55,7 +55,10 @@ const PLAIN_COLUMN_MAIN = `void main() {
 }
 `;
 
-const SEAMED_COLUMN_MAIN = `vec4 columnAt(float x, float t) {
+const SEAMED_COLUMN_MAIN = `const float TEXELS_HELD_PAST_A_CLOSED_LOOP = 2.0;
+const float LAST_POINT = ${(PATH_POINTS - 1).toFixed(1)};
+
+vec4 columnAt(float x, float t) {
   return vec4(
     strand(x, t, 0.0, 1.0),
     strand(x, t, 2.1, 0.62),
@@ -64,12 +67,18 @@ const SEAMED_COLUMN_MAIN = `vec4 columnAt(float x, float t) {
   );
 }
 
+float columnSeamWeight(vec4 seam, float x) {
+  bool strokeEndsThere = seam.z <= seam.y;
+  float heldPast = strokeEndsThere ? min(TEXELS_HELD_PAST_A_CLOSED_LOOP / u_span, 0.5 / LAST_POINT) : 0.0;
+  return seamWeight(seam, x > seam.y && x <= seam.y + heldPast ? seam.y : x);
+}
+
 void main() {
   float x = (gl_FragCoord.x - 0.5 - u_margin) / u_span;
   float t = u_time;
   vec4 column = columnAt(x, t);
   for (int k = 0; k < SEAMS; k++) {
-    float weight = seamWeight(u_seams[k], x);
+    float weight = columnSeamWeight(u_seams[k], x);
     if (weight > 0.0) column = mix(column, columnAt(x - seamShift(u_seams[k]), t), weight);
   }
   gl_FragColor = column;
