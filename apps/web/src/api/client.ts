@@ -140,5 +140,6 @@ export interface ApiClient {
   assistantPendingRequest: (action: PendingRequestAction, folder?: string | null) => Promise<void>;
   assistantProjectOptions: (patch: ProjectOptionsBody) => Promise<void>;
   assistantAttachImage: (image: Blob, folder?: string | null) => Promise<AttachedImage>;
+  assistantRemoveImage: (imageId: string, folder?: string | null) => Promise<void>;
   openAssistantLevels: (handlers: LevelsStreamHandlers) => EventStream;
 }

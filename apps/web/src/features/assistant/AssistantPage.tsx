@@ -62,6 +62,7 @@ import { type Surface, useSurface } from './useSurface.ts';
 import { useAssistantLevels } from './useAssistantLevels.ts';
 import { useCircleControlSize } from './useCircleControlSize.ts';
 import { type ImageAttachments, useImageAttachments } from './useImageAttachments.ts';
+import { AttachedImagesInTheCircle, AttachedImagesRow } from './AttachedImages.tsx';
 import { usePastedImages } from './usePastedImages.ts';
 import {
   CIRCLE_BOTTOM_ROW,
@@ -714,8 +715,8 @@ function Failures({
       {actions.failure === null ? null : (
         <FailureNotice summary={words.actionFailed} error={actions.failure} />
       )}
-      {attachments.refusal === null ? null : (
-        <FailureNotice summary={words.imageRefusals[attachments.refusal]} error={null} />
+      {attachments.refused === null ? null : (
+        <FailureNotice summary={words.imageRefusals[attachments.refused.refusal]} error={null} />
       )}
       {attachments.failure === null ? null : (
         <FailureNotice summary={words.imageNotAttached} error={attachments.failure} />
@@ -896,6 +897,11 @@ function CompactAssistant(props: AssistantLayoutProps) {
           </div>
           <h1 className="sr-only">{settings.name}</h1>
           <CircleCenter {...props} />
+          <AttachedImagesInTheCircle
+            images={view.attachments ?? []}
+            refused={props.attachments.refused}
+            onRemove={props.attachments.remove}
+          />
           {view.status.projectConversation === null ? null : (
             <ProjectMark projectName={place.projectName} />
           )}
@@ -1165,6 +1171,10 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
   );
 }
 
+function ImagesOfTheFace({ view, attachments }: AssistantLayoutProps) {
+  return <AttachedImagesRow images={view.attachments ?? []} onRemove={attachments.remove} />;
+}
+
 function FullControlsColumn({
   belowRef,
   ...props
@@ -1172,6 +1182,7 @@ function FullControlsColumn({
   if (!props.fillsWindow) {
     return (
       <div className="flex flex-col gap-3">
+        <ImagesOfTheFace {...props} />
         <FullNotices {...props} />
         <FullControls {...props} />
         <FullBelowControls {...props} />
@@ -1180,6 +1191,7 @@ function FullControlsColumn({
   }
   return (
     <div className={cx('flex flex-col gap-3', COLUMN)}>
+      <ImagesOfTheFace {...props} />
       <FullControls {...props} />
       <div ref={belowRef} className="flex flex-col gap-3">
         <FullNotices {...props} />

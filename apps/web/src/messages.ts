@@ -1,4 +1,5 @@
 import {
+  type AttachedImageType,
   type AttachmentRefusal,
   type FlowNodeState,
   LARGEST_ATTACHED_IMAGE_BYTES,
@@ -56,6 +57,23 @@ const BYTES_PER_MEGABYTE = 1000 * 1000;
 
 function megabytes(bytes: number): string {
   return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(bytes / BYTES_PER_MEGABYTE)} MB`;
+}
+
+const BYTES_PER_KILOBYTE = 1000;
+const IMAGE_KIND_WORDS: Record<AttachedImageType, string> = {
+  'image/png': 'PNG',
+  'image/jpeg': 'JPEG',
+  'image/gif': 'GIF',
+  'image/webp': 'WebP',
+};
+
+function imageSize(bytes: number): string {
+  if (bytes >= BYTES_PER_MEGABYTE) return megabytes(bytes);
+  return `${String(Math.max(1, Math.round(bytes / BYTES_PER_KILOBYTE)))} KB`;
+}
+
+function imageWords(image: { mediaType: AttachedImageType; bytes: number }): string {
+  return `${IMAGE_KIND_WORDS[image.mediaType]} · ${imageSize(image.bytes)}`;
 }
 
 const IMAGE_REFUSAL_WORDS: Record<AttachmentRefusal, string> = {
@@ -684,6 +702,8 @@ export const messages = {
       openingInClaudeCode: 'Abrindo no Claude Code',
       handedOver: 'Aberta no Claude Code',
       sendNow: 'Mandar agora (Enter)',
+      attachedImage: 'Imagem anexada',
+      removeImage: 'Remover imagem',
       cancelRequest: 'Cancelar (Esc)',
       voiceSwitch: (on: boolean) => (on ? 'Desligar a voz' : 'Ligar a voz'),
     },
@@ -787,6 +807,14 @@ export const messages = {
     },
     actionFailed: 'O assistente não respondeu ao pedido.',
     imageNotAttached: 'A imagem não foi anexada.',
+    attachedImages: 'Imagens anexadas',
+    attachedImage: (image: { mediaType: AttachedImageType; bytes: number }) =>
+      `Imagem ${imageWords(image)}`,
+    imagesAttached: (count: number) =>
+      count === 1 ? '1 imagem anexada' : `${String(count)} imagens anexadas`,
+    removeImage: (image: { mediaType: AttachedImageType; bytes: number }) =>
+      `Remover a imagem ${imageWords(image)}`,
+    removeLastImage: 'Remover a última imagem',
     imageRefusals: IMAGE_REFUSAL_WORDS,
   },
 

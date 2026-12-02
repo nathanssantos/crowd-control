@@ -13,6 +13,7 @@ import {
   ASSISTANT_ATTACHMENTS_ROUTE,
   ASSISTANT_LEVELS_SOCKET_PATH,
   attachedImageResponseSchema,
+  attachedImageRoute,
   FACE_FOLDER_PARAMETER,
   assistantSnapshotSchema,
   connectionsResponseSchema,
@@ -342,7 +343,9 @@ function withFaceFolder(route: string, folder: string | null | undefined): strin
   return `${path}?${new URLSearchParams({ [FACE_FOLDER_PARAMETER]: folder }).toString()}`;
 }
 
-function attachmentCalls({ send }: Transport): Calls<'assistantAttachImage'> {
+function attachmentCalls({
+  send,
+}: Transport): Calls<'assistantAttachImage' | 'assistantRemoveImage'> {
   return {
     assistantAttachImage: async (image, folder) => {
       const response = await send(withFaceFolder(ASSISTANT_ATTACHMENTS_ROUTE, folder), {
@@ -351,6 +354,9 @@ function attachmentCalls({ send }: Transport): Calls<'assistantAttachImage'> {
         body: image,
       });
       return attachedImageResponseSchema.parse(await response.json()).attachment;
+    },
+    assistantRemoveImage: async (imageId, folder) => {
+      await send(withFaceFolder(attachedImageRoute(imageId), folder), { method: 'DELETE' });
     },
   };
 }

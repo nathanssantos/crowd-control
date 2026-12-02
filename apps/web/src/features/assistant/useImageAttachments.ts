@@ -10,39 +10,53 @@ function refusalOf(error: unknown): AttachmentRefusal | null {
     : null;
 }
 
+export interface Refused {
+  refusal: AttachmentRefusal;
+  time: number;
+}
+
 export interface ImageAttachments {
-  refusal: AttachmentRefusal | null;
+  refused: Refused | null;
   failure: unknown;
   attach: (images: readonly File[]) => void;
   refuseOthers: () => void;
+  remove: (imageId: string) => void;
 }
 
 export function useImageAttachments(folder: string | null): ImageAttachments {
   const client = useApiClient();
   const queue = useRef<Promise<void>>(Promise.resolve());
-  const [refusal, setRefusal] = useState<AttachmentRefusal | null>(null);
+  const times = useRef(0);
+  const [refused, setRefused] = useState<Refused | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
+  const refuse = (refusal: AttachmentRefusal) => {
+    times.current += 1;
+    setRefused({ refusal, time: times.current });
+  };
   const inTurn = (call: () => Promise<unknown>) => {
     queue.current = queue.current.then(call).then(
       () => {
         setFailure(null);
       },
       (error: unknown) => {
-        const refused = refusalOf(error);
-        if (refused === null) setFailure(error);
-        else setRefusal(refused);
+        const refusal = refusalOf(error);
+        if (refusal === null) setFailure(error);
+        else refuse(refusal);
       },
     );
   };
   return {
-    refusal,
+    refused,
     failure,
     attach: (images) => {
-      setRefusal(null);
+      setRefused(null);
       for (const image of images) inTurn(() => client.assistantAttachImage(image, folder));
     },
     refuseOthers: () => {
-      setRefusal('not_an_image');
+      refuse('not_an_image');
+    },
+    remove: (imageId) => {
+      inTurn(() => client.assistantRemoveImage(imageId, folder));
     },
   };
 }

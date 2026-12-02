@@ -1,5 +1,6 @@
 import { emptyAssistantView, emptyWorkspace } from '@crowd-control/core';
 import {
+  type AttachedImage,
   type AssistantCaption,
   type AssistantSettings,
   type AssistantStatus,
@@ -49,6 +50,7 @@ interface Scene {
   items?: ProposalItem[];
   windows?: AssistantView['windows'];
   audioDevices?: AssistantView['audioDevices'];
+  attachments?: AttachedImage[];
   client?: Partial<ApiClient>;
 }
 
@@ -73,6 +75,7 @@ function renderFace(scene: Scene = {}) {
       items: scene.items ?? [],
       windows: scene.windows ?? {},
       audioDevices: scene.audioDevices ?? null,
+      attachments: scene.attachments ?? [],
     },
   });
   const assistantTalk = vi.fn<ApiClient['assistantTalk']>().mockResolvedValue(undefined);
@@ -2323,5 +2326,109 @@ describe('an image pasted on the face', () => {
     );
     paste([SCREENSHOT]);
     expect(await screen.findByText('O pedido já tem 5 imagens.')).toBeInTheDocument();
+  });
+});
+
+describe('the images attached on the face', () => {
+  const SCREENSHOT: AttachedImage = { id: 'image-1', mediaType: 'image/png', bytes: 120_000 };
+  const PHOTO: AttachedImage = { id: 'image-2', mediaType: 'image/jpeg', bytes: 1_500_000 };
+
+  function removing() {
+    return vi.fn<ApiClient['assistantRemoveImage']>().mockResolvedValue(undefined);
+  }
+
+  function openTheCircle() {
+    window.history.replaceState(null, '', '/assistant?surface=widget');
+    resizeTo(240, 240);
+  }
+
+  function closeTheCircle() {
+    window.history.replaceState(null, '', '/');
+    resizeTo(1024, 768);
+  }
+
+  it('the larger surfaces show one chip per image with its kind and size, and each X removes its own image', async () => {
+    const assistantRemoveImage = removing();
+    renderFace({ attachments: [SCREENSHOT, PHOTO], client: { assistantRemoveImage } });
+    const list = screen.getByRole('list', { name: 'Imagens anexadas' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Imagem PNG · 120 KB', 'Imagem JPEG · 1,5 MB']);
+    const removeThePhoto = within(list).getByRole('button', {
+      name: 'Remover a imagem JPEG · 1,5 MB',
+    });
+    expect(await hoveredTooltipOf(removeThePhoto)).toBe('Remover imagem');
+    fireEvent.click(removeThePhoto);
+    await waitFor(() => {
+      expect(assistantRemoveImage).toHaveBeenCalledWith('image-2', null);
+    });
+  });
+
+  it('with no image attached the larger surfaces show no list', () => {
+    renderFace();
+    expect(screen.queryByRole('list', { name: 'Imagens anexadas' })).toBeNull();
+  });
+
+  it('a new image is said aloud to assistive technology', () => {
+    const { store } = renderFace();
+    act(() => {
+      const workspace = store.getState().workspace;
+      const view = workspace.assistant ?? emptyAssistantView();
+      store.getState().seedWorkspace({
+        ...workspace,
+        assistant: { ...view, attachments: [SCREENSHOT] },
+      });
+    });
+    expect(
+      screen.getByText('1 imagem anexada', { selector: '[aria-live="polite"]' }),
+    ).toBeVisible();
+  });
+
+  it('in the circle a chip counts the images, and its X removes the last one pasted', async () => {
+    openTheCircle();
+    try {
+      const assistantRemoveImage = removing();
+      renderFace({ attachments: [SCREENSHOT, PHOTO], client: { assistantRemoveImage } });
+      const count = screen.getByRole('img', { name: '2 imagens anexadas' });
+      expect(await hoveredTooltipOf(count)).toBe('Imagem anexada');
+      const removeTheLast = screen.getByRole('button', { name: 'Remover a última imagem' });
+      expect(await hoveredTooltipOf(removeTheLast)).toBe('Remover imagem');
+      fireEvent.click(removeTheLast);
+      await waitFor(() => {
+        expect(assistantRemoveImage).toHaveBeenCalledWith('image-2', null);
+      });
+    } finally {
+      closeTheCircle();
+    }
+  });
+
+  it('in the circle a refused paste shows its short sentence where the chip goes, for a moment', () => {
+    openTheCircle();
+    vi.useFakeTimers();
+    try {
+      renderFace({ attachments: [SCREENSHOT] });
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: { files: [new File(['%PDF'], 'relatorio.pdf', { type: 'application/pdf' })] },
+      });
+      act(() => {
+        document.body.dispatchEvent(event);
+      });
+      expect(
+        screen.getByText('Só dá para anexar imagem PNG, JPEG, GIF ou WebP.', {
+          selector: '[data-attachment-refusal]',
+        }),
+      ).toHaveAttribute('role', 'status');
+      expect(screen.queryByRole('img', { name: '1 imagem anexada' })).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(screen.queryByText('Só dá para anexar imagem PNG, JPEG, GIF ou WebP.')).toBeNull();
+      expect(screen.getByRole('img', { name: '1 imagem anexada' })).toBeInTheDocument();
+    } finally {
+      closeTheCircle();
+    }
   });
 });
