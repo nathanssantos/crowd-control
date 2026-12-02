@@ -12,10 +12,11 @@ const SIDEBAR = { width: 340, height: 720 };
 const LIGHT_VIEW_BACKGROUND = 'rgb(255, 255, 255)';
 const SHOTS = join(E2E_DIRECTORY, '..', 'shots', 'short-tooltips');
 const SHORT_TOOLTIPS = [
-  { name: 'Ligação', text: 'Ligar' },
-  { name: `Escutar o "Ei ${NAME}"`, text: `Escutar "ei ${NAME}"` },
-  { name: 'Abrir no Claude Code', text: 'Abrir no Claude Code' },
-];
+  { role: 'button', name: 'Ligação', text: 'Ligar' },
+  { role: 'button', name: `Escutar o "Ei ${NAME}"`, text: `Escutar "ei ${NAME}"` },
+  { role: 'switch', name: 'Voz', text: 'Desligar a voz' },
+  { role: 'button', name: 'Abrir no Claude Code', text: 'Abrir no Claude Code' },
+] as const;
 
 async function post(page: Page, path: string, data: unknown): Promise<void> {
   const response = await page.request.post(`${E2E_ORIGIN}/api${path}`, {
@@ -153,11 +154,11 @@ for (const [surface, open] of Object.entries(SURFACES)) {
     page,
   }) => {
     mkdirSync(SHOTS, { recursive: true });
-    await post(page, '/settings', { assistant: { wakeByVoice: false } });
+    await post(page, '/settings', { assistant: { wakeByVoice: false, voiceOn: true } });
     for (const theme of ['dark', 'light'] as const) {
       const face = await open(page, theme);
-      for (const { name, text } of SHORT_TOOLTIPS) {
-        const button = face.getByRole('button', { name, exact: true });
+      for (const { role, name, text } of SHORT_TOOLTIPS) {
+        const button = face.getByRole(role, { name, exact: true });
         expectInsideTheViewport(await shortTooltipOf(face, button, text));
         await page.screenshot({
           path: join(

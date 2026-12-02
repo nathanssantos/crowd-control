@@ -741,6 +741,10 @@ function expectInsideTheWindowOnItsSide(place: TooltipPlace, side: number): void
 }
 
 const CAPTURED_SIDES = new Set([168, 300]);
+const PENDING_TOOLTIPS = {
+  'Mandar agora': 'Mandar agora (Enter)',
+  'Cancelar o pedido': 'Cancelar (Esc)',
+} as const;
 
 for (const side of [160, 168, 240, 300, 480]) {
   test(`at ${String(side)} points, every circle tooltip is short, inside the window, below the top row and above the bottom row`, async ({
@@ -1006,6 +1010,7 @@ for (const side of [168, 300]) {
         await expect(send).toBeVisible();
         const target = theme === 'dark' ? 'Mandar agora' : 'Cancelar o pedido';
         await tabTo(page, widget, target);
+        await expect(widget.getByRole('tooltip')).toHaveText(PENDING_TOOLTIPS[target]);
         const focused = theme === 'dark' ? send : cancel;
         const ring = await cornersOf(focused, true);
         expect(ring.outline).toBe('solid');
