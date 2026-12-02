@@ -63,6 +63,7 @@ removing a connector, turning a switch off) is free. "Takes effect" says when th
 | `inputDevice` | Empty: the Mac default | The microphone of the assistant only, `{id, name}`. A chosen device that is not connected falls back to the Mac default until it comes back ([ADR-0048](decisions/adr-0048-choose-the-assistant-audio-devices.md)) | free | now |
 | `outputDevice` | Empty: the Mac default | The sound output of the assistant only, `{id, name}`, with the same fallback | free | now |
 | `projectRequestDelayMs` | 3000 | The wait before a spoken request goes to the project conversation | free | now |
+| `reviewBeforeSending` | Off | When it is on, a spoken request is typed into the Claude Code input box without Enter, for the person to review, edit and send. No preview and no countdown ([ADR-0058](decisions/adr-0058-review-a-spoken-request-before-sending-it.md)) | free | now |
 | `nameWatermark` | Off | The name in the background of the face | free | now |
 | `color` | Empty: the default | The line color of the face | free | now |
 | `listeningHours` | Off; from 08:00 to 19:00, Monday to Friday | Outside the hours, the voice wake word does not wake it. The button still works | checked | now |

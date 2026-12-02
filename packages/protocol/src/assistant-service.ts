@@ -37,9 +37,19 @@ export const PROJECT_CONVERSATION_ENDS = [
 ] as const;
 
 export const assistantCommandSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('type_into_session'), sessionId: name, text: name }),
+  z.object({
+    kind: z.literal('type_into_session'),
+    sessionId: name,
+    text: name,
+    submit: z.boolean().optional(),
+  }),
   z.object({ kind: z.literal('focus_terminal'), sessionId: name }),
-  z.object({ kind: z.literal('type_into_terminal'), terminalId: name, text: name }),
+  z.object({
+    kind: z.literal('type_into_terminal'),
+    terminalId: name,
+    text: name,
+    submit: z.boolean().optional(),
+  }),
   z.object({ kind: z.literal('interrupt_terminal'), terminalId: name }),
   z.object({ kind: z.literal('interrupt_session'), sessionId: name }),
   z.object({ kind: z.literal('open_terminal'), terminalId: name, directory: name }),

@@ -243,6 +243,16 @@ export const SETTINGS: Readonly<Record<AssistantSettingKey, SettingEntry>> = Obj
     step: PROJECT_REQUEST_DELAY_STEP_MS,
     spokenNumber: IN_SECONDS,
   },
+  reviewBeforeSending: {
+    kind: 'switch',
+    label: {
+      'pt-BR': 'revisar antes de enviar o pedido falado',
+      en: 'reviewing a spoken request before sending it',
+    },
+    gateClass: 'free',
+    takesEffect: 'now',
+    stored: 'settings',
+  },
   listeningHours: {
     kind: 'record',
     label: { 'pt-BR': 'o horário de escuta', en: 'the listening hours' },
