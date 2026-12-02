@@ -38,16 +38,6 @@ export const UNTITLED_PROJECT_CONVERSATION = 'uma conversa nova no projeto';
 export const ALSO_IN_CLAUDE_CODE =
   'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.';
 const IN_CLAUDE_CODE_ICON = '$(terminal)';
-export const CONVERSATION_MODE_CHANGES_IN_CLAUDE_CODE =
-  'O modo desta conversa muda no próprio Claude Code, com shift+tab.';
-
-const CLAUDE_CODE_MODE_WORDS: Record<string, string> = {
-  default: 'padrão',
-  acceptEdits: 'aceitar edições',
-  plan: 'plano',
-  auto: 'automático',
-  bypassPermissions: 'sem permissões',
-};
 
 const STATE_ICONS: Record<AssistantStatus['state'], string> = {
   idle: '$(mic)',
@@ -101,10 +91,7 @@ export function assistantBar(workspace: WorkspaceState | null): AssistantBar {
   const { state, handedOverTo, muted, projectConversation } = assistantStatusOf(workspace);
   const shownState = state === 'idle' && muted ? 'muted' : state;
   const word = STATE_WORDS[shownState];
-  const mode =
-    projectConversation === null
-      ? modeWords(effectiveAssistantSettings(workspace).autonomy)
-      : conversationModeWords(projectConversation.permissionMode ?? null);
+  const mode = modeWords(effectiveAssistantSettings(workspace).autonomy);
   const shown = state === 'waiting' ? ` · ${word}` : '';
   const alsoOpen = handedOverTo === null ? '' : ` ${ALSO_IN_CLAUDE_CODE}`;
   const connected = connectedConversationWords(projectConversation);
@@ -140,22 +127,6 @@ export function talkRefusedNotice(name: string, refusal: TalkRefusal): string {
 
 export function modeWords(autonomy: Autonomy): string {
   return autonomy === 'auto' ? 'Modo automático' : 'Modo manual';
-}
-
-export type AutonomyToggle =
-  { kind: 'changes_in_claude_code' } | { kind: 'switch'; next: Autonomy };
-
-export function autonomyToggleOf(workspace: WorkspaceState | null): AutonomyToggle {
-  if (assistantStatusOf(workspace).projectConversation !== null) {
-    return { kind: 'changes_in_claude_code' };
-  }
-  const auto = workspace !== null && effectiveAssistantSettings(workspace).autonomy === 'auto';
-  return { kind: 'switch', next: auto ? 'manual' : 'auto' };
-}
-
-export function conversationModeWords(permissionMode: string | null): string {
-  if (permissionMode === null) return 'Modo do Claude Code ainda não lido';
-  return `Modo do Claude Code: ${CLAUDE_CODE_MODE_WORDS[permissionMode] ?? permissionMode}`;
 }
 
 export function modeNotice(name: string, autonomy: Autonomy): string {
