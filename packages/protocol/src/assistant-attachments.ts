@@ -26,7 +26,3 @@ export const attachedImageResponseSchema = z.object({ attachment: attachedImageS
 export function isAttachedImageType(value: string): value is AttachedImageType {
   return (ATTACHED_IMAGE_TYPES as readonly string[]).includes(value);
 }
-
-export function attachedImageRoute(imageId: string): string {
-  return `${ASSISTANT_ATTACHMENTS_ROUTE}/${encodeURIComponent(imageId)}`;
-}
