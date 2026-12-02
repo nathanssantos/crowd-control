@@ -15,6 +15,7 @@ function setup(options: { active?: boolean; context?: () => Promise<string | nul
   const stops: (string | null)[] = [];
   const stopDetails: object[] = [];
   const ended = { count: 0 };
+  const sessionsSeen: string[] = [];
   registerTerminalHook(server, {
     holdsSecret: (candidate) => candidate === SECRET,
     brain: {
@@ -31,6 +32,7 @@ function setup(options: { active?: boolean; context?: () => Promise<string | nul
     ended: () => {
       ended.count += 1;
     },
+    sessionSeen: (sessionId) => sessionsSeen.push(sessionId),
     contextWaitMs: 50,
   });
   const hook = (body: object, headers: Record<string, string> = {}) =>
@@ -40,10 +42,17 @@ function setup(options: { active?: boolean; context?: () => Promise<string | nul
       headers: { authorization: `${TOKEN_SCHEME} ${SECRET}`, ...headers },
       payload: body,
     });
-  return { hook, prompts, stops, stopDetails, ended };
+  return { hook, prompts, stops, stopDetails, ended, sessionsSeen };
 }
 
 describe('the hooks of the assistant terminal', () => {
+  it('each hook tells which Claude Code session runs in the terminal, so its presence can be read', async () => {
+    const { hook, sessionsSeen } = setup();
+    await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'oi', session_id: 'session-7' });
+    await hook({ hook_event_name: 'Stop', session_id: 'session-7' });
+    expect(sessionsSeen).toEqual(['session-7', 'session-7']);
+  });
+
   it('a hook from inside a subagent never reaches the brain; the stop brings its last message, the background work and the effort level', async () => {
     const { hook, prompts, stopDetails } = setup();
     for (const event of ['UserPromptSubmit', 'Stop']) {

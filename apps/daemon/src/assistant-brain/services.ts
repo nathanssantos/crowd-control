@@ -97,7 +97,7 @@ import {
   voicedSessionGuidance,
   voiceLanguageChange,
 } from './terminal-prompts.ts';
-import { readClaudePresence } from '../observation/claude-presence.ts';
+import { type ClaudePresence, readClaudePresence } from '../observation/claude-presence.ts';
 import { isAlive } from '../observation/machine.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
 import type { SessionGuidance } from './session-guidance.ts';
@@ -346,6 +346,7 @@ interface ServicesState {
   flow: AuthorizationFlow | null;
   launchSession: SessionLauncher | null;
   handOver: HandOverService | null;
+  handedOverSession: string | null;
   conversation: ConversationControl;
 }
 
@@ -872,6 +873,7 @@ function createTerminalSide(
     seen: (seen) => {
       terminalSettings.seen(seen);
     },
+    presence: () => presenceOfObservedSession(context, state.handedOverSession),
   });
   const terminalSettings = sessionSettings(context, {
     settings: () => globalSessionValues(context),
@@ -885,6 +887,21 @@ function createTerminalSide(
     },
   });
   return { terminalBrain, terminalSettings };
+}
+
+function presenceOfObservedSession(
+  { options }: ServiceContext,
+  sessionId: string | null,
+): ClaudePresence | null {
+  if (sessionId === null) return null;
+  const session = options.manager.snapshot().terminals[sessionId];
+  const pid = session?.pid;
+  if (pid === null || pid === undefined) return null;
+  return readClaudePresence({
+    configDirectory: session?.configDirectory ?? options.config.claudeConfigDirectory,
+    pid,
+    sessionId,
+  });
 }
 
 function configDirectoryOf(
@@ -1428,6 +1445,9 @@ function routesOf(parts: RouteParts): AssistantBrainRoutes {
       ended: () => {
         handOver.takeBack('session_ended');
       },
+      sessionSeen: (sessionId) => {
+        state.handedOverSession = sessionId;
+      },
       sessionGuidance: parts.sessionGuidance,
     },
   };
@@ -1441,6 +1461,7 @@ function initialState(context: ServiceContext): ServicesState {
     flow: null,
     launchSession: null,
     handOver: null,
+    handedOverSession: null,
     conversation: { open: () => false, close: () => Promise.resolve(false) },
   };
 }

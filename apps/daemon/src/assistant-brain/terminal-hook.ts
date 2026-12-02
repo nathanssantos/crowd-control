@@ -48,6 +48,7 @@ export interface TerminalHookOptions {
   brain: Pick<TerminalBrain, 'prompted' | 'stopped'>;
   active: () => boolean;
   ended: () => void;
+  sessionSeen?: (sessionId: string) => void;
   contextWaitMs?: number;
   sessionGuidance?: SessionGuidance;
 }
@@ -200,7 +201,14 @@ export function registerTerminalHook(server: FastifyInstance, options: TerminalH
   registerHookRoute(server, {
     path: TERMINAL_HOOK_PATH,
     holdsSecret: options.holdsSecret,
-    targetOf: () => (options.active() ? { brain: options.brain, ended: options.ended } : null),
+    targetOf: () =>
+      options.active()
+        ? {
+            brain: options.brain,
+            ended: options.ended,
+            ...(options.sessionSeen ? { sessionSeen: options.sessionSeen } : {}),
+          }
+        : null,
     contextWaitMs: options.contextWaitMs ?? CONTEXT_WAIT_MS,
     notes: options.sessionGuidance ? createGuidanceNotes(options.sessionGuidance) : null,
   });

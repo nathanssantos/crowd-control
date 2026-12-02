@@ -48,6 +48,7 @@ import type { WorkspaceManager } from '../workspace-manager.ts';
 import { registerAssistantBrainRoutes } from './routes.ts';
 import { WAIT_BEFORE_CALLING_MS } from '../observation/terminal-watch.ts';
 import { TERMINAL_HOOK_PATH } from './terminal-hook.ts';
+import { IDLE_WITHOUT_STOP_WAIT_MS } from './terminal-brain.ts';
 import { voicedSessionGuidance, voiceLanguageChange } from './terminal-prompts.ts';
 import { RESTART_CHECK_MS } from './terminal-settings.ts';
 import { createAssistantBrainServices, pausableChecker } from './services.ts';
@@ -628,6 +629,59 @@ describe('the assistant brain, wired in the service', () => {
     expect(await closing).toMatchObject({ isError: false });
     expect(commandsSent().at(-1)?.payload).toMatchObject({
       command: { kind: 'type_into_terminal', terminalId: 'terminal-1', text: '/exit' },
+    });
+    services.stop();
+  });
+
+  it('open in Claude Code, a turn the person cancels with Esc before any answer ends once Claude Code went idle', async () => {
+    const { services, sessions, server, settle, events, dataDirectory, claudeHome, manager } =
+      setup();
+    await services.start();
+    services.brain.send(TURN);
+    await settle();
+    sessions[0]!.options.handlers.onInit({
+      sessionId: 'claude-7',
+      model: 'm',
+      tools: [],
+      mcpServers: [],
+    });
+    await services.handOver.open();
+    services.brain.send({ ...TURN, turnId: 'turn-2', text: 'e o deploy?' });
+    await settle();
+    const { hook } = terminalHookOf({ server, dataDirectory });
+    await hook({
+      hook_event_name: 'UserPromptSubmit',
+      prompt: 'e o deploy?',
+      session_id: 'claude-7',
+    });
+    manager.recordTerminal({
+      id: 'claude-7',
+      projectId: null,
+      directory: dataDirectory,
+      title: null,
+      state: 'working',
+      waiting: null,
+      agents: [],
+      startedAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+      pid: 4242,
+    });
+    mkdirSync(join(claudeHome, 'sessions'), { recursive: true });
+    writeFileSync(
+      join(claudeHome, 'sessions', '4242.json'),
+      JSON.stringify({
+        pid: 4242,
+        sessionId: 'claude-7',
+        status: 'idle',
+        statusUpdatedAt: Date.now(),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, IDLE_WITHOUT_STOP_WAIT_MS + 300));
+    expect(events.at(-1)).toEqual({
+      kind: 'done',
+      turnId: 'turn-2',
+      waitsForYou: false,
+      cut: true,
     });
     services.stop();
   });
