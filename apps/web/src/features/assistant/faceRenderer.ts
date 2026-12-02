@@ -16,7 +16,7 @@ import {
   weightsToward,
 } from './faceMotion.ts';
 import { FACE_VERTEX_SHADER, faceColumnShaderOf, faceShaderOf } from './faceShader.ts';
-import { neighborsAround, seamedValue, seamUniformsOf } from './signs/pathSeams.ts';
+import { boundedLift, neighborsAround, seamedValue, seamUniformsOf } from './signs/pathSeams.ts';
 import { columnLayoutOf, type Drawing, pathUniformsOf } from './signs/pathUniforms.ts';
 import { trembleOf } from './signs/signLayout.ts';
 import { SIGNS } from './signs/signLibrary.ts';
@@ -199,7 +199,7 @@ interface Scene extends Programs {
 
 interface Scenes {
   plain: Scene;
-  seamed: Scene;
+  drawing: Scene;
 }
 
 interface Pass {
@@ -287,12 +287,12 @@ function drawFace({ gl, face, target }: Scene, pass: Pass) {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
-function programsOf(gl: WebGLRenderingContext, seamed: boolean): Programs | null {
+function programsOf(gl: WebGLRenderingContext, drawing: boolean): Programs | null {
   const columns = linked(gl, {
-    fragment: faceColumnShaderOf({ seamed }),
+    fragment: faceColumnShaderOf({ drawing }),
     uniforms: COLUMN_UNIFORMS,
   });
-  const face = linked(gl, { fragment: faceShaderOf({ seamed }), uniforms: FACE_UNIFORMS });
+  const face = linked(gl, { fragment: faceShaderOf({ drawing }), uniforms: FACE_UNIFORMS });
   return columns === null || face === null ? null : { columns, face };
 }
 
@@ -300,17 +300,17 @@ function scenesOf(canvas: HTMLCanvasElement): Scenes | null {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
   if (gl === null) return null;
   const plain = programsOf(gl, false);
-  const seamed = programsOf(gl, true);
+  const drawing = programsOf(gl, true);
   const target = columnTarget(gl);
-  if (plain === null || seamed === null || target === null) return null;
-  return { plain: { gl, target, ...plain }, seamed: { gl, target, ...seamed } };
+  if (plain === null || drawing === null || target === null) return null;
+  return { plain: { gl, target, ...plain }, drawing: { gl, target, ...drawing } };
 }
 
 function webglPainter(canvas: HTMLCanvasElement): Painter | null {
   const scenes = scenesOf(canvas);
   if (scenes === null) return null;
   const { gl, target } = scenes.plain;
-  const programs = [scenes.plain, scenes.seamed].flatMap(({ columns, face }) => [columns, face]);
+  const programs = [scenes.plain, scenes.drawing].flatMap(({ columns, face }) => [columns, face]);
   const corners = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, corners);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -333,7 +333,7 @@ function webglPainter(canvas: HTMLCanvasElement): Painter | null {
         columnSpan: { margin, span },
         uniforms,
       };
-      const scene = (frame.drawing?.seams.length ?? 0) > 0 ? scenes.seamed : scenes.plain;
+      const scene = frame.drawing === null ? scenes.plain : scenes.drawing;
       drawColumns(scene, pass);
       drawFace(scene, pass);
     },
@@ -371,7 +371,7 @@ function fallbackPath(context: CanvasRenderingContext2D, { frame, drawing }: Fal
       seams: drawing.seams,
       x: index / (PATH_POINTS - 1),
     });
-    const lift = height * amplitude;
+    const lift = boundedLift(height * amplitude, drawing.inwardBound[index] ?? 0);
     return {
       x: (drawing.points[index * 2] ?? 0) - (dy / length) * lift,
       y: frame.height - ((drawing.points[index * 2 + 1] ?? 0) + (dx / length) * lift),

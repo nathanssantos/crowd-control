@@ -1,6 +1,6 @@
 import { CHUNK_POINTS, COLUMNS_PER_PIXEL, PATH_CHUNKS } from './signs/pathUniforms.ts';
 import { SPECTRUM_BANDS } from './faceMotion.ts';
-import { MOST_SEAMS, SEAM_RISE_SHARE_OF_LOOP } from './signs/pathSeams.ts';
+import { INWARD_KNEE_SHARE, MOST_SEAMS, SEAM_RISE_SHARE_OF_LOOP } from './signs/pathSeams.ts';
 import { PATH_POINTS } from './signs/signResample.ts';
 
 export const FACE_VERTEX_SHADER = `
@@ -9,6 +9,8 @@ void main() {
   gl_Position = vec4(a_corner, 0.0, 1.0);
 }
 `;
+
+const SAME_BRANCH_PX = 8;
 
 const SEAMS_COMMON = `
 uniform vec4 u_seams[${String(MOST_SEAMS)}];
@@ -28,8 +30,8 @@ float seamWeight(vec4 seam, float x) {
 }
 `;
 
-interface Seamed {
-  seamed: boolean;
+interface Variant {
+  drawing: boolean;
 }
 
 const COMMON = `
@@ -85,8 +87,8 @@ void main() {
 }
 `;
 
-function commonOf({ seamed }: Seamed): string {
-  return seamed ? `${COMMON}${SEAMS_COMMON}` : COMMON;
+function commonOf({ drawing }: Variant): string {
+  return drawing ? `${COMMON}${SEAMS_COMMON}` : COMMON;
 }
 
 const COLUMN_BODY = `
@@ -209,8 +211,8 @@ float echoCurve(float x, float t) {
 
 `;
 
-export function faceColumnShaderOf({ seamed }: Seamed): string {
-  return `${commonOf({ seamed })}${COLUMN_BODY}${seamed ? SEAMED_COLUMN_MAIN : PLAIN_COLUMN_MAIN}`;
+export function faceColumnShaderOf({ drawing }: Variant): string {
+  return `${commonOf({ drawing })}${COLUMN_BODY}${drawing ? SEAMED_COLUMN_MAIN : PLAIN_COLUMN_MAIN}`;
 }
 
 const SEAMED_SCAN_LIGHT = `float seamedScanLight(float x, float t) {
@@ -419,25 +421,195 @@ const COLUMN_LOOKUPS = [
   ['n4', 'along + float(2) * 4.5 * u_lineUnit * DENSITY'],
 ] as const;
 
-function lookupsOf({ seamed }: Seamed): string {
-  return COLUMN_LOOKUPS.map(([name, along]) =>
-    seamed
-      ? `  vec4 ${name} = columnsAlongStroke(${along}, x);`
-      : `  vec4 ${name} = columnsAt(${along});`,
-  ).join('\n');
+const PLAIN_LOOKUPS = COLUMN_LOOKUPS.map(
+  ([name, along]) => `  vec4 ${name} = columnsAt(${along});`,
+).join('\n');
+
+const DRAWING_LOOKUPS = COLUMN_LOOKUPS.map(
+  ([name, along]) =>
+    `  vec4 ${name} = columnsAlongStroke(${along.replaceAll('along', 'alongPath')}, x);`,
+).join('\n');
+
+const DRAWING_BODY = `float chunkBound(vec2 p, vec4 chunk) {
+  return length(p - chunk.xy) - chunk.z;
 }
 
-export function faceShaderOf({ seamed }: Seamed): string {
-  return [
-    commonOf({ seamed }),
-    FACE_UNTIL_COLUMNS,
-    seamed ? SEAMED_SCAN_LIGHT : '',
-    COLUMNS_AT,
-    seamed ? COLUMNS_ALONG_STROKE : '',
-    FACE_UNTIL_LOOKUPS,
-    lookupsOf({ seamed }),
-    FACE_UNTIL_SCAN_LIGHT,
-    seamed ? 'seamedScanLight' : 'scanLight',
-    FACE_AFTER_SCAN_LIGHT,
-  ].join('');
+const float INWARD_KNEE = ${INWARD_KNEE_SHARE.toFixed(2)};
+const float SAME_BRANCH_PX = ${SAME_BRANCH_PX.toFixed(1)};
+
+float nearestInward;
+float pixelInward;
+
+bool avoided(float coordinate, vec2 avoid) {
+  return coordinate > avoid.x && coordinate < avoid.y;
+}
+
+vec4 nearestOnPath(vec2 p, vec2 avoidHere, vec2 avoidBefore, vec2 avoidAfter) {
+  float likeliest = 1e9;
+  int first = 0;
+  for (int c = 0; c < CHUNKS; c++) {
+    float bound = chunkBound(p, u_chunks[c]);
+    if (bound < likeliest) {
+      likeliest = bound;
+      first = c;
+    }
+  }
+  vec4 nearest = vec4(1e9, 0.0, 0.0, 0.0);
+  nearestInward = 0.0;
+  if (likeliest > u_cutoff) return nearest;
+  float halfSegment = 0.5 / float(LAST_POINT);
+  for (int pass = 0; pass < 2; pass++) {
+    for (int c = 0; c < CHUNKS; c++) {
+      bool visit = pass == 0
+        ? c == first
+        : c != first && chunkBound(p, u_chunks[c]) <= min(nearest.x, u_cutoff);
+      if (!visit) continue;
+      for (int j = 0; j < CHUNK; j++) {
+        int i = c * CHUNK + j;
+        if (i >= LAST_POINT) break;
+        float middleOfSegment = (float(i) + 0.5) / float(LAST_POINT);
+        if (avoided(middleOfSegment, avoidHere + vec2(-halfSegment, halfSegment))
+          || avoided(middleOfSegment, avoidBefore + vec2(-halfSegment, halfSegment))
+          || avoided(middleOfSegment, avoidAfter + vec2(-halfSegment, halfSegment))) continue;
+        vec4 a = u_path[c * CHUNK + j];
+        vec4 b = u_path[c * CHUNK + j + 1];
+        vec2 ab = b.xy - a.xy;
+        vec2 ap = p - a.xy;
+        float lengthSquared = dot(ab, ab);
+        float h = lengthSquared > 0.0 ? clamp(dot(ap, ab) / lengthSquared, 0.0, 1.0) : 0.0;
+        float gap = length(ap - ab * h);
+        float penalized = gap + (1.0 - a.z) * u_cutoff;
+        if (penalized < nearest.x) {
+          float across = ab.x * ap.y - ab.y * ap.x < 0.0 ? -gap : gap;
+          nearest = vec4(penalized, (float(i) + h) / float(LAST_POINT), across, a.z);
+          nearestInward = mix(a.w, b.w, h);
+        }
+      }
+    }
+  }
+  return nearest;
+}
+
+float softClip(float v) {
+  float e = exp(2.0 * clamp(v, -8.0, 8.0));
+  return (e - 1.0) / (e + 1.0);
+}
+
+float liftOf(float value, float reach) {
+  float lift = value * reach;
+  if (pixelInward == 0.0 || lift * pixelInward <= 0.0) return lift;
+  float limit = 1.0 / abs(pixelInward);
+  float knee = limit * INWARD_KNEE;
+  float size = abs(lift);
+  if (size <= knee) return lift;
+  return sign(lift) * (knee + (limit - knee) * softClip((size - knee) / (limit - knee)));
+}
+
+vec2 lineOf(vec4 mask, vec4 here, vec4 ahead, vec4 behind, vec4 n0, vec4 n1, vec4 n3, vec4 n4, float py, float middle, float width) {
+  float y = liftOf(dot(here, mask), middle);
+  float slope = (liftOf(dot(ahead, mask), middle) - liftOf(dot(behind, mask), middle)) * 0.5;
+  float d = abs(py - y) * inversesqrt(1.0 + min(slope * slope, 9.0));
+  float near = abs(py - y);
+  near = min(near, length(vec2(float(-2) * 4.5 * u_lineUnit, py - liftOf(dot(n0, mask), middle))));
+  near = min(near, length(vec2(float(-1) * 4.5 * u_lineUnit, py - liftOf(dot(n1, mask), middle))));
+  near = min(near, length(vec2(float(1) * 4.5 * u_lineUnit, py - liftOf(dot(n3, mask), middle))));
+  near = min(near, length(vec2(float(2) * 4.5 * u_lineUnit, py - liftOf(dot(n4, mask), middle))));
+  float core = 1.0 - smoothstep(width * 0.5, width * 1.6, d);
+  float glow = (exp(-near / (7.0 * u_lineUnit)) * 0.4 + exp(-near / (22.0 * u_lineUnit)) * 0.1) * u_halo;
+  return vec2(core, glow);
+}
+
+float echoDistance(float along, float echo, float py, float middle) {
+  float near = abs(py - echo * middle);
+  for (int k = -2; k <= 2; k++) {
+    float dx = float(k) * 3.0 * u_lineUnit;
+    near = min(near, length(vec2(dx, py - columnsAt(along + dx * DENSITY).w * middle)));
+  }
+  return near;
+}
+
+vec2 litAt(vec4 nearest, float inward) {
+  float t = u_time;
+  float width = 1.15 * u_lineUnit;
+  float active = u_lookA.y + u_lookA.z + u_lookB.x;
+  float x = nearest.y;
+  float across = nearest.z;
+  float alongPath = u_margin + x * u_span;
+  float reach = u_amplitude;
+  float ink = nearest.w * u_presence;
+  pixelInward = inward;
+${DRAWING_LOOKUPS}
+
+  vec2 main1 = lineOf(vec4(1.0, 0.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width);
+  vec2 side1 = lineOf(vec4(0.0, 1.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width * 0.8);
+  vec2 side2 = lineOf(vec4(0.0, 0.0, 1.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width * 0.7);
+
+  float ed = echoDistance(alongPath, here.w, across, reach);
+  float echo = u_lookB.x * ((1.0 - smoothstep(width, width * 3.0, ed)) * 0.3 + exp(-ed / (12.0 * u_lineUnit)) * 0.1 * u_halo) * ink;
+
+  float scan = u_lookA.z * seamedScanLight(x, t);
+  float flicker = 1.0 - u_lookA.z * 0.3 * step(0.86, hash(floor(t * 17.0))) * u_glitches;
+  float breathe = 1.0 - u_lookB.y * 0.35 * (0.5 - 0.5 * sin(t * 3.4));
+  float dim = 1.0 - 0.72 * u_lookB.z;
+  float glowShare = 1.0 - 0.65 * u_lookB.z;
+
+  float mainLine = (main1.x + main1.y * glowShare) * (1.0 - 0.25 * u_lookA.z + 0.6 * scan);
+  float sideLines = active * ((side1.x * 0.38 + side1.y * 0.25) + (side2.x * 0.24 + side2.y * 0.15));
+  return vec2((mainLine + sideLines) * dim * flicker * breathe * ink, echo);
+}
+
+vec2 sameBranchOf(float x) {
+  float reachAlong = (u_amplitude + SAME_BRANCH_PX * u_lineUnit) * DENSITY / u_span;
+  return vec2(x - reachAlong, x + reachAlong);
+}
+
+float closedLoopShiftAt(float x) {
+  for (int k = 0; k < SEAMS; k++) {
+    vec4 seam = u_seams[k];
+    if (seam.w > 0.0 && seam.z <= seam.y && x >= seam.x && x <= seam.y) return seamShift(seam);
+  }
+  return 0.0;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_size;
+  float py = (uv.y - 0.5) * u_size.y;
+  float baseline = (1.0 - smoothstep(0.0, u_lineUnit, abs(py))) * 0.08 * (1.0 - u_lookB.z * 0.5) * (1.0 - u_fold);
+  vec3 color = mix(u_line, u_wait, u_lookB.y);
+  vec2 nothing = vec2(2.0, 2.0);
+
+  vec4 first = nearestOnPath(gl_FragCoord.xy, nothing, nothing, nothing);
+  if (first.x > u_cutoff) {
+    float alone = clamp(baseline, 0.0, 1.0);
+    gl_FragColor = vec4(color * alone, alone);
+    return;
+  }
+  vec2 lit = litAt(first, nearestInward);
+
+  vec2 sameBranch = sameBranchOf(first.y);
+  float shift = closedLoopShiftAt(first.y);
+  vec2 before = shift > 0.0 ? sameBranch - vec2(shift) : nothing;
+  vec2 after = shift > 0.0 ? sameBranch + vec2(shift) : nothing;
+  vec4 second = nearestOnPath(gl_FragCoord.xy, sameBranch, before, after);
+  if (second.x <= u_cutoff) lit = max(lit, litAt(second, nearestInward));
+
+  float alpha = clamp(lit.x + baseline, 0.0, 1.0);
+  float echoAlpha = clamp(lit.y, 0.0, 1.0) * (1.0 - alpha);
+  gl_FragColor = vec4(color * alpha + u_ghost * echoAlpha, alpha + echoAlpha);
+}
+`;
+
+const PLAIN_BODY = `${FACE_UNTIL_LOOKUPS}${PLAIN_LOOKUPS}${FACE_UNTIL_SCAN_LIGHT}scanLight${FACE_AFTER_SCAN_LIGHT}`;
+
+export function faceShaderOf({ drawing }: Variant): string {
+  return drawing
+    ? [
+        commonOf({ drawing }),
+        FACE_UNTIL_COLUMNS,
+        SEAMED_SCAN_LIGHT,
+        COLUMNS_AT,
+        COLUMNS_ALONG_STROKE,
+        DRAWING_BODY,
+      ].join('')
+    : [commonOf({ drawing }), FACE_UNTIL_COLUMNS, COLUMNS_AT, PLAIN_BODY].join('');
 }
