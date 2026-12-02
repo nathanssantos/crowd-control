@@ -1,5 +1,5 @@
 import type { VoiceEvent } from '@crowd-control/assistant-runtime';
-import { reconcileCapture, setOutput } from './capture.ts';
+import { reconcileCapture, setCapturing, setOutput } from './capture.ts';
 import { isoFromEpochMs, utteranceFrom } from './mapping.ts';
 import { type PipelineContext, VOICE_PROCESSING } from './pipelineContext.ts';
 import { OUTPUT_START_MS, WAKE_REQUEST_WAIT_MS } from './pipelineTypes.ts';
@@ -142,7 +142,7 @@ function speakingStarted(context: PipelineContext, event: VoiceEventOf<'speak.st
 const VOICE_EVENT_HANDLERS: VoiceEventHandlers = {
   'audio.capture': (context, event) => {
     context.state.voiceCaptureConnected = event.data.connected;
-    if (!event.data.connected) context.state.capturing = false;
+    if (!event.data.connected) setCapturing(context, false);
     void reconcileCapture(context);
   },
   wake: wakeHeard,

@@ -19,6 +19,7 @@ export class FakeHelper implements HelperPort {
   playbackSampleRates = [16_000, 24_000];
   microphonePermission = 'granted';
   readonly results = new Map<string, unknown>();
+  readonly delays = new Map<string, Promise<void>>();
   private readonly listeners = new Map<string, Set<(data: unknown, uptimeNs: number) => void>>();
   private readonly connection = new Set<(state: ConnectionState) => void>();
 
@@ -28,6 +29,8 @@ export class FakeHelper implements HelperPort {
     if (failure !== undefined)
       return Promise.reject(Object.assign(new Error(failure.message), { code: failure.code }));
     const result = this.results.has(name) ? this.results.get(name) : this.defaultResult(name);
+    const delay = this.delays.get(name);
+    if (delay !== undefined) return delay.then(() => result as never);
     return Promise.resolve(result as never);
   }
 
