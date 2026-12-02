@@ -207,10 +207,18 @@ describe('the weight of a seam', () => {
     expect(seamWeightAt(seam, 0.5)).toBe(0);
   });
 
-  it('a morph weighs each side by how far it went and joins the same seam', () => {
-    const blended = blendedSeams([seam], { to: [seam], amount: 0.3 });
-    expect(blended).toEqual([{ ...seam, strength: 1 }]);
-    expect(blendedSeams([seam], { to: [], amount: 0.25 })).toEqual([{ ...seam, strength: 0.75 }]);
+  it('a loop that ends its stroke stops blending right where it closes', () => {
+    const ended = { ...seam, settles: seam.closes };
+    expect(seamWeightAt(ended, ended.closes)).toBe(1);
+    expect(seamWeightAt(ended, ended.closes + 0.001)).toBe(0);
+  });
+
+  it('a morph brings a seam in early and lets it go late, and never past full strength', () => {
+    expect(blendedSeams([seam], { to: [seam], amount: 0.5 })).toEqual([{ ...seam, strength: 1 }]);
+    expect(blendedSeams([], { to: [seam], amount: 0.15 })).toEqual([{ ...seam, strength: 0.5 }]);
+    expect(blendedSeams([], { to: [seam], amount: 0.3 })).toEqual([{ ...seam, strength: 1 }]);
+    expect(blendedSeams([seam], { to: [], amount: 0.7 })).toEqual([{ ...seam, strength: 1 }]);
+    expect(blendedSeams([seam], { to: [], amount: 0.85 })[0]?.strength).toBeCloseTo(0.5);
     expect(blendedSeams([seam], { to: [], amount: 1 })).toEqual([]);
   });
 

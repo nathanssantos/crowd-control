@@ -1,5 +1,6 @@
 export const MOST_SEAMS = 4;
 export const SEAM_RISE_SHARE_OF_LOOP = 0.5;
+export const SEAM_FULL_BY_SHARE_OF_MORPH = 0.3;
 const SEAM_FIELDS = 4;
 
 export interface Seam {
@@ -48,15 +49,16 @@ export function blendedSeams(
   { to, amount }: { to: readonly Seam[]; amount: number },
 ): Seam[] {
   const merged: Seam[] = [];
+  const shareOf = (part: number) => Math.min(part / SEAM_FULL_BY_SHARE_OF_MORPH, 1);
   const shares = [
-    ...from.map((seam) => ({ ...seam, strength: seam.strength * (1 - amount) })),
-    ...to.map((seam) => ({ ...seam, strength: seam.strength * amount })),
+    ...from.map((seam) => ({ ...seam, strength: seam.strength * shareOf(1 - amount) })),
+    ...to.map((seam) => ({ ...seam, strength: seam.strength * shareOf(amount) })),
   ];
   for (const seam of shares) {
     if (seam.strength <= 0) continue;
     const known = merged.find((other) => sameSeat(other, seam));
     if (known === undefined) merged.push(seam);
-    else known.strength += seam.strength;
+    else known.strength = Math.min(known.strength + seam.strength, 1);
   }
   return merged;
 }
