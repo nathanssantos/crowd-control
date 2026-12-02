@@ -17,13 +17,15 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
   FALLBACK_ASSISTANT_MODELS,
 } from '@crowd-control/protocol';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { counter, createTestBench } from '../testing.ts';
 import { type AssistantHost, createAssistantHost } from './assistant-host.ts';
 import { createScriptedVoiceCatalog } from './voice-catalog.ts';
 import { createProjectVoices } from './project-voices.ts';
+import { createWindowMemory } from './window-memory.ts';
 import {
   deferredVoice,
   type NativeVoice,
@@ -638,6 +640,36 @@ describe('the real voice pipeline in the native mode', () => {
     expect(running.talk('tap')).toBe('accepted');
     expect(second.sent.at(-1)).toMatchObject({ kind: 'open_microphone' });
     expect(first.sent).toHaveLength(sentToTheStoppedVoice);
+  });
+
+  it('the native window comes back as the person left it after the assistant is turned off and on, or the service starts again', async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), 'cc-window-memory-'));
+    const first = fakeVoice();
+    const second = fakeVoice();
+    const third = fakeVoice();
+    const voices = [first, second, third];
+    const { host: running } = startWith(
+      () => Promise.resolve({ available: true, voice: voices.shift() ?? fakeVoice() }),
+      { hostOptions: { windowMemory: createWindowMemory({ dataDirectory }) } },
+    );
+    await settle();
+    expect(first.calls.filter((call) => call.startsWith('show'))).toEqual([]);
+    first.window({ kind: 'changed', state: windowState({ visible: true }) });
+    await running.stop();
+    running.start();
+    await settle();
+    expect(second.calls.filter((call) => call.startsWith('show'))).toEqual([
+      `show ${FACE.url} ${FACE.token}`,
+    ]);
+    second.window({ kind: 'changed', state: windowState({ visible: false }) });
+    await running.stop();
+    const { host: restarted } = startWith(
+      () => Promise.resolve({ available: true, voice: third }),
+      { hostOptions: { windowMemory: createWindowMemory({ dataDirectory }) } },
+    );
+    await settle();
+    expect(third.calls.filter((call) => call.startsWith('show'))).toEqual([]);
+    await restarted.stop();
   });
 
   it('a voice that finishes starting after the assistant was turned off and on again is stopped, not used', async () => {

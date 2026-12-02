@@ -91,6 +91,7 @@ import {
   typingIntoScriptedSessions,
 } from './face-attachments.ts';
 import { createWakeDiagnostics, type WakeDiagnostics } from './wake-diagnostics.ts';
+import type { WindowMemory } from './window-memory.ts';
 import { followAudioDevices, recordAudioDevices } from './audio-devices.ts';
 import {
   createWindowFaces,
@@ -172,6 +173,7 @@ export interface AssistantHostOptions {
   openInClaudeCode?: () => Promise<{ opened: { inVsCode: boolean } }>;
   voiceCatalog?: VoiceCatalog;
   projectVoices?: ProjectVoices;
+  windowMemory?: WindowMemory;
   attachmentsDirectory?: string;
 }
 
@@ -673,6 +675,7 @@ function followWindow(parts: HostParts, voiceRunning: NativeVoice): () => void {
   return voiceRunning.listenWindow((event) => {
     if (event.kind === 'changed') {
       parts.state.nativeWindow = event.state;
+      parts.options.windowMemory?.keep(event.state.visible);
       setWindow(parts, windowStatusOf(event.state));
       sendMenu(parts, event.state);
     } else if (event.kind === 'menu_selected') {
@@ -699,6 +702,11 @@ function adoptNativeVoice(parts: HostParts, running: NativeVoice): void {
     runtime.setVoiceProblem(null);
   });
   setWindow(parts, { ...state.windowStatus, available: true });
+  if (parts.options.windowMemory?.shown() === true) {
+    void showNativeWindow(parts, { voiceRunning: running, visible: true, shown: {} }).catch(
+      warn('window'),
+    );
+  }
 }
 
 async function startNativeVoice(
