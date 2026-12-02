@@ -225,6 +225,19 @@ vec4 columnsAt(float texel) {
   return mix(left, right, part);
 }
 
+vec4 columnsAlongStroke(float along, float x) {
+  vec4 straight = columnsAt(along);
+  float sampled = (along - u_margin) / u_span;
+  for (int k = 0; k < SEAMS; k++) {
+    vec4 seam = u_seams[k];
+    bool strokeEndsThere = seam.z <= seam.y;
+    if (seam.w <= 0.0 || !strokeEndsThere || x < seam.x || x > seam.y) continue;
+    float wrap = sampled > seam.y ? -1.0 : (sampled < seam.x ? 1.0 : 0.0);
+    if (wrap != 0.0) straight = mix(straight, columnsAt(along + wrap * seamShift(seam) * u_span), seam.w);
+  }
+  return straight;
+}
+
 float chunkBound(vec2 p, vec4 chunk) {
   return length(p - chunk.xy) - chunk.z;
 }
@@ -321,13 +334,13 @@ void main() {
     ink = nearest.w * u_presence;
   }
 
-  vec4 here = columnsAt(along);
-  vec4 ahead = columnsAt(along + DENSITY);
-  vec4 behind = columnsAt(along - DENSITY);
-  vec4 n0 = columnsAt(along + float(-2) * 4.5 * u_lineUnit * DENSITY);
-  vec4 n1 = columnsAt(along + float(-1) * 4.5 * u_lineUnit * DENSITY);
-  vec4 n3 = columnsAt(along + float(1) * 4.5 * u_lineUnit * DENSITY);
-  vec4 n4 = columnsAt(along + float(2) * 4.5 * u_lineUnit * DENSITY);
+  vec4 here = columnsAlongStroke(along, x);
+  vec4 ahead = columnsAlongStroke(along + DENSITY, x);
+  vec4 behind = columnsAlongStroke(along - DENSITY, x);
+  vec4 n0 = columnsAlongStroke(along + float(-2) * 4.5 * u_lineUnit * DENSITY, x);
+  vec4 n1 = columnsAlongStroke(along + float(-1) * 4.5 * u_lineUnit * DENSITY, x);
+  vec4 n3 = columnsAlongStroke(along + float(1) * 4.5 * u_lineUnit * DENSITY, x);
+  vec4 n4 = columnsAlongStroke(along + float(2) * 4.5 * u_lineUnit * DENSITY, x);
 
   vec2 main1 = lineOf(vec4(1.0, 0.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width);
   vec2 side1 = lineOf(vec4(0.0, 1.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, reach, width * 0.8);

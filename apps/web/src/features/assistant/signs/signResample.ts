@@ -136,7 +136,7 @@ function seamOf({ stroke, firstPoint, pointCount, budget }: PlacedStroke): Seam 
     closes: coordinateAt(returns),
     settles: goesOn
       ? coordinateAt(Math.min(total, returns + (returns - leaves) * SEAM_RISE_SHARE_OF_LOOP))
-      : (firstPoint + pointCount) / (budget - 1),
+      : coordinateAt(returns),
     strength: 1,
   };
 }
