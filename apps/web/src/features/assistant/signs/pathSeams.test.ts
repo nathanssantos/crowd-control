@@ -24,6 +24,12 @@ const LARGEST_TURN_AT_A_JOIN = (10 * Math.PI) / 180;
 
 type Wave = (x: number) => number;
 
+const SAME_SPOT = 1e-9;
+
+function sameSpot(a: readonly [number, number], b: readonly [number, number]): boolean {
+  return Math.hypot(a[0] - b[0], a[1] - b[1]) < SAME_SPOT;
+}
+
 function heardWave(time: number): Wave {
   return (x) =>
     Math.sin(Math.PI * Math.min(Math.max(x, 0), 1)) ** 1.5 *
@@ -122,17 +128,46 @@ function gapAtSeam(
   return Math.hypot(back.x - leaving.x, back.y - leaving.y);
 }
 
+function spacingOf({ points, ink }: PlacedPath): number {
+  let length = 0;
+  let inked = 0;
+  for (let index = 0; index < LAST_POINT; index += 1) {
+    if ((ink[index] ?? 0) === 0) continue;
+    const from = pointAt(points, index);
+    const to = pointAt(points, index + 1);
+    length += Math.hypot(to.x - from.x, to.y - from.y);
+    inked += 1;
+  }
+  return length / inked;
+}
+
 function turnBetween(a: Spot, b: Spot): number {
   return Math.acos(Math.min(Math.max(a.x * b.x + a.y * b.y, -1), 1));
 }
 
 describe('the seams of a stroke that comes back to where it was', () => {
-  it('only the listening loop and the thinking dots declare a seam', () => {
-    const signsWithSeams = SIGN_IDS.filter((id) => resampled(SIGNS[id]).seams.length > 0);
-    expect(signsWithSeams).toEqual(['thinking']);
+  it('every stroke in the library that comes back to its start declares that loop', () => {
+    const undeclared = SIGN_IDS.flatMap((id) =>
+      SIGNS[id].strokes.flatMap((stroke, index) => {
+        const returns = stroke.segments.findLastIndex((segment) =>
+          sameSpot(segment.to, stroke.from),
+        );
+        const wanted = returns < 0 ? undefined : { leavesAfter: 0, returnsAfter: returns + 1 };
+        return JSON.stringify(stroke.loop) === JSON.stringify(wanted)
+          ? []
+          : [`${id} ${String(index)}`];
+      }),
+    );
+    expect(undeclared).toEqual([]);
     expect(resampled(SIGNS.thinking).seams).toHaveLength(3);
+    expect(resampled(SIGNS.wink).seams).toHaveLength(2);
     expect(placedFigure('listening', TAB).seams).toHaveLength(1);
     expect(placedFigure('muted', TAB).seams).toHaveLength(0);
+  });
+
+  it('a sign holds no more seams than the face can draw, even bending into another', () => {
+    const counts = SIGN_IDS.map((id) => resampled(SIGNS[id]).seams.length).sort((a, b) => b - a);
+    expect((counts[0] ?? 0) + (counts[1] ?? 0)).toBeLessThanOrEqual(MOST_SEAMS);
   });
 
   it('every loop comes back to the point it left, heading the same way', () => {
@@ -149,6 +184,29 @@ describe('the seams of a stroke that comes back to where it was', () => {
     );
     expect(joins).toHaveLength(8);
     expect(joins.filter((join) => !join.meets || !join.sameHeading)).toEqual([]);
+  });
+
+  it('every closing sign comes back to the same spot and lifts both ends to the same height', () => {
+    const wrong = SIGN_IDS.flatMap((id) => {
+      const look = {
+        name: id,
+        canvas: TAB,
+        placed: placedSign(resampled(SIGNS[id]), TAB),
+        fold: 1,
+      };
+      return look.placed.seams.flatMap((seam) => {
+        const spotGap = gapAtSeam(look, seam, { wave: () => 0, seams: [] });
+        const heights = HEARD_TIMES.map((time) => {
+          const height = (x: number) =>
+            seamedValue(heardWave(time), { seams: look.placed.seams, x });
+          return Math.abs(height(seam.closes) - height(seam.opens)) * amplitudeOf(look);
+        });
+        const liftGap = Math.max(...heights);
+        const meets = spotGap < spacingOf(look.placed) && liftGap < ENDS_MEET_PX;
+        return meets ? [] : [{ id, spotGap, liftGap }];
+      });
+    });
+    expect(wrong).toEqual([]);
   });
 
   it('the moving line meets itself where the loop closes, at every moment', () => {
@@ -248,6 +306,6 @@ describe('the weight of a seam', () => {
     expect(Array.from(uniforms.slice(0, 8))).toEqual(
       [0.2, 0.4, 0.5, 1, 0.6, 0.7, 0.71, 0.1].map((value) => Math.fround(value)),
     );
-    expect(Array.from(uniforms.slice(8))).toEqual(new Array(8).fill(0));
+    expect(Array.from(uniforms.slice(8))).toEqual(new Array(MOST_SEAMS * 4 - 8).fill(0));
   });
 });

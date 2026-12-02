@@ -31,6 +31,10 @@ const SIGN_BOX = 2;
 const ARC_PIECES_PER_TURN = 8;
 const FULL_TURN = Math.PI * 2;
 
+export function looped(stroke: Stroke): Stroke {
+  return { ...stroke, loop: { leavesAfter: 0, returnsAfter: stroke.segments.length } };
+}
+
 export function polyline(...points: readonly Point[]): Stroke {
   const [from = [0, 0], ...rest] = points;
   return { from, segments: rest.map((to) => ({ kind: 'line', to })) };
@@ -38,7 +42,7 @@ export function polyline(...points: readonly Point[]): Stroke {
 
 export function closedPolyline(...points: readonly Point[]): Stroke {
   const [first] = points;
-  return first === undefined ? polyline() : polyline(...points, first);
+  return first === undefined ? polyline() : looped(polyline(...points, first));
 }
 
 interface Circle {
@@ -85,11 +89,7 @@ export function arc(options: { center: Point; radius: number; from: number; to: 
 }
 
 export function circle(center: Point, radius: number): Stroke {
-  return arc({ center, radius, from: Math.PI / 2, to: Math.PI / 2 + FULL_TURN });
-}
-
-export function looped(stroke: Stroke): Stroke {
-  return { ...stroke, loop: { leavesAfter: 0, returnsAfter: stroke.segments.length } };
+  return looped(arc({ center, radius, from: Math.PI / 2, to: Math.PI / 2 + FULL_TURN }));
 }
 
 export function bobbing(path: SignPath): SignPath {

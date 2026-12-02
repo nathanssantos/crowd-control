@@ -1,4 +1,4 @@
-export const MOST_SEAMS = 4;
+export const MOST_SEAMS = 8;
 export const SEAM_RISE_SHARE_OF_LOOP = 0.5;
 const SEAM_FULL_BY_SHARE_OF_MORPH = 0.3;
 const SEAM_FIELDS = 4;
