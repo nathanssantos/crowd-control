@@ -24,10 +24,8 @@ import {
   CallIcon,
   CallOpenIcon,
   ChevronIcon,
-  AutoModeIcon,
   EffortIcon,
   ListeningIcon,
-  ManualModeIcon,
   ModelIcon,
   MutedIcon,
   NotListeningIcon,
@@ -94,7 +92,6 @@ import {
   optionsChoiceOf,
 } from './conversationOptions.ts';
 import { WaitingItems } from './WaitingItems.tsx';
-import { type ModeShown, modeShownOf } from './conversationMode.ts';
 
 const words = messages.assistant;
 const WHOLE = 100;
@@ -115,7 +112,6 @@ const CIRCLE_LINE_HEIGHT = 'h-[86%]';
 const GLASS_TINT = 'bg-canvas/20';
 const LINE_HEIGHT_WITHOUT_STATUS_ROW = 'h-47';
 const PRESSED = 'aria-pressed:text-accent';
-const READ_ONLY = 'aria-disabled:cursor-default';
 const COLUMN = 'mx-auto w-full max-w-186';
 const FACE_MAKES_ROOM = 'transition-[max-height] duration-200 motion-reduce:transition-none';
 const STATUS_TEXT: StatusText = 'hidden';
@@ -454,13 +450,11 @@ function effortTooltipOf(choice: ModelChoice): string {
 }
 
 interface ShownChoice {
-  modeHeard: string;
   model: string;
   effort: string | null;
 }
 
 function changeHeard(before: ShownChoice, now: ShownChoice): string | null {
-  if (before.modeHeard !== now.modeHeard) return now.modeHeard;
   if (before.model !== now.model) return words.modelChanged(now.model);
   if (before.effort !== now.effort) {
     return words.effortChanged(words.efforts[now.effort ?? 'default'] ?? '');
@@ -468,15 +462,15 @@ function changeHeard(before: ShownChoice, now: ShownChoice): string | null {
   return null;
 }
 
-function useChoiceAnnouncement({ modeHeard, model, effort }: ShownChoice): string {
+function useChoiceAnnouncement({ model, effort }: ShownChoice): string {
   const [heard, setHeard] = useState('');
-  const shown = useRef({ modeHeard, model, effort });
+  const shown = useRef({ model, effort });
   useEffect(() => {
     const before = shown.current;
-    shown.current = { modeHeard, model, effort };
+    shown.current = { model, effort };
     const change = changeHeard(before, shown.current);
     if (change !== null) setHeard(change);
-  }, [modeHeard, model, effort]);
+  }, [model, effort]);
   return heard;
 }
 
@@ -584,35 +578,7 @@ function WakeListeningButton({
   );
 }
 
-interface ModeButtonProps {
-  mode: ModeShown;
-  saving: boolean;
-  save: Save;
-  size?: IconButtonSize;
-  circleRow?: CircleRowPlace;
-}
-
-function ModeButton({ mode, saving, save, size = 'sm', circleRow }: ModeButtonProps) {
-  const { next } = mode;
-  return (
-    <IconButton
-      label={mode.label}
-      {...tooltipPropsOf(circleRow, mode.tooltip)}
-      size={size}
-      className={cx(PRESSED, READ_ONLY)}
-      aria-pressed={mode.automatic}
-      {...(next === null ? { 'aria-disabled': true } : {})}
-      disabled={saving}
-      onClick={() => {
-        if (next !== null) save({ autonomy: next });
-      }}
-    >
-      {mode.automatic ? <AutoModeIcon /> : <ManualModeIcon />}
-    </IconButton>
-  );
-}
-
-function ModeAnnouncement({ heard }: { heard: string }) {
+function ChoiceAnnouncement({ heard }: { heard: string }) {
   return (
     <span className="sr-only" aria-live="polite">
       {heard}
@@ -761,7 +727,6 @@ interface AssistantLayoutProps {
   saver: Saver;
   save: Save;
   choice: ModelChoice;
-  mode: ModeShown;
   handOver: HandOver;
   inTab: boolean;
   fillsWindow: boolean;
@@ -797,8 +762,7 @@ function CircleTopRow({ view, pointerInside, actions, choice, handOver, size }: 
 }
 
 function CircleBottomRow(props: CircleRowProps) {
-  const { view, settings, pointerInside, blocked, talkPress, actions, saver, save, size, mode } =
-    props;
+  const { view, settings, pointerInside, blocked, talkPress, actions, saver, save, size } = props;
   const { status } = view;
   const control = { settings, saving: saver.saving, save, size, circleRow: 'bottom' as const };
   return (
@@ -817,7 +781,6 @@ function CircleBottomRow(props: CircleRowProps) {
       />
       <WakeListeningButton {...control} />
       <StopButton status={status} actions={actions} size={size} circleRow="bottom" />
-      <ModeButton mode={mode} saving={saver.saving} save={save} size={size} circleRow="bottom" />
     </div>
   );
 }
@@ -922,7 +885,7 @@ function CompactAssistant(props: AssistantLayoutProps) {
             pending={view.status.pendingRequest}
             destination={place.pendingDestination}
           />
-          <ModeAnnouncement heard={heard} />
+          <ChoiceAnnouncement heard={heard} />
         </div>
       </div>
     </TouchScope>
@@ -1121,7 +1084,7 @@ function SpeechButtons(props: AssistantLayoutProps & VolumeToggle) {
 
 function FullControls(props: AssistantLayoutProps & VolumeToggle) {
   const { view, settings, pointerInside, blocked, talkPress, actions, saver, save, choice } = props;
-  const { inTab, handOver, mode } = props;
+  const { inTab, handOver } = props;
   const control = { settings, saving: saver.saving, save };
   return (
     <div
@@ -1140,7 +1103,6 @@ function FullControls(props: AssistantLayoutProps & VolumeToggle) {
       />
       <WakeListeningButton {...control} />
       <SpeechButtons {...props} />
-      <ModeButton mode={mode} saving={saver.saving} save={save} />
       {inTab ? <HandOverButton status={view.status} handOver={handOver} /> : null}
       <ModelAndEffort {...control} choice={choice} />
     </div>
@@ -1153,7 +1115,7 @@ function FullBelowControls(props: AssistantLayoutProps & VolumeToggle) {
   const controlsShown = shownWhen(props.inTab || pointerInside);
   return (
     <>
-      <ModeAnnouncement heard={heard} />
+      <ChoiceAnnouncement heard={heard} />
       {props.volumeOpen ? (
         <div className={cx(FADES_IN, controlsShown)}>
           <VolumePanel
@@ -1284,12 +1246,7 @@ function useAssistantInputs() {
     saver,
     actions,
   });
-  const mode = modeShownOf({
-    autonomy: settings.autonomy,
-    attached: view.status.projectConversation,
-  });
   const heard = useChoiceAnnouncement({
-    modeHeard: mode.heard,
     model: choice.modelLabel,
     effort: choice.effortShown,
   });
@@ -1303,7 +1260,6 @@ function useAssistantInputs() {
     actions,
     handOver,
     choice,
-    mode,
     heard,
     statusText: statusTextOf(window.location.search),
   };

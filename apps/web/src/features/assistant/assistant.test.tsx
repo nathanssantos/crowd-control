@@ -360,43 +360,61 @@ describe('the name as a watermark', () => {
   });
 });
 
-describe('the mode of the assistant', () => {
-  it('starts in the automatic mode when the person never chose one', () => {
-    renderFace();
-    expect(screen.getByRole('button', { name: 'Modo automático' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+describe('no mode control, on any surface', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    resizeTo(1024, 768);
   });
 
-  it('the mode button names the mode, switches it through the settings and the change is heard', async () => {
-    const { updateSettings, user, store } = renderFace({ settings: { autonomy: 'manual' } });
-    const button = screen.getByRole('button', { name: 'Modo manual' });
-    expect(button).toHaveAttribute('aria-pressed', 'false');
-    await user.click(button);
-    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { autonomy: 'auto' } });
-    act(() => {
-      store.getState().seedWorkspace({
-        ...store.getState().workspace,
-        settings: {
-          ...store.getState().workspace.settings,
-          assistant: { ...DEFAULT_ASSISTANT_SETTINGS, name: NAME, autonomy: 'auto' },
+  it.each([
+    ['panel', () => undefined],
+    ['tab', () => embedPage()],
+    [
+      'widget-full',
+      () => {
+        window.history.replaceState(null, '', '/assistant?surface=widget');
+        resizeTo(1280, 800);
+      },
+    ],
+    [
+      'widget-compact',
+      () => {
+        window.history.replaceState(null, '', '/assistant?surface=widget');
+        resizeTo(168, 168);
+      },
+    ],
+  ] as const)(
+    'the %s shows no mode button, alone or with a project conversation',
+    (surface, open) => {
+      open();
+      const { unmount } = renderFace({ settings: { autonomy: 'manual' } });
+      expect(document.documentElement.dataset.surface).toBe(surface);
+      expect(callButton()).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /modo/iu })).toBeNull();
+      unmount();
+      renderFace({
+        status: {
+          projectConversation: {
+            folder: '/projects/shop',
+            sessionId: 'p-1',
+            terminalId: null,
+            origin: 'running',
+            title: 'Ajustar o checkout',
+            canType: true,
+          },
         },
       });
-    });
-    expect(screen.getByRole('button', { name: 'Modo automático' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(screen.getByText('Modo automático ligado.')).toBeInTheDocument();
-  });
+      expect(callButton()).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /modo/iu })).toBeNull();
+    },
+  );
 
   it('each control has its own drawing, and the ear and the speaker change shape with their state', () => {
     const drawingOf = (control: HTMLElement) => control.querySelector('svg')?.innerHTML ?? '';
     const speaker = () => drawingOf(screen.getByRole('switch', { name: 'Voz' }));
     const { unmount } = renderFace({ wakeByVoice: false, settings: { voiceOn: false } });
-    const drawings = ['Ligação', WAKE_LISTENING, 'Calar', 'Volume e voz', 'Modo automático'].map(
-      (name) => drawingOf(screen.getByRole('button', { name })),
+    const drawings = ['Ligação', WAKE_LISTENING, 'Calar', 'Volume e voz'].map((name) =>
+      drawingOf(screen.getByRole('button', { name })),
     );
     const muted = speaker();
     expect(new Set([...drawings, muted]).size).toBe(drawings.length + 1);
@@ -847,99 +865,6 @@ describe('the conversation the voice follows, on the face', () => {
     });
     expect(screen.getByRole('button', { name: /^Modelo: Sonnet\. Essa conversa/u })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^Esforço: Alto\. Essa conversa/u })).toBeDisabled();
-  });
-});
-
-describe('the mode button with a project conversation attached', () => {
-  const READ_ONLY = 'O modo muda no próprio Claude Code, com shift+tab.';
-  const ATTACHED = {
-    folder: '/projects/shop',
-    sessionId: 'p-1',
-    terminalId: null,
-    origin: 'running' as const,
-    title: 'Ajustar o checkout',
-    canType: true,
-    optionsControl: 'typed' as const,
-  };
-  const modeButton = () => screen.getByRole('button', { name: /^Modo/u });
-  const seedConversation = (
-    store: ReturnType<typeof renderFace>['store'],
-    projectConversation: AssistantStatus['projectConversation'],
-  ) => {
-    act(() => {
-      store.getState().seedWorkspace({
-        ...store.getState().workspace,
-        assistant: { ...emptyAssistantView(), status: { ...IDLE, projectConversation } },
-      });
-    });
-  };
-
-  afterEach(backToTheBrowser);
-
-  it("shows the conversation's own Claude Code mode, not the assistant's setting, in the tab and in the circle", () => {
-    const { unmount } = renderFace({
-      settings: { autonomy: 'manual' },
-      status: { projectConversation: { ...ATTACHED, permissionMode: 'auto' } },
-    });
-    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: automático. ${READ_ONLY}`);
-    expect(modeButton()).toHaveAttribute('aria-pressed', 'true');
-    unmount();
-    inCircle();
-    renderFace({
-      settings: { autonomy: 'manual' },
-      status: { projectConversation: { ...ATTACHED, permissionMode: 'auto' } },
-    });
-    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: automático. ${READ_ONLY}`);
-  });
-
-  it('a mode switched in Claude Code shows on the button at once, and the change is heard', () => {
-    const { store } = renderFace({
-      status: { projectConversation: { ...ATTACHED, permissionMode: 'auto' } },
-    });
-    seedConversation(store, { ...ATTACHED, permissionMode: 'plan' });
-    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: plano. ${READ_ONLY}`);
-    expect(modeButton()).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText('Modo do Claude Code: plano.')).toBeInTheDocument();
-    seedConversation(store, { ...ATTACHED, permissionMode: 'acceptEdits' });
-    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: aceitar edições. ${READ_ONLY}`);
-    seedConversation(store, { ...ATTACHED, permissionMode: 'bypassPermissions' });
-    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: sem permissões. ${READ_ONLY}`);
-    expect(modeButton()).toHaveAttribute('aria-pressed', 'true');
-    seedConversation(store, { ...ATTACHED, permissionMode: 'default' });
-    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: padrão. ${READ_ONLY}`);
-  });
-
-  it('a mode not read yet, or one this screen does not know, says so by its name', () => {
-    const { store } = renderFace({ status: { projectConversation: ATTACHED } });
-    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: ainda não lido. ${READ_ONLY}`);
-    seedConversation(store, { ...ATTACHED, permissionMode: 'dontAsk' });
-    expect(modeButton()).toHaveAccessibleName(`Modo do Claude Code: dontAsk. ${READ_ONLY}`);
-  });
-
-  it("a click on it changes nothing: neither the assistant's setting nor the conversation", async () => {
-    const assistantProjectOptions = vi
-      .fn<ApiClient['assistantProjectOptions']>()
-      .mockResolvedValue(undefined);
-    const { updateSettings, user } = renderFace({
-      status: { projectConversation: { ...ATTACHED, permissionMode: 'default' } },
-      client: { assistantProjectOptions },
-    });
-    expect(modeButton()).toHaveAttribute('aria-disabled', 'true');
-    await user.click(modeButton());
-    expect(updateSettings).not.toHaveBeenCalled();
-    expect(assistantProjectOptions).not.toHaveBeenCalled();
-  });
-
-  it("detached, the button shows and switches the assistant's own mode again", async () => {
-    const { store, updateSettings, user } = renderFace({
-      settings: { autonomy: 'manual' },
-      status: { projectConversation: { ...ATTACHED, permissionMode: 'auto' } },
-    });
-    seedConversation(store, null);
-    const button = screen.getByRole('button', { name: 'Modo manual' });
-    expect(button).not.toHaveAttribute('aria-disabled');
-    await user.click(button);
-    expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { autonomy: 'auto' } });
   });
 });
 
@@ -1749,10 +1674,6 @@ describe('the native window of the helper', () => {
         text: 'Escutar "ei Case"',
         side: 'top',
       });
-      expect(await tooltipOf(screen.getByRole('button', { name: 'Modo automático' }))).toEqual({
-        text: 'Modo: automático',
-        side: 'top',
-      });
     },
   );
 
@@ -1772,11 +1693,11 @@ describe('the native window of the helper', () => {
       .map((button) => button.getAttribute('aria-label'));
 
   it.each([168, 300])(
-    'in the circle at %i points, Calar sits between wake listening and the mode, waits for a voice, and silences it',
+    'in the circle at %i points, Calar comes last, after wake listening, waits for a voice, and silences it',
     async (side) => {
       resizeTo(side, side);
       const { assistantStop, store, user } = renderFace({ status: { state: 'idle' } });
-      expect(circleRowNames()).toEqual(['Ligação', WAKE_LISTENING, 'Calar', 'Modo automático']);
+      expect(circleRowNames()).toEqual(['Ligação', WAKE_LISTENING, 'Calar']);
       expect(screen.getByRole('button', { name: 'Calar' })).toBeDisabled();
       act(() => {
         const workspace = store.getState().workspace;

@@ -664,8 +664,6 @@ export const messages = {
         on ? `Parar de escutar "${wakePhrase}"` : `Escutar "${wakePhrase}"`,
       stop: 'Calar',
       stopWork: 'Parar',
-      mode: (auto: boolean) => (auto ? 'Modo: automático' : 'Modo: manual'),
-      conversationMode: (mode: string) => `Modo do Claude Code: ${mode}`,
       model: (model: string) => `Modelo: ${model}`,
       effort: (effort: string) => `Esforço: ${effort.toLocaleLowerCase('pt-BR')}`,
       noEffort: 'Sem nível de esforço',
@@ -682,7 +680,6 @@ export const messages = {
         ? `Voz ligada, volume em ${String(percent)}%. Clique para desligar.`
         : 'Voz desligada: a resposta vem só em texto. Clique para ligar.',
     stopWork: 'Parar',
-    modeLabel: (auto: boolean) => (auto ? 'Modo automático' : 'Modo manual'),
     modelLabel: 'Modelo',
     effortLabel: 'Esforço',
     efforts: {
@@ -700,16 +697,6 @@ export const messages = {
     effortControl: (effort: string) => `Esforço: ${effort}`,
     modelChanged: (model: string) => `Modelo: ${model}. Vale a partir da próxima fala.`,
     effortChanged: (effort: string) => `Esforço: ${effort}. Vale a partir da próxima fala.`,
-    modeChanged: (auto: boolean) => (auto ? 'Modo automático ligado.' : 'Modo manual ligado.'),
-    conversationModes: {
-      default: 'padrão',
-      acceptEdits: 'aceitar edições',
-      plan: 'plano',
-      auto: 'automático',
-      bypassPermissions: 'sem permissões',
-    } as Record<string, string>,
-    conversationModeControl: (mode: string) => `Modo do Claude Code: ${mode}`,
-    conversationModeReadOnly: 'O modo muda no próprio Claude Code, com shift+tab.',
     percent: (value: number) => `${String(value)}%`,
     voiceOn: 'Voz',
     voiceOnDescription: 'Desligada, ele responde só em texto. Nada é sintetizado.',
