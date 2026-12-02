@@ -14,6 +14,7 @@ export interface Drawing {
   points: Float32Array;
   ink: Float32Array;
   seams: readonly Seam[];
+  inwardBound: Float32Array;
   fold: number;
   presence: number;
   calm: number;
@@ -95,6 +96,7 @@ export function pathUniformsOf(
     path[index * 4] = drawing.points[index * 2] ?? 0;
     path[index * 4 + 1] = drawing.points[index * 2 + 1] ?? 0;
     path[index * 4 + 2] = drawing.ink[index] ?? 0;
+    path[index * 4 + 3] = drawing.inwardBound[index] ?? 0;
   }
   const spacing = inkedSpacing(drawing);
   const middle = canvas.height / 2;

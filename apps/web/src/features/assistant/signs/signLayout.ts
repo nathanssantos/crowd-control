@@ -24,7 +24,12 @@ export interface PlacedPath {
   points: Float32Array;
   ink: Float32Array;
   seams: readonly Seam[];
+  inwardBound: Float32Array;
 }
+
+const NO_INWARD_BOUND = new Float32Array(PATH_POINTS);
+const LOOP_INWARD_SHARE_OF_RADIUS = 0.6;
+const LOOP_INWARD_TAPER_SHARE = 0.12;
 
 function signBoxOf(canvas: Canvas): number {
   return Math.min(canvas.width, canvas.height) * SIGN_SHARE_OF_SIDE;
@@ -42,7 +47,7 @@ export function placedLine(canvas: Canvas): PlacedPath {
     points[index * 2 + 1] = canvas.height / 2;
     ink[index] = index < PATH_POINTS - 1 ? 1 : 0;
   }
-  return { points, ink, seams: [] };
+  return { points, ink, seams: [], inwardBound: NO_INWARD_BOUND };
 }
 
 function insideEllipse(path: ResampledPath, canvas: Canvas): number {
@@ -64,7 +69,7 @@ export function placedSign(path: ResampledPath, canvas: Canvas): PlacedPath {
     points[index * 2] = canvas.width / 2 + (path.points[index * 2] ?? 0) * scale;
     points[index * 2 + 1] = canvas.height / 2 + (path.points[index * 2 + 1] ?? 0) * scale;
   }
-  return { points, ink: path.ink, seams: path.seams };
+  return { points, ink: path.ink, seams: path.seams, inwardBound: NO_INWARD_BOUND };
 }
 
 interface FigureFrame {
@@ -118,6 +123,43 @@ function figurePath(figure: RestingFigure, canvas: Canvas): SignPath {
   return { fit: 'symbol', motion: 'still', width: canvas.width, height: canvas.height, strokes };
 }
 
+function spotOf(points: Float32Array, index: number): readonly [number, number] {
+  return [points[index * 2] ?? 0, points[index * 2 + 1] ?? 0];
+}
+
+function inwardBoundOf({ points, seams }: ResampledPath): Float32Array {
+  const bound = new Float32Array(PATH_POINTS);
+  const lastPoint = PATH_POINTS - 1;
+  for (const seam of seams) {
+    const first = Math.ceil(seam.opens * lastPoint);
+    const last = Math.floor(seam.closes * lastPoint);
+    let centerX = 0;
+    let centerY = 0;
+    for (let index = first; index <= last; index += 1) {
+      const [x, y] = spotOf(points, index);
+      centerX += x / (last - first + 1);
+      centerY += y / (last - first + 1);
+    }
+    let radius = 0;
+    for (let index = first; index <= last; index += 1) {
+      const [x, y] = spotOf(points, index);
+      radius += Math.hypot(x - centerX, y - centerY) / (last - first + 1);
+    }
+    for (let index = first; index <= last; index += 1) {
+      const [x, y] = spotOf(points, index);
+      const [beforeX, beforeY] = spotOf(points, Math.max(index - 1, first));
+      const [afterX, afterY] = spotOf(points, Math.min(index + 1, last));
+      const turn = (afterX - beforeX) * (centerY - y) - (afterY - beforeY) * (centerX - x);
+      const fromEnd = Math.min(index - first, last - index) / (last - first);
+      const taper = Math.min(fromEnd / LOOP_INWARD_TAPER_SHARE, 1);
+      bound[index] =
+        (Math.sign(turn) * taper * taper * (3 - 2 * taper)) /
+        (radius * LOOP_INWARD_SHARE_OF_RADIUS);
+    }
+  }
+  return bound;
+}
+
 const placedFigures = new Map<string, PlacedPath>();
 
 export function placedFigure(figure: RestingFigure, canvas: Canvas): PlacedPath {
@@ -125,7 +167,12 @@ export function placedFigure(figure: RestingFigure, canvas: Canvas): PlacedPath 
   const known = placedFigures.get(key);
   if (known !== undefined) return known;
   const path = resampled(figurePath(figure, canvas));
-  const placed = { points: path.points, ink: path.ink, seams: path.seams };
+  const placed = {
+    points: path.points,
+    ink: path.ink,
+    seams: path.seams,
+    inwardBound: inwardBoundOf(path),
+  };
   placedFigures.set(key, placed);
   return placed;
 }
@@ -145,5 +192,5 @@ export function bobbed(placed: PlacedPath, { path, canvas, time }: Bobbing): Pla
     points[index * 2 + 1] =
       (points[index * 2 + 1] ?? 0) + lift * Math.sin(time * BOB_SPEED - stroke * BOB_STAGGER);
   }
-  return { points, ink: placed.ink, seams: placed.seams };
+  return { points, ink: placed.ink, seams: placed.seams, inwardBound: placed.inwardBound };
 }

@@ -91,3 +91,14 @@ export function seamUniformsOf(seams: readonly Seam[]): Float32Array {
   });
   return uniforms;
 }
+
+export const INWARD_KNEE_SHARE = 0.5;
+
+export function boundedLift(lift: number, inwardBound: number): number {
+  if (inwardBound === 0 || lift * inwardBound <= 0) return lift;
+  const limit = 1 / Math.abs(inwardBound);
+  const knee = limit * INWARD_KNEE_SHARE;
+  const size = Math.abs(lift);
+  if (size <= knee) return lift;
+  return Math.sign(lift) * (knee + (limit - knee) * Math.tanh((size - knee) / (limit - knee)));
+}

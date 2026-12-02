@@ -204,6 +204,11 @@ export function resolvedShape(
   for (let index = 0; index < PATH_POINTS * 2; index += 1) {
     points[index] = (from.points[index] ?? 0) * keep + (to.points[index] ?? 0) * shape.amount;
   }
+  const inwardBound = new Float32Array(PATH_POINTS);
+  for (let index = 0; index < PATH_POINTS; index += 1) {
+    inwardBound[index] =
+      (from.inwardBound[index] ?? 0) * keep + (to.inwardBound[index] ?? 0) * shape.amount;
+  }
   for (let index = 0; index < PATH_POINTS; index += 1) {
     ink[index] = litInBend((from.ink[index] ?? 0) * keep + (to.ink[index] ?? 0) * shape.amount);
   }
@@ -211,6 +216,7 @@ export function resolvedShape(
     points,
     ink,
     seams: blendedSeams(from.seams, { to: to.seams, amount: shape.amount }),
+    inwardBound,
     fold: from.fold * keep + to.fold * shape.amount,
   };
 }
