@@ -166,10 +166,7 @@ function PendingRequestButtons({ onSend, onCancel, size = 'sm', circleRow }: Pen
     <>
       <IconButton
         label={words.sendNow}
-        {...tooltipPropsOf(circleRow, {
-          long: words.sendNowHint,
-          short: words.circleHints.sendNow,
-        })}
+        {...tooltipPropsOf(circleRow, words.tooltips.sendNow)}
         size={size}
         onClick={onSend}
       >
@@ -177,10 +174,7 @@ function PendingRequestButtons({ onSend, onCancel, size = 'sm', circleRow }: Pen
       </IconButton>
       <IconButton
         label={words.cancelRequest}
-        {...tooltipPropsOf(circleRow, {
-          long: words.cancelRequestHint,
-          short: words.circleHints.cancelRequest,
-        })}
+        {...tooltipPropsOf(circleRow, words.tooltips.cancelRequest)}
         size={size}
         onClick={onCancel}
       >

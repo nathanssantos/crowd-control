@@ -9,7 +9,6 @@ export interface ModeShown {
   automatic: boolean;
   label: string;
   tooltip: string;
-  circleTooltip: string;
   heard: string;
   next: Autonomy | null;
 }
@@ -19,16 +18,10 @@ function assistantModeShown(autonomy: Autonomy): ModeShown {
   return {
     automatic,
     label: words.modeLabel(automatic),
-    tooltip: words.modeHint(automatic),
-    circleTooltip: words.circleHints.mode(automatic),
+    tooltip: words.tooltips.mode(automatic),
     heard: words.modeChanged(automatic),
     next: automatic ? 'manual' : 'auto',
   };
-}
-
-function conversationModeHintOf(permissionMode: string | null): string {
-  if (permissionMode === null) return words.conversationModeNotReadYet;
-  return words.conversationModeHints[permissionMode] ?? words.conversationModeElse(permissionMode);
 }
 
 function conversationModeShown(permissionMode: string | null): ModeShown {
@@ -40,8 +33,7 @@ function conversationModeShown(permissionMode: string | null): ModeShown {
   return {
     automatic: permissionMode !== null && AUTOMATIC_PERMISSION_MODES.has(permissionMode),
     label: words.readOnlyControl(control, words.conversationModeReadOnly),
-    tooltip: `${conversationModeHintOf(permissionMode)} ${words.conversationModeReadOnly}`,
-    circleTooltip: words.circleHints.conversationMode(name),
+    tooltip: words.tooltips.conversationMode(name),
     heard: `${control}.`,
     next: null,
   };

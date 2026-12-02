@@ -656,19 +656,12 @@ export const messages = {
       unavailable: 'Indisponível',
     },
     call: 'Ligação',
-    callHint: (open: boolean) =>
-      open
-        ? 'Ligação aberta: fale à vontade. Clique para encerrar.'
-        : 'Toque para ligar, ou segure para falar uma frase.',
     wakeListening: wakeListeningLabel,
-    wakeListeningHint: ({ on, wakePhrase }: { on: boolean; wakePhrase: string }) =>
-      on
-        ? `Escutando o "${sentenceStart(wakePhrase)}". Clique para parar de escutar.`
-        : `Não está escutando: o microfone fica fechado. Clique para escutar o "${sentenceStart(wakePhrase)}".`,
     stop: 'Calar',
-    circleHints: {
+    tooltips: {
       call: (open: boolean) => (open ? 'Desligar' : 'Ligar'),
-      wakeListening: (on: boolean) => (on ? 'Parar de escutar' : 'Escutar'),
+      wakeListening: ({ on, wakePhrase }: { on: boolean; wakePhrase: string }) =>
+        on ? `Parar de escutar "${wakePhrase}"` : `Escutar "${wakePhrase}"`,
       stop: 'Calar',
       stopWork: 'Parar',
       mode: (auto: boolean) => (auto ? 'Modo: automático' : 'Modo: manual'),
@@ -688,14 +681,8 @@ export const messages = {
       on
         ? `Voz ligada, volume em ${String(percent)}%. Clique para desligar.`
         : 'Voz desligada: a resposta vem só em texto. Clique para ligar.',
-    stopHint: 'Calar a voz.',
     stopWork: 'Parar',
-    stopWorkHint: (name: string) => `Parar: cala a voz e interrompe o que ${name} está fazendo.`,
     modeLabel: (auto: boolean) => (auto ? 'Modo automático' : 'Modo manual'),
-    modeHint: (auto: boolean) =>
-      auto
-        ? 'Automático: você pede, ele faz. Só para no que é arriscado ou fora do pedido. Clique para o manual.'
-        : 'Manual: cada ação pede o seu sim. Clique para o automático.',
     modelLabel: 'Modelo',
     effortLabel: 'Esforço',
     efforts: {
@@ -710,12 +697,7 @@ export const messages = {
     notReadYet: 'ainda não lido',
     optionsReadOnly: 'Essa conversa roda fora do VS Code: o modelo e o esforço não mudam daqui.',
     readOnlyControl: (control: string, reason: string) => `${control}. ${reason}`,
-    modelHint: (model: string, next: string) => `Modelo: ${model}. Clique para ${next}.`,
     effortControl: (effort: string) => `Esforço: ${effort}`,
-    effortHint: (effort: string, next: string) => `Esforço: ${effort}. Clique para ${next}.`,
-    effortNotAccepted: (model: string) =>
-      `${model} não aceita o esforço escolhido; vale o padrão dele.`,
-    noEffort: (model: string) => `${model} não tem nível de esforço.`,
     modelChanged: (model: string) => `Modelo: ${model}. Vale a partir da próxima fala.`,
     effortChanged: (effort: string) => `Esforço: ${effort}. Vale a partir da próxima fala.`,
     modeChanged: (auto: boolean) => (auto ? 'Modo automático ligado.' : 'Modo manual ligado.'),
@@ -726,16 +708,6 @@ export const messages = {
       auto: 'automático',
       bypassPermissions: 'sem permissões',
     } as Record<string, string>,
-    conversationModeHints: {
-      default: 'Claude Code no modo padrão: cada ação pede o seu sim.',
-      acceptEdits:
-        'Claude Code aceitando edições: muda os arquivos sem perguntar, e o resto pede o seu sim.',
-      plan: 'Claude Code no modo de plano: lê e planeja, sem mudar nada.',
-      auto: 'Claude Code no modo automático: faz, e só para no que é arriscado.',
-      bypassPermissions: 'Claude Code sem permissões: faz tudo sem perguntar.',
-    } as Record<string, string>,
-    conversationModeElse: (mode: string) => `Claude Code no modo ${mode}.`,
-    conversationModeNotReadYet: 'O modo do Claude Code ainda não foi lido.',
     conversationModeControl: (mode: string) => `Modo do Claude Code: ${mode}`,
     conversationModeReadOnly: 'O modo muda no próprio Claude Code, com shift+tab.',
     percent: (value: number) => `${String(value)}%`,
@@ -744,12 +716,10 @@ export const messages = {
     voiceOff: 'Sem voz: a resposta vem só em texto.',
     openInClaudeCode: 'Abrir no Claude Code',
     openInClaudeCodeFromCircle: 'Abrir no Claude Code',
-    openingInClaudeCode: 'Abrindo no Claude Code…',
     openInClaudeCodeFailed: 'A conversa não abriu no Claude Code.',
     runInTerminal: 'Rode este comando num terminal para abrir a conversa:',
     noVsCodeWindow:
       'Nenhuma janela do VS Code com a extensão respondeu. Rode este comando num terminal para abrir a conversa:',
-    handedOver: 'Também aberta no Claude Code. O que você fala ou digita aparece nos dois lugares.',
     showTerminal: 'Mostrar o terminal',
     itemsTitle: 'Esperando a sua autorização',
     itemAuthorize: 'Pede autorização',
@@ -767,9 +737,7 @@ export const messages = {
       `na conversa ${title} do projeto ${project}`,
     pendingTitle: 'Pedido esperando',
     sendNow: 'Mandar agora',
-    sendNowHint: 'Mandar agora (Enter)',
     cancelRequest: 'Cancelar o pedido',
-    cancelRequestHint: 'Cancelar o pedido (Esc)',
     pendingTo: (project: string, title: string | null) =>
       title === null
         ? `para o projeto ${project}`

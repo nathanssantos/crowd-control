@@ -6,15 +6,10 @@ export const ICON_HALO =
 
 export type CircleRowPlace = 'top' | 'bottom';
 
-export interface Hints {
-  long: string | true;
-  short: string;
-}
-
-export function tooltipPropsOf(row: CircleRowPlace | undefined, { long, short }: Hints) {
-  if (row === undefined) return { tooltip: long };
+export function tooltipPropsOf(row: CircleRowPlace | undefined, tooltip: string) {
+  if (row === undefined) return { tooltip, tooltipOptions: { fitsWindow: true } };
   return {
-    tooltip: short,
+    tooltip,
     tooltipOptions: {
       side: row === 'top' ? ('bottom' as const) : ('top' as const),
       fitsWindow: true,

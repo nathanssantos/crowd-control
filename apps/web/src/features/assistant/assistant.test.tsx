@@ -116,9 +116,7 @@ function resizeTo(width: number, height: number) {
 const WAKE_LISTENING = `Escutar o "Ei ${NAME}"`;
 const callButton = () => screen.getByRole('button', { name: 'Ligação' });
 
-const STOP_WORK_HINT = `Parar: cala a voz e interrompe o que ${NAME} está fazendo.`;
-
-async function renderWithItsOwnTurnRunning(stopWorkHint: string | RegExp = STOP_WORK_HINT) {
+async function renderWithItsOwnTurnRunning() {
   const assistantInterrupt = vi.fn<ApiClient['assistantInterrupt']>().mockResolvedValue(undefined);
   const rendered = renderFace({
     status: { state: 'thinking', rootTurnRunning: true },
@@ -128,7 +126,7 @@ async function renderWithItsOwnTurnRunning(stopWorkHint: string | RegExp = STOP_
   const stopWork = screen.getByRole('button', { name: 'Parar' });
   expect(stopWork).toBeEnabled();
   stopWork.focus();
-  expect(await screen.findByRole('tooltip')).toHaveTextContent(stopWorkHint);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Parar$/);
   return { ...rendered, assistantInterrupt, stopWork };
 }
 const wakeListeningButton = () => screen.getByRole('button', { name: WAKE_LISTENING });
@@ -195,29 +193,25 @@ describe('the face of the assistant', () => {
     });
   });
 
-  it('Calar says only that it silences the voice', async () => {
+  it('Calar says only Calar', async () => {
     renderFace({ status: { state: 'speaking' } });
     const stop = screen.getByRole('button', { name: 'Calar' });
     stop.focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Calar a voz\.$/);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Calar$/);
   });
 
-  it('with no call the call button is not pressed and says how to call or speak one phrase', async () => {
+  it('with no call the call button is not pressed and says Ligar', async () => {
     renderFace({ status: { conversation: 'asleep' } });
     expect(callButton()).toHaveAttribute('aria-pressed', 'false');
     callButton().focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Toque para ligar, ou segure para falar uma frase.',
-    );
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Ligar$/);
   });
 
-  it('during a call the call button is pressed and says how to hang up', async () => {
+  it('during a call the call button is pressed and says Desligar', async () => {
     renderFace({ status: { conversation: 'open' } });
     expect(callButton()).toHaveAttribute('aria-pressed', 'true');
     callButton().focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Ligação aberta: fale à vontade. Clique para encerrar.',
-    );
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Desligar$/);
   });
 
   it('the call button draws a phone, and another drawing while the call is on', () => {
@@ -237,24 +231,20 @@ describe('the face of the assistant', () => {
     expect(assistantTalk).toHaveBeenCalledWith('press');
   });
 
-  it('wake listening off: the button is not pressed, says the microphone is closed, and turns the setting on', async () => {
+  it('wake listening off: the button is not pressed, says Escutar with the wake phrase, and turns the setting on', async () => {
     const { updateSettings, user } = renderFace({ wakeByVoice: false });
     expect(wakeListeningButton()).toHaveAttribute('aria-pressed', 'false');
     wakeListeningButton().focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      `Não está escutando: o microfone fica fechado. Clique para escutar o "Ei ${NAME}".`,
-    );
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Escutar "ei Case"$/);
     await user.click(wakeListeningButton());
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { wakeByVoice: true } });
   });
 
-  it('wake listening on: the button is pressed, says what it listens for, and turns the setting off', async () => {
+  it('wake listening on: the button is pressed, says Parar de escutar with the wake phrase, and turns the setting off', async () => {
     const { updateSettings, user } = renderFace({ wakeByVoice: true });
     expect(wakeListeningButton()).toHaveAttribute('aria-pressed', 'true');
     wakeListeningButton().focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      `Escutando o "Ei ${NAME}". Clique para parar de escutar.`,
-    );
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Parar de escutar "ei Case"$/);
     await user.click(wakeListeningButton());
     expect(updateSettings).toHaveBeenLastCalledWith({ assistant: { wakeByVoice: false } });
   });
@@ -262,6 +252,15 @@ describe('the face of the assistant', () => {
   it('the wake listening button is built from the configured name and wake phrase', () => {
     renderFace({ settings: { name: 'Nina', wakePhrases: ['olá {nome}'] } });
     expect(screen.getByRole('button', { name: 'Escutar o "Olá Nina"' })).toBeInTheDocument();
+  });
+
+  it('the wake listening tooltip names the first configured wake phrase with the configured name', async () => {
+    renderFace({
+      settings: { name: 'Nina', wakePhrases: ['olá {nome}', 'ei {nome}'] },
+      wakeByVoice: true,
+    });
+    screen.getByRole('button', { name: 'Escutar o "Olá Nina"' }).focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Parar de escutar "olá Nina"$/);
   });
 
   it('stop only works while it speaks', () => {
@@ -275,7 +274,7 @@ describe('the face of the assistant', () => {
     expect(assistantStop).toHaveBeenCalledTimes(1);
   });
 
-  it('while its own turn runs, the stop button becomes Parar, says it interrupts what the assistant is doing, and a click interrupts', async () => {
+  it('while its own turn runs, the stop button becomes Parar, says Parar, and a click interrupts', async () => {
     const { assistantInterrupt, assistantStop, stopWork, user } =
       await renderWithItsOwnTurnRunning();
     await user.click(stopWork);
@@ -1587,6 +1586,106 @@ describe('the conversation in Claude Code', () => {
   });
 });
 
+const FULL_SURFACES = {
+  panel: () => undefined,
+  tab: () => {
+    embedPage();
+  },
+  'widget-full': () => {
+    window.history.replaceState(null, '', '/assistant?surface=widget');
+    resizeTo(1280, 800);
+  },
+};
+
+async function hoveredTooltipOf(button: HTMLElement) {
+  fireEvent.pointerEnter(button);
+  const text = (await screen.findByRole('tooltip')).textContent;
+  fireEvent.pointerLeave(button);
+  await waitFor(() => {
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+  return text;
+}
+
+describe.each(Object.keys(FULL_SURFACES) as (keyof typeof FULL_SURFACES)[])(
+  'the short tooltips on the %s',
+  (surface) => {
+    beforeEach(() => {
+      FULL_SURFACES[surface]();
+    });
+
+    afterEach(() => {
+      window.history.replaceState(null, '', '/');
+      resizeTo(1024, 768);
+    });
+
+    it('with no call, nothing heard and a voice speaking: Ligar, Escutar, Calar and Abrir no Claude Code', async () => {
+      renderFace({ status: { state: 'speaking', conversation: 'asleep' }, wakeByVoice: false });
+      expect(document.documentElement.dataset.surface).toBe(surface);
+      expect(await hoveredTooltipOf(callButton())).toBe('Ligar');
+      expect(await hoveredTooltipOf(wakeListeningButton())).toBe('Escutar "ei Case"');
+      expect(await hoveredTooltipOf(screen.getByRole('button', { name: 'Calar' }))).toBe('Calar');
+      expect(
+        await hoveredTooltipOf(screen.getByRole('button', { name: 'Abrir no Claude Code' })),
+      ).toBe('Abrir no Claude Code');
+    });
+
+    it('during a call, listening, with its own turn running: Desligar, Parar de escutar and Parar', async () => {
+      renderFace({
+        status: { state: 'thinking', conversation: 'open', rootTurnRunning: true },
+        wakeByVoice: true,
+      });
+      expect(await hoveredTooltipOf(callButton())).toBe('Desligar');
+      expect(await hoveredTooltipOf(wakeListeningButton())).toBe('Parar de escutar "ei Case"');
+      expect(await hoveredTooltipOf(screen.getByRole('button', { name: 'Parar' }))).toBe('Parar');
+    });
+
+    it('while it opens in Claude Code the button says Abrindo no Claude Code', async () => {
+      const { user } = renderFace({
+        client: { assistantOpenInClaudeCode: () => new Promise(() => undefined) },
+      });
+      await user.click(screen.getByRole('button', { name: 'Abrir no Claude Code' }));
+      expect(
+        await hoveredTooltipOf(screen.getByRole('button', { name: 'Abrir no Claude Code' })),
+      ).toBe('Abrindo no Claude Code');
+    });
+
+    it('also open in Claude Code, the terminal button says Aberta no Claude Code', async () => {
+      renderFace({ status: { state: 'idle', handedOverTo: 't1' } });
+      expect(
+        await hoveredTooltipOf(screen.getByRole('button', { name: 'Mostrar o terminal' })),
+      ).toBe('Aberta no Claude Code');
+    });
+
+    it('a request waiting says Mandar agora and Cancelar', async () => {
+      renderFace({
+        status: {
+          projectConversation: {
+            folder: '/projects/shop',
+            sessionId: 'p-1',
+            terminalId: 't-9',
+            origin: 'running',
+            title: 'Ajustar o checkout',
+            canType: true,
+          },
+          pendingRequest: {
+            id: 'pending-1',
+            text: 'roda os testes',
+            sendsAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        },
+      });
+      const pending = screen.getByRole('region', { name: 'Pedido esperando' });
+      expect(
+        await hoveredTooltipOf(within(pending).getByRole('button', { name: 'Mandar agora' })),
+      ).toBe('Mandar agora');
+      expect(
+        await hoveredTooltipOf(within(pending).getByRole('button', { name: 'Cancelar o pedido' })),
+      ).toBe('Cancelar');
+    });
+  },
+);
+
 describe('the native window of the helper', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/assistant?surface=widget');
@@ -1646,7 +1745,10 @@ describe('the native window of the helper', () => {
         { text: 'Abrir no Claude Code', side: 'bottom' },
       );
       expect(await tooltipOf(callButton())).toEqual({ text: 'Ligar', side: 'top' });
-      expect(await tooltipOf(wakeListeningButton())).toEqual({ text: 'Escutar', side: 'top' });
+      expect(await tooltipOf(wakeListeningButton())).toEqual({
+        text: 'Escutar "ei Case"',
+        side: 'top',
+      });
       expect(await tooltipOf(screen.getByRole('button', { name: 'Modo automático' }))).toEqual({
         text: 'Modo: automático',
         side: 'top',
@@ -1659,7 +1761,7 @@ describe('the native window of the helper', () => {
     renderFace({ status: { state: 'idle', conversation: 'open' }, wakeByVoice: true });
     expect(await tooltipOf(callButton())).toEqual({ text: 'Desligar', side: 'top' });
     expect(await tooltipOf(screen.getByRole('button', { name: /^Escutar o/ }))).toEqual({
-      text: 'Parar de escutar',
+      text: 'Parar de escutar "ei Case"',
       side: 'top',
     });
   });
@@ -1696,7 +1798,7 @@ describe('the native window of the helper', () => {
   it('in the circle, while its own turn runs, the stop button becomes Parar and a click interrupts', async () => {
     resizeTo(168, 168);
     const { assistantInterrupt, assistantStop, stopWork, user } =
-      await renderWithItsOwnTurnRunning(/^Parar$/);
+      await renderWithItsOwnTurnRunning();
     expect(stopWork).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(assistantInterrupt).toHaveBeenCalledTimes(1);

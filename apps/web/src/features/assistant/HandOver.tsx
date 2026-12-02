@@ -17,18 +17,11 @@ interface OpenInClaudeCodeButtonProps {
   handedOverTo: { terminalId: string; showCommand: (terminalId: string) => void } | null;
 }
 
-function handedOverTooltipOf(circleRow: CircleRowPlace | undefined) {
-  return tooltipPropsOf(circleRow, {
-    long: words.handedOver,
-    short: words.circleHints.handedOver,
-  });
-}
-
 function openTooltipOf(circleRow: CircleRowPlace | undefined, waiting: boolean) {
-  return tooltipPropsOf(circleRow, {
-    long: waiting ? words.openingInClaudeCode : true,
-    short: waiting ? words.circleHints.openingInClaudeCode : words.circleHints.openInClaudeCode,
-  });
+  return tooltipPropsOf(
+    circleRow,
+    waiting ? words.tooltips.openingInClaudeCode : words.tooltips.openInClaudeCode,
+  );
 }
 
 export function OpenInClaudeCodeButton({
@@ -39,7 +32,7 @@ export function OpenInClaudeCodeButton({
   size = 'sm',
   circleRow,
 }: OpenInClaudeCodeButtonProps) {
-  const handedOverTooltip = handedOverTooltipOf(circleRow);
+  const handedOverTooltip = tooltipPropsOf(circleRow, words.tooltips.handedOver);
   if (handedOverTo !== null && offWhileHandedOver) {
     return (
       <IconButton label={words.openInClaudeCode} {...handedOverTooltip} size={size} disabled>

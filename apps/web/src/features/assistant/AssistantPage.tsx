@@ -449,15 +449,8 @@ function controlNameOf(choice: ModelChoice, control: string): string {
 type ModelChoice = ReturnType<typeof useModelChoice>;
 
 function effortTooltipOf(choice: ModelChoice): string {
-  const { currentModel, modelLabel, nextEffort } = choice;
-  if (currentModel?.effortLevels.length === 0) return words.noEffort(modelLabel);
-  const hint = words.effortHint(effortLabelOf(choice), effortNameOf(nextEffort));
-  return choice.effortAccepted ? hint : `${hint} ${words.effortNotAccepted(modelLabel)}`;
-}
-
-function effortCircleTooltipOf(choice: ModelChoice): string {
-  if (choice.currentModel?.effortLevels.length === 0) return words.circleHints.noEffort;
-  return words.circleHints.effort(effortLabelOf(choice));
+  if (choice.currentModel?.effortLevels.length === 0) return words.tooltips.noEffort;
+  return words.tooltips.effort(effortLabelOf(choice));
 }
 
 interface ShownChoice {
@@ -548,10 +541,7 @@ function CallButton({ status, blocked, talkPress, talk, size = 'sm', circleRow }
   return (
     <IconButton
       label={words.call}
-      {...tooltipPropsOf(circleRow, {
-        long: words.callHint(open),
-        short: words.circleHints.call(open),
-      })}
+      {...tooltipPropsOf(circleRow, words.tooltips.call(open))}
       size={size}
       className={cx('touch-none select-none', RECORDING)}
       aria-pressed={open || status.talk === 'hold'}
@@ -580,10 +570,7 @@ function WakeListeningButton({
   return (
     <IconButton
       label={words.wakeListening(wakePhrase)}
-      {...tooltipPropsOf(circleRow, {
-        long: words.wakeListeningHint({ on, wakePhrase }),
-        short: words.circleHints.wakeListening(on),
-      })}
+      {...tooltipPropsOf(circleRow, words.tooltips.wakeListening({ on, wakePhrase }))}
       size={size}
       className={PRESSED}
       aria-pressed={on}
@@ -610,7 +597,7 @@ function ModeButton({ mode, saving, save, size = 'sm', circleRow }: ModeButtonPr
   return (
     <IconButton
       label={mode.label}
-      {...tooltipPropsOf(circleRow, { long: mode.tooltip, short: mode.circleTooltip })}
+      {...tooltipPropsOf(circleRow, mode.tooltip)}
       size={size}
       className={cx(PRESSED, READ_ONLY)}
       aria-pressed={mode.automatic}
@@ -648,10 +635,7 @@ function ModelCycle({ choice, size = 'sm', circleRow }: ChoiceControlProps) {
   return (
     <IconButton
       label={controlNameOf(choice, words.modelControl(modelLabel))}
-      {...tooltipPropsOf(circleRow, {
-        long: words.modelHint(modelLabel, nextModel?.label ?? modelLabel),
-        short: words.circleHints.model(modelLabel),
-      })}
+      {...tooltipPropsOf(circleRow, words.tooltips.model(modelLabel))}
       size={size}
       disabled={choiceLocked(choice)}
       onClick={() => {
@@ -667,10 +651,7 @@ function EffortCycle({ choice, size = 'sm', circleRow }: ChoiceControlProps) {
   return (
     <IconButton
       label={controlNameOf(choice, words.effortControl(effortLabelOf(choice)))}
-      {...tooltipPropsOf(circleRow, {
-        long: effortTooltipOf(choice),
-        short: effortCircleTooltipOf(choice),
-      })}
+      {...tooltipPropsOf(circleRow, effortTooltipOf(choice))}
       size={size}
       disabled={choiceLocked(choice) || choice.effortChoices.length < 2}
       onClick={() => {
@@ -835,13 +816,7 @@ function CircleBottomRow(props: CircleRowProps) {
         circleRow="bottom"
       />
       <WakeListeningButton {...control} />
-      <StopButton
-        status={status}
-        name={settings.name}
-        actions={actions}
-        size={size}
-        circleRow="bottom"
-      />
+      <StopButton status={status} actions={actions} size={size} circleRow="bottom" />
       <ModeButton mode={mode} saving={saver.saving} save={save} size={size} circleRow="bottom" />
     </div>
   );
@@ -1114,21 +1089,17 @@ function SpeakerSplitButton({
 
 interface StopButtonProps {
   status: AssistantStatus;
-  name: string;
   actions: Actions;
   size?: IconButtonSize;
   circleRow?: CircleRowPlace;
 }
 
-function StopButton({ status, name, actions, size = 'sm', circleRow }: StopButtonProps) {
+function StopButton({ status, actions, size = 'sm', circleRow }: StopButtonProps) {
   const stopsWork = status.rootTurnRunning;
   return (
     <IconButton
       label={stopsWork ? words.stopWork : words.stop}
-      {...tooltipPropsOf(circleRow, {
-        long: stopsWork ? words.stopWorkHint(name) : words.stopHint,
-        short: stopsWork ? words.circleHints.stopWork : words.circleHints.stop,
-      })}
+      {...tooltipPropsOf(circleRow, stopsWork ? words.tooltips.stopWork : words.tooltips.stop)}
       size={size}
       disabled={!stopsWork && status.state !== 'speaking'}
       onClick={stopsWork ? actions.interrupt : actions.stop}
@@ -1139,10 +1110,10 @@ function StopButton({ status, name, actions, size = 'sm', circleRow }: StopButto
 }
 
 function SpeechButtons(props: AssistantLayoutProps & VolumeToggle) {
-  const { view, settings, actions } = props;
+  const { view, actions } = props;
   return (
     <>
-      <StopButton status={view.status} name={settings.name} actions={actions} />
+      <StopButton status={view.status} actions={actions} />
       <SpeakerSplitButton {...props} />
     </>
   );

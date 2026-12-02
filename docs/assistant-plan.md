@@ -513,12 +513,15 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   - After the call, the microphone follows wake listening: only the wake phrase, or closed.
   - There is no mute control anymore. The status `muted` means nothing keeps the microphone open. The mute route and
     the assistant's own "stop hearing" tool turn wake listening off and hang up.
-  - The hints are built from the configured name and wake phrase.
+  - The name of the wake listening button is built from the configured name and wake phrase.
 - **The face buttons are discreet (decided):** icon only, small, with no label and no fill, with the tooltip on hover.
   The name of each one still exists for screen readers.
 - **In the compact circle the tooltips are short (decided on 01/12/2026):** a few words, with no period ("Ligar",
   "Calar", "Modo: automático"). The top row opens its tooltips below the button and the bottom row above, toward the
-  middle, always inside the window. The other formats keep the full hints.
+  middle, always inside the window.
+- **The same short tooltips on every format (decided on 01/12/2026):** the tab, the side panel and the large window
+  show the same words as the circle for the same button, keeping their own placement and never cut by the window. The
+  long sentence hints are gone. The names for screen readers do not change.
 - **In the circle, send and cancel of a waiting request are buttons like the others (decided on 01/12/2026):** same
   size, same halo, no background of their own.
 - **Each button has its own drawing (decided on 28/11/2026).** The microphone is the call. The ear is wake
