@@ -198,18 +198,6 @@ final class AssistantWindowController: NSObject, NSWindowDelegate, WKNavigationD
         onChange?(state())
     }
 
-    var seen: Bool {
-        guard visible else { return false }
-        return offscreen || active.occlusionState.contains(.visible)
-    }
-
-    func reopen() {
-        guard currentURL != nil else { return }
-        visible = true
-        present()
-        changed()
-    }
-
     func takeKeyboard() {
         guard mode == .widget, visible else { return }
         widget.takesKeyboard = true
@@ -300,16 +288,6 @@ extension AssistantWindowController {
             bringTheWindowToThePerson()
         }
         applyMouse()
-    }
-
-    func bringTheWindowToThePerson() {
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        let elsewhere = !fullScreen && !window.isOnActiveSpace
-        let kept = window.collectionBehavior
-        if elsewhere { window.collectionBehavior = kept.union(.moveToActiveSpace) }
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
-        if elsewhere { window.collectionBehavior = kept }
     }
 
     func applyLevel() {
