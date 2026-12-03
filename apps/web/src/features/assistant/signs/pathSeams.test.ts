@@ -11,7 +11,7 @@ import {
 import { pathUniformsOf } from './pathUniforms.ts';
 import { type Canvas, type PlacedPath, placedFigure, placedSign } from './signLayout.ts';
 import { SIGN_IDS, SIGNS } from './signLibrary.ts';
-import { PATH_POINTS, resampled } from './signResample.ts';
+import { flattened, PATH_POINTS, resampled } from './signResample.ts';
 
 const TAB = { width: 1104, height: 288 };
 const COMPACT = { width: 336, height: 336 };
@@ -163,6 +163,26 @@ describe('the seams of a stroke that comes back to where it was', () => {
     expect(resampled(SIGNS.wink).seams).toHaveLength(2);
     expect(placedFigure('listening', TAB).seams).toHaveLength(1);
     expect(placedFigure('muted', TAB).seams).toHaveLength(0);
+  });
+
+  it('a closed stroke closes on a smooth stretch, never on a corner', () => {
+    const cornered = SIGN_IDS.flatMap((id) =>
+      SIGNS[id].strokes
+        .filter((stroke) => stroke.loop?.returnsAfter === stroke.segments.length)
+        .flatMap((stroke) => {
+          const points = flattened(stroke);
+          const [start, second] = [points[0], points[1]];
+          const [beforeEnd, end] = [points.at(-2), points.at(-1)];
+          if (!start || !second || !beforeEnd || !end) return [id];
+          const leaving = Math.atan2(second[1] - start[1], second[0] - start[0]);
+          const returning = Math.atan2(end[1] - beforeEnd[1], end[0] - beforeEnd[0]);
+          const turn = Math.abs(
+            Math.atan2(Math.sin(leaving - returning), Math.cos(leaving - returning)),
+          );
+          return turn < LARGEST_TURN_AT_A_JOIN ? [] : [id];
+        }),
+    );
+    expect(cornered).toEqual([]);
   });
 
   it('a sign holds no more seams than the face can draw, even bending into another', () => {
