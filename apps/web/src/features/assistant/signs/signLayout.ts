@@ -28,7 +28,7 @@ export interface PlacedPath {
 }
 
 const NO_INWARD_BOUND = new Float32Array(PATH_POINTS);
-const LOOP_INWARD_SHARE_OF_RADIUS = 0.6;
+const LOOP_INWARD_SHARE_OF_RADIUS = 0.4;
 const LOOP_INWARD_TAPER_SHARE = 0.12;
 
 export function signBoxOf(canvas: Canvas): number {

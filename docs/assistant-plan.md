@@ -589,7 +589,7 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   sign with several strokes, the lifted part stays lit until the last 2% of the move. In a bend back to the line, it is
   fully lit after the first 2%. A long lifted segment reads the wave at its own length. The line never shows in pieces.
 - **The listening loop never caves in (02/12/2026).** A loud voice pushed the inside of the loop past its middle, and
-  the loop pinched into a dent. The push toward the middle of the loop is now soft-limited to 60% of its radius. A push
+  the loop pinched into a dent. The push toward the middle of the loop is now soft-limited to 40% of its radius. A push
   under half of that limit is unchanged, and a push outward is never limited.
 - The sign sits in the center and takes 66% of the screen's shorter side. Every sign fits in the circle of the compact
   window.
