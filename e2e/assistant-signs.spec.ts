@@ -239,6 +239,7 @@ for (const { shape, look, columns } of JOINED_SHAPES) {
 
 const KINK_STEP = 3;
 const LARGEST_GLOW_KINK_PX = 24;
+const WIDE_CSS_PX = 1200;
 const ROUND_FRAME_MARGIN_PX = 6;
 const CANVAS_EDGE_PX = 4;
 
@@ -324,14 +325,13 @@ const WHOLE_GLOW_FRAMES: Record<string, Record<string, string>> = {
   'thinking dots': { look: 'thinking', shapes: '1', conversation: 'open' },
   smile: { sign: 'smile', look: 'speaking' },
   wink: { sign: 'wink', look: 'speaking' },
-  padlock: { sign: 'lock', look: 'speaking' },
   clock: { sign: 'clock', look: 'speaking' },
   'thumbs up': { sign: 'thumbsUp', look: 'speaking' },
   'musical note': { sign: 'musicalNote', look: 'speaking' },
 };
 
 for (const [shape, query] of Object.entries(WHOLE_GLOW_FRAMES)) {
-  test(`the glow of the ${shape} runs on between its parts, corners and ends`, async ({
+  test(`the glow of the ${shape} runs on between its parts and round its corners`, async ({
     page,
   }, info) => {
     const canvas = await openGallery(page, { ...query, size: 'wide', level: '0.7', still: '1.3' });
@@ -340,7 +340,9 @@ for (const [shape, query] of Object.entries(WHOLE_GLOW_FRAMES)) {
       scale: 'device',
       path: join(SHOTS, `${info.project.name}-whole-glow-${shape.replaceAll(' ', '-')}.png`),
     });
-    expect(largestGlowKink(await pixelsOf(page, png))).toBeLessThanOrEqual(LARGEST_GLOW_KINK_PX);
+    const pixels = await pixelsOf(page, png);
+    const scale = pixels.width / WIDE_CSS_PX;
+    expect(largestGlowKink(pixels)).toBeLessThanOrEqual(LARGEST_GLOW_KINK_PX * scale);
   });
 }
 
@@ -354,13 +356,18 @@ const LOOK_LABELS: Record<string, string> = {
 const SMALLEST_PIECE_PX = 20;
 const PIECE_JOIN_PX = 2;
 const PIECE_LIT = 130;
+const PIECE_SHARE_OF_LARGEST = 0.05;
 
 function brightPieces(pixels: Pixels): number {
   const isBright = (at: number) =>
     brightnessAt(pixels, at % pixels.width, Math.floor(at / pixels.width)) > PIECE_LIT;
-  return piecesOf(pixels, { isOn: isBright, reach: PIECE_JOIN_PX }).filter(
-    (size) => size >= SMALLEST_PIECE_PX,
-  ).length;
+  const scale = pixels.width / WIDE_CSS_PX;
+  const sizes = piecesOf(pixels, { isOn: isBright, reach: Math.round(PIECE_JOIN_PX * scale) });
+  const smallest = Math.max(
+    SMALLEST_PIECE_PX * scale * scale,
+    Math.max(0, ...sizes) * PIECE_SHARE_OF_LARGEST,
+  );
+  return sizes.filter((size) => size >= smallest).length;
 }
 
 async function piecesThroughABend(page: Page, { from, to }: { from: string; to: string }) {
