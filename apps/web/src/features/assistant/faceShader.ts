@@ -459,11 +459,9 @@ float inwardOf(float stored) {
 }
 
 float nearestInward;
-float nearestOvershoot;
 float nearestStretch;
 float nearestStroke;
 float pixelInward;
-float pixelOvershoot;
 float pixelStretch;
 
 float pathPixels;
@@ -517,7 +515,6 @@ vec4 nearestOnPath(vec2 p, vec4 firstBranch, vec4 secondBranch, float within) {
   }
   vec4 nearest = vec4(1e9, 0.0, 0.0, 0.0);
   nearestInward = 0.0;
-  nearestOvershoot = 0.0;
   nearestStretch = 1.0;
   if (likeliest > within) return nearest;
   float spacing = u_span / (DENSITY * float(LAST_POINT));
@@ -550,19 +547,10 @@ vec4 nearestOnPath(vec2 p, vec4 firstBranch, vec4 secondBranch, float within) {
         float penalized = gap + (1.0 - a.z) * u_cutoff;
         if (penalized < nearest.x) {
           float across = ab.x * ap.y - ab.y * ap.x < 0.0 ? -gap : gap;
-          nearestOvershoot = 0.0;
           if (h <= 0.0 || h >= 1.0) {
             vec4 previous = i > 0 ? u_path[c * CHUNK + j - 1] : vec4(a.xy, 0.0, 0.0);
             vec4 next = i + 2 <= LAST_POINT ? u_path[c * CHUNK + j + 2] : vec4(b.xy, 0.0, 0.0);
-            bool startsHere = h <= 0.0 && previous.z <= 0.0;
-            bool endsHere = h >= 1.0 && b.z <= 0.0;
-            if (startsHere || endsHere) {
-              vec2 end = endsHere ? b.xy : a.xy;
-              across = dot(p - end, leftOf(ab));
-              nearestOvershoot = dot(p - end, ab / max(length(ab), 1e-6));
-            } else {
-              across = sideAtJoint(previous, a, b, next, p, h) < 0.0 ? -gap : gap;
-            }
+            across = sideAtJoint(previous, a, b, next, p, h) < 0.0 ? -gap : gap;
           }
           nearest = vec4(penalized, (float(i) + h) / float(LAST_POINT), across, a.z);
           nearestInward = mix(inwardOf(a.w), inwardOf(b.w), h);
@@ -593,27 +581,27 @@ float liftOf(float value, float reach) {
 vec2 lineOf(vec4 mask, vec4 here, vec4 ahead, vec4 behind, vec4 n0, vec4 n1, vec4 n3, vec4 n4, float py, float middle, float width) {
   float y = liftOf(dot(here, mask), middle);
   float slope = (liftOf(dot(ahead, mask), middle) - liftOf(dot(behind, mask), middle)) * 0.5;
-  float d = length(vec2(pixelOvershoot, (py - y) * inversesqrt(1.0 + min(slope * slope, 9.0))));
-  float near = length(vec2(pixelOvershoot, py - y));
-  near = min(near, length(vec2(float(-2) * 4.5 * u_lineUnit - pixelOvershoot, py - liftOf(dot(n0, mask), middle))));
-  near = min(near, length(vec2(float(-1) * 4.5 * u_lineUnit - pixelOvershoot, py - liftOf(dot(n1, mask), middle))));
-  near = min(near, length(vec2(float(1) * 4.5 * u_lineUnit - pixelOvershoot, py - liftOf(dot(n3, mask), middle))));
-  near = min(near, length(vec2(float(2) * 4.5 * u_lineUnit - pixelOvershoot, py - liftOf(dot(n4, mask), middle))));
+  float d = abs(py - y) * inversesqrt(1.0 + min(slope * slope, 9.0));
+  float near = abs(py - y);
+  near = min(near, length(vec2(float(-2) * 4.5 * u_lineUnit, py - liftOf(dot(n0, mask), middle))));
+  near = min(near, length(vec2(float(-1) * 4.5 * u_lineUnit, py - liftOf(dot(n1, mask), middle))));
+  near = min(near, length(vec2(float(1) * 4.5 * u_lineUnit, py - liftOf(dot(n3, mask), middle))));
+  near = min(near, length(vec2(float(2) * 4.5 * u_lineUnit, py - liftOf(dot(n4, mask), middle))));
   float core = 1.0 - smoothstep(width * 0.5, width * 1.6, d);
   float glow = (exp(-near / (7.0 * u_lineUnit)) * 0.4 + exp(-near / (22.0 * u_lineUnit)) * 0.1) * u_halo;
   return vec2(core, glow);
 }
 
 float echoDistance(float along, float echo, float py, float middle) {
-  float near = length(vec2(pixelOvershoot, py - echo * middle));
+  float near = abs(py - echo * middle);
   for (int k = -2; k <= 2; k++) {
     float dx = float(k) * 3.0 * u_lineUnit;
-    near = min(near, length(vec2(dx - pixelOvershoot, py - columnsAt(along + dx * DENSITY * pixelStretch).w * middle)));
+    near = min(near, length(vec2(dx, py - columnsAt(along + dx * DENSITY * pixelStretch).w * middle)));
   }
   return near;
 }
 
-vec2 litAt(vec4 nearest, float inward, float overshoot, float stretch) {
+vec2 litAt(vec4 nearest, float inward, float stretch) {
   float t = u_time;
   float width = 1.15 * u_lineUnit;
   float active = u_lookA.y + u_lookA.z + u_lookB.x;
@@ -623,7 +611,6 @@ vec2 litAt(vec4 nearest, float inward, float overshoot, float stretch) {
   float reach = u_amplitude;
   float ink = nearest.w * u_presence;
   pixelInward = inward;
-  pixelOvershoot = overshoot;
   pixelStretch = stretch;
 ${DRAWING_LOOKUPS}
 
@@ -675,15 +662,15 @@ void main() {
     return;
   }
   vec4 firstBranch = branchOf(first, nearestStretch, nearestStroke);
-  vec2 lit = litAt(first, nearestInward, nearestOvershoot, nearestStretch);
+  vec2 lit = litAt(first, nearestInward, nearestStretch);
 
   float within = min(u_cutoff, min(first.x, VISIBLE_GLOW_PX * u_lineUnit) + 2.0 * u_amplitude + SAME_BRANCH_PX * u_lineUnit);
   vec4 second = nearestOnPath(gl_FragCoord.xy, firstBranch, nowhere, within);
   if (second.x <= within) {
     vec4 secondBranch = branchOf(second, nearestStretch, nearestStroke);
-    lit = max(lit, litAt(second, nearestInward, nearestOvershoot, nearestStretch));
+    lit = max(lit, litAt(second, nearestInward, nearestStretch));
     vec4 third = nearestOnPath(gl_FragCoord.xy, firstBranch, secondBranch, within);
-    if (third.x <= within) lit = max(lit, litAt(third, nearestInward, nearestOvershoot, nearestStretch));
+    if (third.x <= within) lit = max(lit, litAt(third, nearestInward, nearestStretch));
   }
 
   float alpha = clamp(lit.x + baseline, 0.0, 1.0);
