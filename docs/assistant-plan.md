@@ -582,9 +582,10 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   two ends touch.
 - **The glow does not stop between parts (02/12/2026).** Each pixel used to light only the part of the drawing nearest
   to it, so the glow ended in a straight edge halfway between two parts: between the dots, between the listening loop
-  and the line, at a corner and past the end of a stroke. Now a pixel also lights up to two more parts it is near, and
-  keeps the brightest. A corner takes the side of its joint, and the end of a stroke is a round cap at its lifted point.
-  Where only one part is near, the glow is the same as before. The plain line keeps the shaders it had, pixel for pixel.
+  and the line, and at a corner. Now a pixel also lights the nearest part of another branch, and keeps the brighter of
+  the two. A corner takes the side of its joint. Where only one part is near, the glow is the same as before. The end
+  of an open stroke keeps its old look, so a faint edge can still show past it. The plain line keeps the shaders it
+  had, pixel for pixel.
 - **The pen stays lit through a bend (02/12/2026).** Between two strokes the pen lifts. In a bend from the line to a
   sign with several strokes, the lifted part stays lit until the last 2% of the move. In a bend back to the line, it is
   fully lit after the first 2%. A long lifted segment reads the wave at its own length. The line never shows in pieces.
