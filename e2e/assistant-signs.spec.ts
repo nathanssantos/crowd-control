@@ -236,3 +236,201 @@ for (const { shape, look, columns } of JOINED_SHAPES) {
     });
   }
 }
+
+const KINK_STEP = 3;
+const LARGEST_GLOW_KINK_PX = Number(process.env.LARGEST_GLOW_KINK_PX ?? 20);
+const ROUND_FRAME_MARGIN_PX = 6;
+const CANVAS_EDGE_PX = 4;
+
+function isGlowKink(pixels: Pixels, x: number, y: number): boolean {
+  const across = (at: number) =>
+    Math.abs(brightnessAt(pixels, at + 1, y) - brightnessAt(pixels, at, y));
+  const down = (at: number) =>
+    Math.abs(brightnessAt(pixels, x, at + 1) - brightnessAt(pixels, x, at));
+  const acrossKink =
+    across(x) >= KINK_STEP && across(x) >= 2 * Math.max(across(x - 1), across(x + 1));
+  const downKink = down(y) >= KINK_STEP && down(y) >= 2 * Math.max(down(y - 1), down(y + 1));
+  return acrossKink || downKink;
+}
+
+function insideTheFrame({ width, height }: Pixels, x: number, y: number): boolean {
+  const awayFromEdges =
+    x >= CANVAS_EDGE_PX &&
+    y >= CANVAS_EDGE_PX &&
+    x < width - CANVAS_EDGE_PX &&
+    y < height - CANVAS_EDGE_PX;
+  const round = width === height;
+  return (
+    awayFromEdges &&
+    (!round || Math.hypot(x - width / 2, y - height / 2) <= width / 2 - ROUND_FRAME_MARGIN_PX)
+  );
+}
+
+function piecesOf(
+  { width, height }: Pixels,
+  { isOn, reach }: { isOn: (at: number) => boolean; reach: number },
+): number[] {
+  const seen = new Uint8Array(width * height);
+  const sizes: number[] = [];
+  for (let start = 0; start < seen.length; start += 1) {
+    if (seen[start] === 1 || !isOn(start)) continue;
+    const stack = [start];
+    seen[start] = 1;
+    let size = 0;
+    for (let at = stack.pop(); at !== undefined; at = stack.pop()) {
+      size += 1;
+      for (const next of neighboursOf(at, { width, height, reach })) {
+        if (seen[next] === 1 || !isOn(next)) continue;
+        seen[next] = 1;
+        stack.push(next);
+      }
+    }
+    sizes.push(size);
+  }
+  return sizes;
+}
+
+function neighboursOf(
+  at: number,
+  { width, height, reach }: { width: number; height: number; reach: number },
+): number[] {
+  const x = at % width;
+  const y = Math.floor(at / width);
+  const around: number[] = [];
+  for (let dy = -reach; dy <= reach; dy += 1) {
+    for (let dx = -reach; dx <= reach; dx += 1) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if ((dx !== 0 || dy !== 0) && nx >= 0 && ny >= 0 && nx < width && ny < height) {
+        around.push(ny * width + nx);
+      }
+    }
+  }
+  return around;
+}
+
+function largestGlowKink(pixels: Pixels): number {
+  const beside = besideTheCore(pixels);
+  const isKink = (at: number) => {
+    const x = at % pixels.width;
+    const y = Math.floor(at / pixels.width);
+    return beside[at] === 0 && insideTheFrame(pixels, x, y) && isGlowKink(pixels, x, y);
+  };
+  return Math.max(0, ...piecesOf(pixels, { isOn: isKink, reach: 1 }));
+}
+
+const WHOLE_GLOW_FRAMES: Record<string, Record<string, string>> = {
+  'listening loop': { look: 'listening', shapes: '1', conversation: 'open' },
+  'thinking dots': { look: 'thinking', shapes: '1', conversation: 'open' },
+  smile: { sign: 'smile', look: 'speaking' },
+  wink: { sign: 'wink', look: 'speaking' },
+  padlock: { sign: 'lock', look: 'speaking' },
+  clock: { sign: 'clock', look: 'speaking' },
+  'thumbs up': { sign: 'thumbsUp', look: 'speaking' },
+  'musical note': { sign: 'musicalNote', look: 'speaking' },
+};
+
+for (const [shape, query] of Object.entries(WHOLE_GLOW_FRAMES)) {
+  test(`the glow of the ${shape} runs on between its parts, corners and ends`, async ({
+    page,
+  }, info) => {
+    const canvas = await openGallery(page, { ...query, size: 'wide', level: '0.7', still: '1.3' });
+    await expect(canvas).toHaveAttribute('data-sign', 'drawing');
+    const png = await canvas.screenshot({
+      scale: 'device',
+      path: join(SHOTS, `${info.project.name}-whole-glow-${shape.replaceAll(' ', '-')}.png`),
+    });
+    expect(largestGlowKink(await pixelsOf(page, png))).toBeLessThanOrEqual(LARGEST_GLOW_KINK_PX);
+  });
+}
+
+const BEND_STEP_MS = 70;
+const BEND_STEPS = 6;
+const LOOK_LABELS: Record<string, string> = {
+  idle: 'Pronto',
+  listening: 'Ouvindo',
+  thinking: 'Pensando',
+};
+const SMALLEST_PIECE_PX = 20;
+const PIECE_JOIN_PX = 2;
+
+function brightPieces(pixels: Pixels): number {
+  const isBright = (at: number) =>
+    brightnessAt(pixels, at % pixels.width, Math.floor(at / pixels.width)) > LIT;
+  return piecesOf(pixels, { isOn: isBright, reach: PIECE_JOIN_PX }).filter(
+    (size) => size >= SMALLEST_PIECE_PX,
+  ).length;
+}
+
+async function piecesThroughABend(page: Page, { from, to }: { from: string; to: string }) {
+  await signIn(page);
+  await page.clock.install();
+  await page.goto(
+    `/assistant/signs?${new URLSearchParams({ theme: 'dark', guesses: '0', shapes: '1', conversation: 'open', level: '0.7', size: 'wide', look: from }).toString()}`,
+  );
+  const canvas = page.locator('[data-face-size] canvas');
+  await expect(canvas).toHaveAttribute('data-renderer', 'webgl');
+  await page.clock.runFor(BEND_STEP_MS * 10);
+  await page.clock.pauseAt(new Date(Date.now() + 1000 * 60));
+  await page.getByRole('radio', { name: LOOK_LABELS[to] ?? to, exact: true }).click();
+  const pieces: number[] = [];
+  for (let step = 0; step < BEND_STEPS; step += 1) {
+    await page.clock.runFor(BEND_STEP_MS);
+    const png = await canvas.screenshot({
+      scale: 'device',
+      path: join(SHOTS, `${test.info().project.name}-bend-${from}-${to}-${String(step)}.png`),
+    });
+    pieces.push(brightPieces(await pixelsOf(page, png)));
+  }
+  return pieces;
+}
+
+test('the bend from the dots to the listening line never shows the line in pieces', async ({
+  page,
+}) => {
+  const pieces = await piecesThroughABend(page, { from: 'thinking', to: 'listening' });
+  expect(pieces.slice(1)).toEqual([1, 1, 1, 1, 1]);
+});
+
+test('the bend from the line to the dots stays whole until the dots part', async ({ page }) => {
+  const pieces = await piecesThroughABend(page, { from: 'idle', to: 'thinking' });
+  expect(pieces.slice(0, 3)).toEqual([1, 1, 1]);
+});
+
+const LOOP_MIDDLE_SHARE_OF_RADIUS = 0.35;
+
+function litInTheLoopMiddle(pixels: Pixels): number {
+  const radius = signBoxOf(pixels) * LISTENING_LOOP_SHARE_OF_SIGN;
+  const middle = { x: pixels.width / 2, y: pixels.height / 2 - radius };
+  let lit = 0;
+  for (let y = 0; y < pixels.height; y += 1) {
+    for (let x = 0; x < pixels.width; x += 1) {
+      const inside = Math.hypot(x - middle.x, y - middle.y) < radius * LOOP_MIDDLE_SHARE_OF_RADIUS;
+      if (inside && brightnessAt(pixels, x, y) > LIT) lit += 1;
+    }
+  }
+  return lit;
+}
+
+test('the listening loop keeps its middle open with a loud voice, in the circle and in the tab', async ({
+  page,
+}, info) => {
+  for (const size of ['compact', 'tab']) {
+    for (const moment of JOINED_MOMENTS) {
+      const canvas = await openGallery(page, {
+        look: 'listening',
+        shapes: '1',
+        conversation: 'open',
+        level: '1',
+        size,
+        still: String(moment),
+      });
+      const png = await canvas.screenshot({
+        scale: 'device',
+        path: join(SHOTS, `${info.project.name}-loud-loop-${size}-${String(moment)}.png`),
+      });
+      const litInTheMiddle = litInTheLoopMiddle(await pixelsOf(page, png));
+      expect({ size, moment, litInTheMiddle }).toEqual({ size, moment, litInTheMiddle: 0 });
+    }
+  }
+});
