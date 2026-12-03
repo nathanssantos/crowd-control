@@ -6,7 +6,10 @@ import {
   type Seam,
   seamedValue,
   seamUniformsOf,
+  SEAM_GONE_BEYOND_SHARE_OF_SIGN,
+  SEAM_WHOLE_WITHIN_SHARE_OF_SIGN,
   seamWeightAt,
+  touchingSeams,
 } from './pathSeams.ts';
 import { pathUniformsOf } from './pathUniforms.ts';
 import { type Canvas, type PlacedPath, placedFigure, placedSign } from './signLayout.ts';
@@ -317,6 +320,22 @@ describe('the weight of a seam', () => {
     expect(blendedSeams([seam], { to: [], amount: 0.7 })).toEqual([{ ...seam, strength: 1 }]);
     expect(blendedSeams([seam], { to: [], amount: 0.85 })[0]?.strength).toBeCloseTo(0.5);
     expect(blendedSeams([seam], { to: [], amount: 1 })).toEqual([]);
+  });
+
+  it('in a bend a seam blends only as much as its two ends touch', () => {
+    const signBox = 400;
+    const dot: Seam = { opens: 0, closes: 1, settles: 1, strength: 1 };
+    const endsApart = (apart: number) =>
+      touchingSeams([dot], {
+        points: new Float32Array([0, 0, 10, 0, 20, 0, 30, 0, apart, 0]),
+        lastPoint: 4,
+        signBox,
+      })[0]?.strength ?? 0;
+    expect(endsApart(0)).toBe(1);
+    expect(endsApart(signBox * SEAM_WHOLE_WITHIN_SHARE_OF_SIGN)).toBe(1);
+    expect(endsApart(signBox * 0.3)).toBeGreaterThan(0);
+    expect(endsApart(signBox * 0.3)).toBeLessThan(1);
+    expect(endsApart(signBox * SEAM_GONE_BEYOND_SHARE_OF_SIGN)).toBe(0);
   });
 
   it('the uniforms keep the strongest seams and leave the rest empty', () => {

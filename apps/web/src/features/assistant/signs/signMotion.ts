@@ -1,4 +1,4 @@
-import { blendedSeams } from './pathSeams.ts';
+import { blendedSeams, touchingSeams } from './pathSeams.ts';
 import {
   bobbed,
   type Canvas,
@@ -7,6 +7,7 @@ import {
   placedLine,
   placedSign,
   type RestingFigure,
+  signBoxOf,
 } from './signLayout.ts';
 import type { SignId } from './signLibrary.ts';
 import { PATH_POINTS, type ResampledPath } from './signResample.ts';
@@ -215,7 +216,11 @@ export function resolvedShape(
   return {
     points,
     ink,
-    seams: blendedSeams(from.seams, { to: to.seams, amount: shape.amount }),
+    seams: touchingSeams(blendedSeams(from.seams, { to: to.seams, amount: shape.amount }), {
+      points,
+      lastPoint: PATH_POINTS - 1,
+      signBox: signBoxOf(canvas),
+    }),
     inwardBound,
     fold: from.fold * keep + to.fold * shape.amount,
   };

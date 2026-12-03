@@ -31,7 +31,7 @@ const NO_INWARD_BOUND = new Float32Array(PATH_POINTS);
 const LOOP_INWARD_SHARE_OF_RADIUS = 0.6;
 const LOOP_INWARD_TAPER_SHARE = 0.12;
 
-function signBoxOf(canvas: Canvas): number {
+export function signBoxOf(canvas: Canvas): number {
   return Math.min(canvas.width, canvas.height) * SIGN_SHARE_OF_SIDE;
 }
 

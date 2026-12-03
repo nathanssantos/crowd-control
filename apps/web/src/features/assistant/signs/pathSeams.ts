@@ -1,6 +1,8 @@
 export const MOST_SEAMS = 8;
 export const SEAM_RISE_SHARE_OF_LOOP = 0.5;
 const SEAM_FULL_BY_SHARE_OF_MORPH = 0.3;
+export const SEAM_WHOLE_WITHIN_SHARE_OF_SIGN = 0.125;
+export const SEAM_GONE_BEYOND_SHARE_OF_SIGN = 0.5;
 const SEAM_FIELDS = 4;
 
 export interface Seam {
@@ -81,6 +83,38 @@ export function blendedSeams(
     else known.strength = Math.min(known.strength + seam.strength, 1);
   }
   return merged;
+}
+
+interface Placement {
+  points: Float32Array;
+  lastPoint: number;
+  signBox: number;
+}
+
+function spotAt({ points, lastPoint }: Placement, coordinate: number): readonly [number, number] {
+  const index = Math.min(Math.max(coordinate * lastPoint, 0), lastPoint);
+  const first = Math.min(Math.floor(index), lastPoint - 1);
+  const along = index - first;
+  const at = (point: number, axis: number) => points[point * 2 + axis] ?? 0;
+  return [
+    at(first, 0) + (at(first + 1, 0) - at(first, 0)) * along,
+    at(first, 1) + (at(first + 1, 1) - at(first, 1)) * along,
+  ];
+}
+
+export function touchingSeams(seams: readonly Seam[], placement: Placement): Seam[] {
+  const whole = {
+    from: placement.signBox * SEAM_WHOLE_WITHIN_SHARE_OF_SIGN,
+    to: placement.signBox * SEAM_GONE_BEYOND_SHARE_OF_SIGN,
+  };
+  return seams
+    .map((seam) => {
+      const [leftX, leftY] = spotAt(placement, seam.opens);
+      const [backX, backY] = spotAt(placement, seam.closes);
+      const apart = Math.hypot(backX - leftX, backY - leftY);
+      return { ...seam, strength: seam.strength * (1 - smoothstep(whole, apart)) };
+    })
+    .filter((seam) => seam.strength > 0);
 }
 
 export function seamUniformsOf(seams: readonly Seam[]): Float32Array {
