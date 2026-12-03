@@ -14,7 +14,7 @@ import { PATH_POINTS, type ResampledPath } from './signResample.ts';
 export const FOLD_MS = 400;
 export const FADE_MS = 240;
 export const DEFAULT_HOLD_MS = 1200;
-const PEN_LIT_BY_SHARE_OF_INK = 0.15;
+const PEN_LIT_BY_SHARE_OF_INK = 0.02;
 
 export type FaceSign =
   { kind: 'symbol'; id: SignId; holdMs: number } | { kind: 'text'; text: string; holdMs: number };

@@ -127,7 +127,7 @@ describe('the pen between strokes in a bend', () => {
   const dimmest = (ink: Float32Array) => Math.min(...Array.from(ink).slice(0, PATH_POINTS - 1));
 
   it('stays lit through most of the bend, so the line never shows in pieces', () => {
-    for (const amount of [0.15, 0.3, 0.5, 0.85]) {
+    for (const amount of [0.02, 0.3, 0.5, 0.98]) {
       expect(dimmest(inkAt(thinking, listening, amount))).toBe(1);
       expect(dimmest(inkAt(thinking, { kind: 'line' }, amount))).toBe(1);
       expect(dimmest(inkAt({ kind: 'line' }, thinking, 1 - amount))).toBe(1);
@@ -135,8 +135,8 @@ describe('the pen between strokes in a bend', () => {
   });
 
   it('lifts only at the end of the bend into the dots', () => {
-    expect(dimmest(inkAt({ kind: 'line' }, thinking, 0.9))).toBeGreaterThan(0);
-    expect(dimmest(inkAt({ kind: 'line' }, thinking, 0.9))).toBeLessThan(1);
+    expect(dimmest(inkAt({ kind: 'line' }, thinking, 0.99))).toBeGreaterThan(0);
+    expect(dimmest(inkAt({ kind: 'line' }, thinking, 0.99))).toBeLessThan(1);
     expect(dimmest(inkAt(listening, thinking, 0.999))).toBeLessThan(0.01);
   });
 });

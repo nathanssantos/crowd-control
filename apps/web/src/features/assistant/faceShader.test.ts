@@ -11,9 +11,11 @@ describe('the face shaders', () => {
   it('a drawing blends its loops, wraps its glow lookups and lights every part it is near', () => {
     expect(faceColumnShaderOf({ drawing: true })).toContain('columnSeamWeight(u_seams[k], x)');
     expect(faceShaderOf({ drawing: true })).toContain('seamedScanLight(x, t)');
-    expect(faceShaderOf({ drawing: true })).toContain('columnsAlongStroke(alongPath + DENSITY, x)');
     expect(faceShaderOf({ drawing: true })).toContain(
-      'lit = max(lit, litAt(third, nearestInward, nearestOvershoot))',
+      'columnsAlongStroke(alongPath + DENSITY * pixelStretch, x)',
+    );
+    expect(faceShaderOf({ drawing: true })).toContain(
+      'lit = max(lit, litAt(third, nearestInward, nearestOvershoot, nearestStretch))',
     );
   });
 });
