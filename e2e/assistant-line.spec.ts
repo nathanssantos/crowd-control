@@ -19,7 +19,7 @@ const SIDES = [
 ] as const;
 const DOTS = [0.33, 0.67] as const;
 const RING_SHARE_OF_HEIGHT = 0.06;
-const SHAPE_SETTLES_MS = 600;
+const FROZEN_AHEAD_OF_EVERY_FRAME_MS = 1000 * 2; // 2 s
 
 test('the line ends at the right edge with no lit column of its own', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -187,10 +187,17 @@ async function openTheCircle(page: Page): Promise<Locator> {
   return circle;
 }
 
+async function latestFrameTime(page: Page): Promise<number> {
+  const frames = page
+    .context()
+    .pages()
+    .flatMap((each) => each.frames());
+  return Math.max(...(await Promise.all(frames.map((frame) => frame.evaluate(() => Date.now())))));
+}
+
 async function settledFaceOf(page: Page, canvas: Locator, shot: string): Promise<ThinkingFace> {
   const owner = canvas.page();
-  const pageNow = await owner.evaluate(() => Date.now());
-  await owner.clock.pauseAt(pageNow + SHAPE_SETTLES_MS);
+  await owner.clock.pauseAt((await latestFrameTime(owner)) + FROZEN_AHEAD_OF_EVERY_FRAME_MS);
   try {
     return await measureThinkingFace(page, canvas, shot);
   } finally {
