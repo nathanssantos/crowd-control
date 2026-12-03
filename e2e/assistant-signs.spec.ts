@@ -8,6 +8,7 @@ const LIT = 150;
 const STILL_AT = 2.5;
 const BACK_TO_THE_LINE_MS = 1000 * 4; // 4 s
 const TEXT_WRITTEN_MS = 600;
+const FACE_PAUSED_AHEAD_MS = 1000 * 60; // 1 min
 const SIGNS: Record<string, string> = {
   done: 'Feito',
   refused: 'Recusado',
@@ -113,10 +114,12 @@ test('a sign clicked in the gallery folds in, holds and goes back to the line', 
 test('a short text is written with the stroke font', async ({ page }, info) => {
   await page.clock.install();
   const canvas = await openGallery(page, { size: 'tab' });
+  await page.clock.pauseAt(new Date(Date.now() + FACE_PAUSED_AHEAD_MS));
   await page.getByRole('textbox', { name: 'Texto para escrever' }).fill('olá 10');
   await page.getByRole('button', { name: 'Escrever', exact: true }).click();
-  await expect(canvas).toHaveAttribute('data-sign', 'drawing');
   await page.clock.runFor(TEXT_WRITTEN_MS);
+  await expect(canvas).toHaveAttribute('data-sign', 'drawing');
+  await expect(canvas).toHaveAttribute('data-showing', 'text');
   const spread = await litSpread(page, canvas, join(SHOTS, `${info.project.name}-tab-text.png`));
   expect(spread.count).toBeGreaterThan(0);
   expect(spread.leftmost).toBeGreaterThan(0);
