@@ -141,6 +141,7 @@ async function measureThinkingFace(page: Page, canvas: Locator, shot: string) {
 interface AssistantStatus {
   state: string;
   rootTurnRunning: boolean;
+  hearingWhileThinking: boolean;
 }
 
 async function assistantStatus(page: Page): Promise<AssistantStatus> {
@@ -155,6 +156,9 @@ async function assistantState(page: Page): Promise<string> {
 }
 
 test.afterEach(async ({ page }) => {
+  await expect
+    .poll(async () => (await assistantStatus(page)).hearingWhileThinking, { timeout: ASIDE_MS })
+    .toBe(false);
   await postToService(page, '/assistant/interrupt', {});
   await expect
     .poll(async () => {
