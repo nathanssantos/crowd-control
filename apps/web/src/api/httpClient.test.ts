@@ -340,15 +340,15 @@ describe('http client of the local service', () => {
     await expect(createHttpClient({ onUnauthorized }).loops('p1')).rejects.toThrow();
   });
 
-  it('a settings change posts only what changed and answers with all the settings', async () => {
+  it('a settings change posts only what changed and answers with all the settings and the last event', async () => {
     const settings = { ...emptyWorkspace().settings, alertsEnabled: false };
-    fetchMock.mockResolvedValue(Response.json({ settings }));
+    fetchMock.mockResolvedValue(Response.json({ settings, lastEventId: 7 }));
     const saved = await createHttpClient({ onUnauthorized }).updateSettings({
       alertsEnabled: false,
     });
     expect(lastCall().path).toBe('/api/settings');
     expect(sentBody()).toEqual({ alertsEnabled: false });
-    expect(saved).toEqual(settings);
+    expect(saved).toEqual({ settings, lastEventId: 7 });
   });
 
   it('the alert test posts without a body', async () => {

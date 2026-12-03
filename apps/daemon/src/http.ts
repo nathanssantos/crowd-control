@@ -33,6 +33,7 @@ import {
   SESSION_COOKIE,
   setLoopModeBodySchema,
   setLoopStatusBodySchema,
+  type SavedSettings,
   settingsBodySchema,
   type SettingsBody,
   TERMINAL_SESSIONS_ROUTE,
@@ -386,8 +387,9 @@ function registerSettingsRoutes(server: FastifyInstance, dependencies: ServerDep
     const savedForProject =
       voice !== undefined && dependencies.assistant?.saveProjectVoice(voice) === true;
     const rest = savedForProject ? withoutAssistantVoice(body) : body;
-    if (rest === null) return { settings: manager.snapshot().settings };
-    return { settings: manager.updateSettings(rest) };
+    const settings = rest === null ? manager.snapshot().settings : manager.updateSettings(rest);
+    const saved: SavedSettings = { settings, lastEventId: dependencies.store.lastEventId() };
+    return saved;
   });
 
   server.post(`${API_PREFIX}/alerts/test`, async (_request, reply) => {

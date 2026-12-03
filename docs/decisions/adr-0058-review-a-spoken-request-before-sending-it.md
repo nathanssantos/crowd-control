@@ -73,4 +73,6 @@ The owner chose the place, the icon and the words.
    keep four controls, so the rule that picks the size of the circle controls does not change.
 3. **Tab, side panel and larger window:** right after the speaker and its volume arrow: Ligação, Escutar, Calar,
    Voz ▸, Revisar, then Abrir (in the tab), Modelo and Esforço.
-4. A click saves the setting in the service; every window and face follows it.
+4. A click saves the setting in the service; every window and face follows it. Presses faster than the save are kept
+   and saved in order, and the switch shows the last choice until the service echoes it, so the last choice is the
+   one that stays (the same for every setting a screen saves).

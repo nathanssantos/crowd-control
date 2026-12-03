@@ -25,7 +25,7 @@ function renderSettings(settings: Partial<WorkspaceSettings> = {}, overrides = {
   const updateSettings = vi
     .fn<ApiClient['updateSettings']>()
     .mockImplementation(({ assistant: _assistant, ...body }) =>
-      Promise.resolve({ ...defaults, ...body }),
+      Promise.resolve({ settings: { ...defaults, ...body }, lastEventId: 0 }),
     );
   const testAlert = vi.fn<ApiClient['testAlert']>().mockResolvedValue(undefined);
   const changeAssistantIdentity = vi
@@ -95,6 +95,50 @@ describe('settings screen', () => {
     await waitFor(() => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('a feature and the alerts show the choice at once and keep it until the service echoes it', async () => {
+    const answers: ((lastEventId: number) => void)[] = [];
+    const updateSettings = vi.fn<ApiClient['updateSettings']>(
+      () =>
+        new Promise((resolve) => {
+          answers.push((lastEventId) => {
+            resolve({ settings: defaults, lastEventId });
+          });
+        }),
+    );
+    const { store, user } = renderSettings(
+      { alertsEnabled: true, features: { loops: false } },
+      { updateSettings },
+    );
+    const loops = within(screen.getByRole('region', { name: 'Funções' })).getByRole('switch', {
+      name: /Loops/,
+    });
+    const alerts = screen.getByRole('checkbox', { name: 'Avisar quando um agente espera você' });
+    await user.click(loops);
+    expect(loops).toBeChecked();
+    act(() => answers.shift()?.(1));
+    await waitFor(() => {
+      expect(alerts).toBeEnabled();
+    });
+    await user.click(alerts);
+    act(() => answers.shift()?.(2));
+    await waitFor(() => {
+      expect(alerts).toBeEnabled();
+    });
+    expect(loops).toBeChecked();
+    expect(alerts).not.toBeChecked();
+    const echoed = { ...defaults, alertsEnabled: false, features: { loops: true } };
+    act(() => {
+      for (const event of envelopes([
+        { type: 'workspace.settings_changed', payload: { settings: echoed } },
+        { type: 'workspace.settings_changed', payload: { settings: echoed } },
+      ])) {
+        store.getState().applyEvent(event);
+      }
+    });
+    expect(loops).toBeChecked();
+    expect(alerts).not.toBeChecked();
   });
 
   it('the test button asks the service for one alert and says it went', async () => {

@@ -335,19 +335,20 @@ describe('commands', () => {
     expect(response.statusCode).toBe(400);
   });
 
-  it('the settings are changed one field at a time and returned whole', async () => {
+  it('the settings are changed one field at a time and returned whole, with the event that carries them', async () => {
     const { server } = await startServer();
     await post(server, '/api/settings', { sourceWatchMinutes: 5 });
     const response = await post(server, '/api/settings', { alertsEnabled: false });
     expect(response.json()).toEqual({
       settings: { alertsEnabled: false, sourceWatchMinutes: 5 },
+      lastEventId: 2,
     });
   });
 
   it('a setting that is not one of the service is ignored', async () => {
     const { server } = await startServer();
     const response = await post(server, '/api/settings', { defaultPermissionMode: 'auto' });
-    expect(response.json()).toEqual({ settings: { alertsEnabled: true } });
+    expect(response.json()).toEqual({ settings: { alertsEnabled: true }, lastEventId: 1 });
   });
 
   it('the folder listing marks the folders that already have claude code configuration', async () => {
