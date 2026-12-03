@@ -7,6 +7,7 @@ export const PATH_CHUNKS = PATH_POINTS / CHUNK_POINTS;
 export const GLOW_REACH_PX = 120;
 export const COLUMNS_PER_PIXEL = 2;
 export const LONG_SEGMENT_SHARE = 1.5;
+const LIFTED_SEGMENT_SHARE_OF_MIDDLE = 3;
 export const STROKE_STEP = 4;
 const LARGEST_INWARD_BOUND = STROKE_STEP / 2 - 0.5;
 const FARTHEST_NEIGHBOR_PX = 9;
@@ -44,14 +45,25 @@ export function columnLayoutOf(spanPx: number, lineUnit: number): ColumnLayout {
   return { margin, span, texels: Math.ceil(span) + margin * 2 };
 }
 
+function segmentLengthOf(drawing: Drawing, index: number): number {
+  const dx = (drawing.points[index * 2 + 2] ?? 0) - (drawing.points[index * 2] ?? 0);
+  const dy = (drawing.points[index * 2 + 3] ?? 0) - (drawing.points[index * 2 + 1] ?? 0);
+  return Math.hypot(dx, dy);
+}
+
 function inkedSpacing(drawing: Drawing): number | null {
+  const inked: number[] = [];
+  for (let index = 0; index < PATH_POINTS - 1; index += 1) {
+    if ((drawing.ink[index] ?? 0) > 0) inked.push(segmentLengthOf(drawing, index));
+  }
+  const middle = [...inked].sort((a, b) => a - b)[Math.floor(inked.length / 2)] ?? 0;
   let length = 0;
   let weight = 0;
   for (let index = 0; index < PATH_POINTS - 1; index += 1) {
     const ink = drawing.ink[index] ?? 0;
-    const dx = (drawing.points[index * 2 + 2] ?? 0) - (drawing.points[index * 2] ?? 0);
-    const dy = (drawing.points[index * 2 + 3] ?? 0) - (drawing.points[index * 2 + 1] ?? 0);
-    length += Math.hypot(dx, dy) * ink;
+    const segment = segmentLengthOf(drawing, index);
+    if (segment > middle * LIFTED_SEGMENT_SHARE_OF_MIDDLE) continue;
+    length += segment * ink;
     weight += ink;
   }
   return weight === 0 || length === 0 ? null : length / weight;

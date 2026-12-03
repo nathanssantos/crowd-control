@@ -534,9 +534,18 @@ void nearestParts(vec2 p, float margin) {
   bool plainA = false;
   for (int pass = 0; pass < 2; pass++) {
     for (int c = 0; c < CHUNKS; c++) {
-      bool visit = pass == 0
-        ? c == first
-        : c != first && chunkBound(p, u_chunks[c]) <= min(u_cutoff, min(partA.x + margin, max(partA.x, partB.x)));
+      bool visit = pass == 0;
+      if (pass == 0) visit = c == first;
+      else if (c != first) {
+        vec4 chunk = u_chunks[c];
+        float bound = chunkBound(p, chunk);
+        visit = bound <= min(u_cutoff, min(partA.x + margin, max(partA.x, partB.x)));
+        if (visit && bound > partA.x && plainA && chunk.w == strokeA) {
+          float from = alongLoop(float(c * CHUNK) / float(LAST_POINT), partA.y, loopA);
+          float to = alongLoop(float(c * CHUNK + CHUNK) / float(LAST_POINT), partA.y, loopA);
+          visit = max(from, to) * pathPixels > bound + abs(partA.z) + branchSlack;
+        }
+      }
       if (!visit) continue;
       for (int j = 0; j < CHUNK; j++) {
         int i = c * CHUNK + j;
