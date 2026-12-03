@@ -19,6 +19,7 @@ const SIDES = [
 ] as const;
 const DOTS = [0.33, 0.67] as const;
 const RING_SHARE_OF_HEIGHT = 0.06;
+const SHAPE_SETTLES_MS = 600;
 
 test('the line ends at the right edge with no lit column of its own', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -178,6 +179,7 @@ iframe{border:0;width:100%;height:100%;background:transparent;color-scheme:dark}
 
 async function openTheCircle(page: Page): Promise<Locator> {
   const circlePage = await page.context().newPage();
+  await circlePage.clock.install();
   await circlePage.setViewportSize(CIRCLE);
   await circlePage.goto('/assistant?surface=widget&theme=dark');
   const circle = circlePage.locator('canvas').first();
@@ -185,33 +187,40 @@ async function openTheCircle(page: Page): Promise<Locator> {
   return circle;
 }
 
+async function settledFaceOf(page: Page, canvas: Locator, shot: string): Promise<ThinkingFace> {
+  const owner = canvas.page();
+  const pageNow = await owner.evaluate(() => Date.now());
+  await owner.clock.pauseAt(pageNow + SHAPE_SETTLES_MS);
+  try {
+    return await measureThinkingFace(page, canvas, shot);
+  } finally {
+    await owner.clock.resume();
+  }
+}
+
 async function showsTheListeningLineAcross(page: Page, canvas: Locator, shot: string) {
   await expect(canvas).toHaveAttribute('data-hearing', 'true');
   await expect(canvas).toHaveAttribute('data-look', 'listening');
   await expect(canvas).toHaveAttribute('data-rest', 'figure:listening');
-  await expect
-    .poll(async () => (await measureThinkingFace(page, canvas, shot)).sideLit, {
-      timeout: ASIDE_MS / 2,
-    })
-    .toBeGreaterThan(0);
+  expect((await settledFaceOf(page, canvas, shot)).sideLit).toBeGreaterThan(0);
 }
 
 async function showsTheDotsAlone(page: Page, canvas: Locator, shot: string) {
   await expect(canvas).toHaveAttribute('data-hearing', 'false', { timeout: ASIDE_MS });
   await expect(canvas).toHaveAttribute('data-look', 'thinking');
   await expect(canvas).toHaveAttribute('data-rest', 'sign:thinking');
-  await expect
-    .poll(async () => {
-      const face = await measureThinkingFace(page, canvas, shot);
-      return { sideLit: face.sideLit, dots: face.ringColumns > 0 };
-    })
-    .toEqual({ sideLit: 0, dots: true });
+  const face = await settledFaceOf(page, canvas, shot);
+  expect({ sideLit: face.sideLit, dots: face.ringColumns > 0 }).toEqual({
+    sideLit: 0,
+    dots: true,
+  });
 }
 
 test('thinking: while the person speaks, the dots give way to the listening line alone, and come back when they stop', async ({
   page,
 }) => {
   test.setTimeout(1000 * 60); // 1 min
+  await page.clock.install();
   await signIn(page);
   await postToService(page, '/assistant/mute', { muted: true });
   await postToService(page, '/assistant/mute', { muted: false });
@@ -227,18 +236,18 @@ test('thinking: while the person speaks, the dots give way to the listening line
   await Promise.all([
     // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- speech inside the first seconds joins the request, so the aside must come after them
     page.waitForTimeout(JOINS_THE_REQUEST_MS),
-    showsTheDotsAlone(page, tab, 'thinking-alone-tab'),
-    showsTheDotsAlone(page, circle, 'thinking-alone-circle'),
+    (async () => {
+      await showsTheDotsAlone(page, tab, 'thinking-alone-tab');
+      await showsTheDotsAlone(page, circle, 'thinking-alone-circle');
+    })(),
   ]);
   await postToService(page, '/assistant/simulate', {
     kind: 'say',
     text: ASIDE_WHILE_THINKING,
     durationMs: ASIDE_MS,
   });
-  await Promise.all([
-    showsTheListeningLineAcross(page, tab, 'thinking-heard-tab'),
-    showsTheListeningLineAcross(page, circle, 'thinking-heard-circle'),
-  ]);
+  await showsTheListeningLineAcross(page, circle, 'thinking-heard-circle');
+  await showsTheListeningLineAcross(page, tab, 'thinking-heard-tab');
   await circle.page().close();
   await expect(tab).toHaveAttribute('data-hearing', 'false', { timeout: ASIDE_MS });
   expect(await assistantState(page)).toBe('thinking');
