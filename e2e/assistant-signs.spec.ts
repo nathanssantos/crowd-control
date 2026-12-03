@@ -238,7 +238,7 @@ for (const { shape, look, columns } of JOINED_SHAPES) {
 }
 
 const KINK_STEP = 3;
-const LARGEST_GLOW_KINK_PX = 20;
+const LARGEST_GLOW_KINK_PX = 24;
 const ROUND_FRAME_MARGIN_PX = 6;
 const CANVAS_EDGE_PX = 4;
 
@@ -353,10 +353,11 @@ const LOOK_LABELS: Record<string, string> = {
 };
 const SMALLEST_PIECE_PX = 20;
 const PIECE_JOIN_PX = 2;
+const PIECE_LIT = 130;
 
 function brightPieces(pixels: Pixels): number {
   const isBright = (at: number) =>
-    brightnessAt(pixels, at % pixels.width, Math.floor(at / pixels.width)) > LIT;
+    brightnessAt(pixels, at % pixels.width, Math.floor(at / pixels.width)) > PIECE_LIT;
   return piecesOf(pixels, { isOn: isBright, reach: PIECE_JOIN_PX }).filter(
     (size) => size >= SMALLEST_PIECE_PX,
   ).length;
