@@ -88,12 +88,18 @@ float columnSeamWeight(vec4 seam, float x) {
 void main() {
   float x = (gl_FragCoord.x - 0.5 - u_margin) / u_span;
   float t = u_time;
-  vec4 column = columnAt(x, t);
+  float strongest = 0.0;
+  float shift = 0.0;
   for (int k = 0; k < SEAMS; k++) {
     if (u_seams[k].w <= 0.0) break;
     float weight = columnSeamWeight(u_seams[k], x);
-    if (weight > 0.0) column = mix(column, columnAt(x - seamShift(u_seams[k]), t), weight);
+    if (weight > strongest) {
+      strongest = weight;
+      shift = seamShift(u_seams[k]);
+    }
   }
+  vec4 column = columnAt(x, t);
+  if (strongest > 0.0) column = mix(column, columnAt(x - shift, t), strongest);
   gl_FragColor = column;
 }
 `;
@@ -513,14 +519,29 @@ void nearestParts(vec2 p, float margin) {
   extraB = extraA;
   float likeliest = 1e9;
   int first = 0;
+  float firstStroke = -1.0;
   for (int c = 0; c < CHUNKS; c++) {
-    float bound = chunkBound(p, u_chunks[c]);
+    vec4 chunk = u_chunks[c];
+    float bound = chunkBound(p, chunk);
     if (bound < likeliest) {
       likeliest = bound;
       first = c;
+      firstStroke = chunk.w;
     }
   }
   if (likeliest > u_cutoff) return;
+  float chunkPixels = float(CHUNK) / float(LAST_POINT) * pathPixels;
+  float firstMiddle = float(first * CHUNK + CHUNK / 2) / float(LAST_POINT);
+  float otherBound = 1e9;
+  for (int c = 0; c < CHUNKS; c++) {
+    vec4 chunk = u_chunks[c];
+    float bound = chunkBound(p, chunk);
+    float middle = float(c * CHUNK + CHUNK / 2) / float(LAST_POINT);
+    bool straightOn = chunk.w >= 0.0 && chunk.w == firstStroke
+      && abs(middle - firstMiddle) * pathPixels <= max(bound, 0.0) + max(likeliest, 0.0) + chunkPixels + branchSlack;
+    if (c != first && !straightOn) otherBound = min(otherBound, bound);
+  }
+  if (otherBound > likeliest + margin) margin = 0.0;
   float spacing = u_span / (DENSITY * float(LAST_POINT));
   float longSquared = LONG_SEGMENT_SHARE * spacing * LONG_SEGMENT_SHARE * spacing;
   vec4 startA = vec4(0.0);
@@ -702,9 +723,13 @@ void main() {
     gl_FragColor = vec4(color * alone, alone);
     return;
   }
-  vec2 lit = litAt(partA, extraA.x, extraA.y);
-  if (partB.x <= min(reachToOutshine(lit.x), partA.x + OUTSHINE_MARGIN_PX * u_lineUnit + 2.0 * u_amplitude)) {
-    lit = max(lit, litAt(partB, extraB.x, extraB.y));
+  vec2 lit = vec2(0.0);
+  for (int k = 0; k < 2; k++) {
+    bool second = k == 1;
+    if (second && partB.x > min(reachToOutshine(lit.x), partA.x + OUTSHINE_MARGIN_PX * u_lineUnit + 2.0 * u_amplitude)) break;
+    vec4 part = second ? partB : partA;
+    vec4 extra = second ? extraB : extraA;
+    lit = max(lit, litAt(part, extra.x, extra.y));
   }
 
   float alpha = clamp(lit.x + baseline, 0.0, 1.0);

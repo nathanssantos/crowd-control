@@ -5,7 +5,6 @@ import { DEFAULT_HOLD_MS, type FaceSign } from './signs/signMotion.ts';
 import { faceColorsFrom, THEME_LINE_COLOR } from './tokenColors.ts';
 
 const TEAL = 'rgb(0, 128, 128)';
-const WARM_UP_DRAWS = 4;
 const FEW_FRAMES_MS = 100;
 const REFUSED: FaceSign = { kind: 'symbol', id: 'refused', holdMs: DEFAULT_HOLD_MS };
 
@@ -325,7 +324,7 @@ describe('the face renderer with WebGL', () => {
     const stop = startFace(canvas, { ...STILL_FACE, sign: () => null });
     expect(canvas.dataset.renderer).toBe('webgl');
     await vi.waitFor(() => {
-      expect(gl.calls.get('drawArrays')?.length).toBeGreaterThanOrEqual(WARM_UP_DRAWS + 2);
+      expect(gl.calls.get('drawArrays')?.length).toBeGreaterThanOrEqual(2);
     });
     expect((gl.calls.get('drawArrays')?.length ?? 0) % 2).toBe(0);
     expect(uniformSet(gl, 'u_drawing').at(-1)).toBe(0);
@@ -346,18 +345,6 @@ describe('the face renderer with WebGL', () => {
     stop();
   });
 
-  it('starting the face draws once with each of its four programs, before any frame', () => {
-    const gl = fakeWebgl();
-    const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
-    const stop = startFace(canvas, { ...STILL_FACE, sign: () => null });
-    expect(gl.calls.get('drawArrays')).toHaveLength(WARM_UP_DRAWS);
-    expect(new Set(gl.calls.get('useProgram')?.map(([program]) => program))).toHaveProperty(
-      'size',
-      WARM_UP_DRAWS,
-    );
-    stop();
-  });
-
   it('a still face draws its frame once and again only when what it shows changes', async () => {
     const gl = fakeWebgl();
     const canvas = canvasWith({ webgl: gl.context, flat: flatContext() });
@@ -365,13 +352,13 @@ describe('the face renderer with WebGL', () => {
     const stop = startFace(canvas, { ...STILL_FACE, sign: () => sign });
     const draws = () => gl.calls.get('drawArrays')?.length ?? 0;
     await vi.waitFor(() => {
-      expect(draws()).toBe(WARM_UP_DRAWS + 2);
+      expect(draws()).toBe(2);
     });
     await new Promise((resolve) => setTimeout(resolve, FEW_FRAMES_MS));
-    expect(draws()).toBe(WARM_UP_DRAWS + 2);
+    expect(draws()).toBe(2);
     sign = REFUSED;
     await vi.waitFor(() => {
-      expect(draws()).toBe(WARM_UP_DRAWS + 4);
+      expect(draws()).toBe(4);
     });
     stop();
   });

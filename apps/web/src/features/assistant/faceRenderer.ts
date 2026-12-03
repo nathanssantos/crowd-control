@@ -296,22 +296,6 @@ function programsOf(gl: WebGLRenderingContext, drawing: boolean): Programs | nul
   return columns === null || face === null ? null : { columns, face };
 }
 
-function warmUp(gl: WebGLRenderingContext, scenes: Scenes) {
-  gl.viewport(0, 0, 1, 1);
-  for (const { columns, face, target } of [scenes.plain, scenes.drawing]) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    gl.useProgram(columns.program);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, target.texture);
-    gl.useProgram(face.program);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-  gl.clearColor(0, 0, 0, 0);
-  gl.clear(gl.COLOR_BUFFER_BIT);
-}
-
 function scenesOf(canvas: HTMLCanvasElement): Scenes | null {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
   if (gl === null) return null;
@@ -334,7 +318,6 @@ function webglPainter(canvas: HTMLCanvasElement): Painter | null {
     gl.enableVertexAttribArray(corner);
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
   }
-  warmUp(gl, scenes);
 
   return {
     kind: 'webgl',
