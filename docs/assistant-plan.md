@@ -583,9 +583,16 @@ accessibility and automation (apps and windows), screen recording (only if it ne
 - **The glow does not stop between parts (02/12/2026).** Each pixel used to light only the part of the drawing nearest
   to it, so the glow ended in a straight edge halfway between two parts: between the dots, between the listening loop
   and the line, and at a corner. Now a pixel also lights the nearest part of another branch, and keeps the brighter of
-  the two. A corner takes the side of its joint. Where only one part is near, the glow is the same as before. The end
-  of an open stroke keeps its old look, so a faint edge can still show past it. The plain line keeps the shaders it
-  had, pixel for pixel.
+  the two. A corner takes the side of its joint. Where only one part is near, the glow is the same as before. The plain
+  line keeps the shaders it had, pixel for pixel.
+- **The glow fades past the end of an open stroke (03/12/2026).** Past the end, a pixel is read as lying on one side
+  of the stroke or the other, and the side flips on the line that carries the stroke on. The wave lifts the stroke to
+  one side, so the glow was brighter on that side and dimmer on the other, and it showed a faint straight edge on that
+  line: past the eyes of the smile and the wink, the up arrow, the padlock and the refused cross. Now, past an open
+  end, a pixel also takes the glow it would have on the other side, and keeps the brighter of the two. That share is
+  whole on the line that carries the stroke on and fades to nothing where the pixel is level with the end. The stroke
+  keeps its rounded, hooked end, and only the glow past the end changes. The lines, the closed strokes, the thinking
+  dots and the listening figure stay the same, pixel for pixel.
 - **The pen stays lit through a bend (02/12/2026).** Between two strokes the pen lifts. In a bend from the line to a
   sign with several strokes, the lifted part stays lit until the last 2% of the move. In a bend back to the line, it is
   fully lit after the first 2%. A long lifted segment reads the wave at its own length. The line never shows in pieces.

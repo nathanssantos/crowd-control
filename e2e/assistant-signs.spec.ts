@@ -144,20 +144,16 @@ function brightnessAt({ data, width }: Pixels, x: number, y: number): number {
   return Math.max(data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0);
 }
 
-function besideTheCore(pixels: Pixels): Uint8Array {
+function besideTheCore(pixels: Pixels, reach = CORE_REACH_PX): Uint8Array {
   const { width, height } = pixels;
   const beside = new Uint8Array(width * height);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       if (brightnessAt(pixels, x, y) <= CORE) continue;
-      for (
-        let row = Math.max(y - CORE_REACH_PX, 0);
-        row <= Math.min(y + CORE_REACH_PX, height - 1);
-        row += 1
-      ) {
+      for (let row = Math.max(y - reach, 0); row <= Math.min(y + reach, height - 1); row += 1) {
         for (
-          let column = Math.max(x - CORE_REACH_PX - 1, 0);
-          column <= Math.min(x + CORE_REACH_PX, width - 1);
+          let column = Math.max(x - reach - 1, 0);
+          column <= Math.min(x + reach, width - 1);
           column += 1
         ) {
           beside[row * width + column] = 1;
@@ -168,8 +164,17 @@ function besideTheCore(pixels: Pixels): Uint8Array {
   return beside;
 }
 
-function longestGlowEdge(pixels: Pixels, columns: readonly (readonly [number, number])[]): number {
-  const beside = besideTheCore(pixels);
+interface GlowEdgeReading {
+  step: number;
+  reach: number;
+}
+
+function longestGlowEdge(
+  pixels: Pixels,
+  columns: readonly (readonly [number, number])[],
+  { step, reach }: GlowEdgeReading = { step: GLOW_STEP, reach: CORE_REACH_PX },
+): number {
+  const beside = besideTheCore(pixels, reach);
   let longest = 0;
   for (const [from, to] of columns) {
     for (
@@ -180,8 +185,8 @@ function longestGlowEdge(pixels: Pixels, columns: readonly (readonly [number, nu
       let run = 0;
       for (let y = 0; y < pixels.height; y += 1) {
         const glow = beside[y * pixels.width + x] === 0 && beside[y * pixels.width + x + 1] === 0;
-        const step = Math.abs(brightnessAt(pixels, x + 1, y) - brightnessAt(pixels, x, y));
-        run = glow && step >= GLOW_STEP ? run + 1 : 0;
+        const difference = Math.abs(brightnessAt(pixels, x + 1, y) - brightnessAt(pixels, x, y));
+        run = glow && difference >= step ? run + 1 : 0;
         longest = Math.max(longest, run);
       }
     }
@@ -343,6 +348,57 @@ for (const [shape, query] of Object.entries(WHOLE_GLOW_FRAMES)) {
     const pixels = await pixelsOf(page, png);
     const scale = pixels.width / WIDE_CSS_PX;
     expect(largestGlowKink(pixels)).toBeLessThanOrEqual(LARGEST_GLOW_KINK_PX * scale);
+  });
+}
+
+const END_GLOW_STEP = 2;
+const END_CORE_REACH_PX = 8;
+const LONGEST_END_EDGE_PX = 4;
+const END_COLUMN_SHARE_OF_HALF = 0.1;
+const OPEN_ENDS = [
+  { name: 'smile eyes', sign: 'smile', endsInSignUnits: [-0.3, 0.3] },
+  { name: 'up arrow', sign: 'arrowUp', endsInSignUnits: [0] },
+] as const;
+
+function openEndColumns(pixels: Pixels, ends: readonly number[]): (readonly [number, number])[] {
+  const half = signBoxOf(pixels) / 2;
+  return ends.map((at) => {
+    const middle = pixels.width / 2 + at * half;
+    return [
+      middle - END_COLUMN_SHARE_OF_HALF * half,
+      middle + END_COLUMN_SHARE_OF_HALF * half,
+    ] as const;
+  });
+}
+
+for (const { name, sign, endsInSignUnits } of OPEN_ENDS) {
+  test(`the glow past the open ends of the ${name} fades with no straight edge`, async ({
+    page,
+  }, info) => {
+    const longest: number[] = [];
+    for (const moment of JOINED_MOMENTS) {
+      const canvas = await openGallery(page, {
+        sign,
+        look: 'speaking',
+        size: 'wide',
+        level: '0.7',
+        still: String(moment),
+      });
+      await expect(canvas).toHaveAttribute('data-sign', 'drawing');
+      const png = await canvas.screenshot({
+        scale: 'device',
+        path: join(SHOTS, `${info.project.name}-open-ends-${sign}-${String(moment)}.png`),
+      });
+      const pixels = await pixelsOf(page, png);
+      const scale = pixels.width / WIDE_CSS_PX;
+      longest.push(
+        longestGlowEdge(pixels, openEndColumns(pixels, endsInSignUnits), {
+          step: END_GLOW_STEP,
+          reach: Math.round(END_CORE_REACH_PX * scale),
+        }) / scale,
+      );
+    }
+    expect(Math.max(...longest)).toBeLessThanOrEqual(LONGEST_END_EDGE_PX);
   });
 }
 

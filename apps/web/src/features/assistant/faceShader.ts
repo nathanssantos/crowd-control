@@ -505,11 +505,18 @@ float alongLoop(float coordinate, float other, float loop) {
   return loop > 0.0 ? min(along, min(abs(coordinate - other - loop), abs(coordinate - other + loop))) : along;
 }
 
-vec4 segmentExtra(vec4 a, vec4 b, vec4 part, float index, float spacing) {
+float mirroredGlowShare(vec4 a, vec4 b, vec4 part, float openEnd, vec2 p) {
+  float gap = abs(part.z);
+  if (openEnd <= 0.0 || gap <= 0.0 || closedLoopShiftAt(part.y) != 0.0) return 0.0;
+  float facing = abs(dot(p - a.xy, leftOf(b.xy - a.xy))) / gap;
+  return 1.0 - smoothstep(0.0, 1.0, facing);
+}
+
+vec4 segmentExtra(vec4 a, vec4 b, vec4 part, float index, float spacing, float openEnd, vec2 p) {
   float h = clamp(part.y * float(LAST_POINT) - index, 0.0, 1.0);
   float size = length(b.xy - a.xy);
   float stretch = size <= LONG_SEGMENT_SHARE * spacing ? 1.0 : LONG_SEGMENT_SHARE * spacing / size;
-  return vec4(mix(inwardOf(a.w), inwardOf(b.w), h), stretch, strokeOf(a.w), abs(part.z));
+  return vec4(mix(inwardOf(a.w), inwardOf(b.w), h), stretch, strokeOf(a.w), mirroredGlowShare(a, b, part, openEnd, p));
 }
 
 void nearestParts(vec2 p, float margin) {
@@ -550,6 +557,8 @@ void nearestParts(vec2 p, float margin) {
   vec4 endB = vec4(0.0);
   float indexA = 0.0;
   float indexB = 0.0;
+  float openEndA = 0.0;
+  float openEndB = 0.0;
   float strokeA = -1.0;
   float loopA = 0.0;
   bool plainA = false;
@@ -587,10 +596,12 @@ void nearestParts(vec2 p, float margin) {
           && alongLoop(coordinate, partA.y, loopA) * pathPixels <= gap + abs(partA.z) + branchSlack;
         if (sameAsA && penalized >= partA.x) continue;
         float side = ab.x * ap.y - ab.y * ap.x;
+        float openEnd = 0.0;
         if (h <= 0.0 || h >= 1.0) {
           vec4 previous = i > 0 ? u_path[c * CHUNK + j - 1] : vec4(a.xy, 0.0, 0.0);
           vec4 next = i + 2 <= LAST_POINT ? u_path[c * CHUNK + j + 2] : vec4(b.xy, 0.0, 0.0);
           side = sideAtJoint(previous, a, b, next, p, h);
+          openEnd = (h <= 0.0 ? previous.z : b.z) <= 0.0 ? 1.0 : 0.0;
         }
         vec4 part = vec4(penalized, coordinate, side < 0.0 ? -gap : gap, a.z);
         if (penalized < partA.x) {
@@ -599,11 +610,13 @@ void nearestParts(vec2 p, float margin) {
             startB = startA;
             endB = endA;
             indexB = indexA;
+            openEndB = openEndA;
           }
           partA = part;
           startA = a;
           endA = b;
           indexA = float(i);
+          openEndA = openEnd;
           strokeA = stroke;
           plainA = plain;
           loopA = closedLoopShiftAt(coordinate);
@@ -612,12 +625,13 @@ void nearestParts(vec2 p, float margin) {
           startB = a;
           endB = b;
           indexB = float(i);
+          openEndB = openEnd;
         }
       }
     }
   }
-  extraA = segmentExtra(startA, endA, partA, indexA, spacing);
-  extraB = segmentExtra(startB, endB, partB, indexB, spacing);
+  extraA = segmentExtra(startA, endA, partA, indexA, spacing, openEndA, p);
+  extraB = segmentExtra(startB, endB, partB, indexB, spacing, openEndB, p);
 }
 
 float softClip(float v) {
@@ -656,16 +670,28 @@ vec2 lineOf(vec4 mask, vec4 here, vec4 ahead, vec4 behind, vec4 n0, vec4 n1, vec
   return vec2(core, glow);
 }
 
-float echoDistance(float along, float echo, float py, float middle) {
-  float near = abs(py - echo * middle);
+vec3 mirroredGlowsOf(vec4 here, vec4 n0, vec4 n1, vec4 n3, vec4 n4, float py) {
+  vec3 nearGap = vec3(4.5 * u_lineUnit);
+  vec3 farGap = 2.0 * nearGap;
+  vec3 near = abs(py + here.xyz);
+  near = min(near, sqrt(farGap * farGap + (py + n0.xyz) * (py + n0.xyz)));
+  near = min(near, sqrt(nearGap * nearGap + (py + n1.xyz) * (py + n1.xyz)));
+  near = min(near, sqrt(nearGap * nearGap + (py + n3.xyz) * (py + n3.xyz)));
+  near = min(near, sqrt(farGap * farGap + (py + n4.xyz) * (py + n4.xyz)));
+  return (exp(-near / (7.0 * u_lineUnit)) * 0.4 + exp(-near / (22.0 * u_lineUnit)) * 0.1) * u_halo;
+}
+
+vec2 echoDistances(float along, float echo, float py, float middle) {
+  vec2 near = abs(vec2(py, -py) - echo * middle);
   for (int k = -2; k <= 2; k++) {
     float dx = float(k) * 3.0 * u_lineUnit;
-    near = min(near, length(vec2(dx, py - columnsAt(along + dx * DENSITY * pixelStretch).w * middle)));
+    float lift = columnsAt(along + dx * DENSITY * pixelStretch).w * middle;
+    near = min(near, vec2(length(vec2(dx, py - lift)), length(vec2(dx, -py - lift))));
   }
   return near;
 }
 
-vec2 litAt(vec4 nearest, float inward, float stretch) {
+vec2 litAt(vec4 nearest, float inward, float stretch, float mirroredShare) {
   float t = u_time;
   float width = 1.15 * u_lineUnit;
   float active = u_lookA.y + u_lookA.z + u_lookB.x;
@@ -688,8 +714,17 @@ ${DRAWING_LOOKUPS}
   vec2 side1 = lineOf(vec4(0.0, 1.0, 0.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, 1.0, width * 0.8);
   vec2 side2 = lineOf(vec4(0.0, 0.0, 1.0, 0.0), here, ahead, behind, n0, n1, n3, n4, across, 1.0, width * 0.7);
 
-  float ed = echoDistance(alongPath, here.w, across, reach);
-  float echo = u_lookB.x * ((1.0 - smoothstep(width, width * 3.0, ed)) * 0.3 + exp(-ed / (12.0 * u_lineUnit)) * 0.1 * u_halo) * ink;
+  vec2 echoNear = echoDistances(alongPath, here.w, across, reach);
+  float ed = echoNear.x;
+  float echoGlow = exp(-ed / (12.0 * u_lineUnit)) * 0.1 * u_halo;
+  if (mirroredShare > 0.0) {
+    vec3 mirrored = mirroredShare * mirroredGlowsOf(here, n0, n1, n3, n4, across);
+    main1.y = max(main1.y, mirrored.x);
+    side1.y = max(side1.y, mirrored.y);
+    side2.y = max(side2.y, mirrored.z);
+    echoGlow = max(echoGlow, mirroredShare * exp(-echoNear.y / (12.0 * u_lineUnit)) * 0.1 * u_halo);
+  }
+  float echo = u_lookB.x * ((1.0 - smoothstep(width, width * 3.0, ed)) * 0.3 + echoGlow) * ink;
 
   float scan = u_lookA.z * seamedScanLight(x, t);
   float flicker = 1.0 - u_lookA.z * 0.3 * step(0.86, hash(floor(t * 17.0))) * u_glitches;
@@ -729,7 +764,7 @@ void main() {
     if (second && partB.x > min(reachToOutshine(lit.x), partA.x + OUTSHINE_MARGIN_PX * u_lineUnit + 2.0 * u_amplitude)) break;
     vec4 part = second ? partB : partA;
     vec4 extra = second ? extraB : extraA;
-    lit = max(lit, litAt(part, extra.x, extra.y));
+    lit = max(lit, litAt(part, extra.x, extra.y, extra.w));
   }
 
   float alpha = clamp(lit.x + baseline, 0.0, 1.0);

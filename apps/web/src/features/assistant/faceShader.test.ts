@@ -15,7 +15,12 @@ describe('the face shaders', () => {
       'columnsAlongStroke(alongPath + DENSITY * pixelStretch, x)',
     );
     expect(faceShaderOf({ drawing: true })).toContain(
-      'lit = max(lit, litAt(part, extra.x, extra.y))',
+      'lit = max(lit, litAt(part, extra.x, extra.y, extra.w))',
     );
+  });
+
+  it('only a drawing mirrors the glow past an open stroke end, so the plain line keeps its shader', () => {
+    expect(faceShaderOf({ drawing: true })).toContain('mirroredGlowShare(a, b, part, openEnd, p)');
+    expect(faceShaderOf({ drawing: false })).not.toContain('mirrored');
   });
 });
