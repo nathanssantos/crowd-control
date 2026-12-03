@@ -238,7 +238,7 @@ for (const { shape, look, columns } of JOINED_SHAPES) {
 }
 
 const KINK_STEP = 3;
-const LARGEST_GLOW_KINK_PX = Number(process.env.LARGEST_GLOW_KINK_PX ?? 20);
+const LARGEST_GLOW_KINK_PX = 20;
 const ROUND_FRAME_MARGIN_PX = 6;
 const CANVAS_EDGE_PX = 4;
 
