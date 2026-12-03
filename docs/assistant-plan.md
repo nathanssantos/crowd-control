@@ -572,17 +572,25 @@ accessibility and automation (apps and windows), screen recording (only if it ne
   the same distortion.
 - Each sign is a path of a few strokes, like an oscilloscope in XY mode. Between two strokes the pen lifts, and the
   segment does not show. While it speaks, the sign trembles with the voice.
-- **The listening loop and the thinking dots meet themselves with no cut (02/12/2026).** The wave is read along the
-  stroke. A stroke that comes back to a point it already passed met itself at two different heights: the listening
-  loop where it returns to the line, and each thinking dot where its circle closes. The line looked cut there, one end
-  apart from the other, and the glow showed a straight edge. Now those two shapes declare their loop. Over the second
-  half of the loop, the wave fades into the wave of the point where the loop began. After the listening loop, the line
-  fades back to its own wave. The glow of a dot reads its circle all the way round. In a bend, the loop reaches full
-  strength in the first 30% of the move. Only a drawing with a declared loop uses the shaders that know about it; every
-  other look and sign keeps the shaders it had, pixel for pixel. Two things stay open, waiting for a decision: the
-  other signs that close a stroke (the face of the smile and the wink, the clock, the padlock body, among others) still
-  meet themselves at two heights; and the glow of each part reaches only as far as the halfway line to the next part,
-  so a faint straight edge can show between the dots and inside a loop in the middle of a bend.
+- **A stroke meets itself with no cut (02/12/2026).** The wave is read along the stroke. A stroke that comes back to a
+  point it already passed met itself at two different heights: the listening loop where it returns to the line, each
+  thinking dot, and every closed stroke of a sign (the face of the smile, the clock, the padlock body, the heart and the
+  others). The line looked cut there, one end apart from the other. Now every such stroke declares its loop. Over the
+  second half of the loop, the wave fades into the wave of the point where the loop began. After the listening loop,
+  the line fades back to its own wave. A closed stroke that turns a corner where it closes starts halfway along its
+  first side instead, so it always closes on a straight or smooth stretch. In a bend, a loop blends only as much as its
+  two ends touch.
+- **The glow does not stop between parts (02/12/2026).** Each pixel used to light only the part of the drawing nearest
+  to it, so the glow ended in a straight edge halfway between two parts: between the dots, between the listening loop
+  and the line, at a corner and past the end of a stroke. Now a pixel also lights up to two more parts it is near, and
+  keeps the brightest. A corner takes the side of its joint, and the end of a stroke is a round cap at its lifted point.
+  Where only one part is near, the glow is the same as before. The plain line keeps the shaders it had, pixel for pixel.
+- **The pen stays lit through a bend (02/12/2026).** Between two strokes the pen lifts. In a bend from the line to a
+  sign with several strokes, the lifted part stays lit until the last 2% of the move. In a bend back to the line, it is
+  fully lit after the first 2%. A long lifted segment reads the wave at its own length. The line never shows in pieces.
+- **The listening loop never caves in (02/12/2026).** A loud voice pushed the inside of the loop past its middle, and
+  the loop pinched into a dent. The push toward the middle of the loop is now soft-limited to 60% of its radius. A push
+  under half of that limit is unchanged, and a push outward is never limited.
 - The sign sits in the center and takes 66% of the screen's shorter side. Every sign fits in the circle of the compact
   window.
 - **Each state has a shape, which stays while the state lasts:**
