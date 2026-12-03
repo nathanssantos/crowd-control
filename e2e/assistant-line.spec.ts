@@ -138,12 +138,31 @@ async function measureThinkingFace(page: Page, canvas: Locator, shot: string) {
   return thinkingFaceOf(await pixelsOf(page, png));
 }
 
-async function assistantState(page: Page): Promise<string> {
+interface AssistantStatus {
+  state: string;
+  rootTurnRunning: boolean;
+}
+
+async function assistantStatus(page: Page): Promise<AssistantStatus> {
   const response = await page.request.get(`${E2E_ORIGIN}/api/assistant`, {
     headers: { origin: E2E_ORIGIN },
   });
-  return ((await response.json()) as { view: { status: { state: string } } }).view.status.state;
+  return ((await response.json()) as { view: { status: AssistantStatus } }).view.status;
 }
+
+async function assistantState(page: Page): Promise<string> {
+  return (await assistantStatus(page)).state;
+}
+
+test.afterEach(async ({ page }) => {
+  await postToService(page, '/assistant/interrupt', {});
+  await expect
+    .poll(async () => {
+      const { state, rootTurnRunning } = await assistantStatus(page);
+      return { state, rootTurnRunning };
+    })
+    .toEqual({ state: 'idle', rootTurnRunning: false });
+});
 
 async function openInATab(page: Page): Promise<Locator> {
   await page.setViewportSize(TAB);
