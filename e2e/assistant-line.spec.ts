@@ -20,6 +20,7 @@ const SIDES = [
 const DOTS = [0.33, 0.67] as const;
 const RING_SHARE_OF_HEIGHT = 0.06;
 const FROZEN_AHEAD_OF_EVERY_FRAME_MS = 1000 * 2; // 2 s
+const SHAPE_SETTLES_MS = 600;
 
 test('the line ends at the right edge with no lit column of its own', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -195,31 +196,43 @@ async function latestFrameTime(page: Page): Promise<number> {
   return Math.max(...(await Promise.all(frames.map((frame) => frame.evaluate(() => Date.now())))));
 }
 
-async function settledFaceOf(page: Page, canvas: Locator, shot: string): Promise<ThinkingFace> {
+async function whileTheFaceIsFrozen(canvas: Locator, check: () => Promise<void>) {
   const owner = canvas.page();
   await owner.clock.pauseAt((await latestFrameTime(owner)) + FROZEN_AHEAD_OF_EVERY_FRAME_MS);
   try {
-    return await measureThinkingFace(page, canvas, shot);
+    await check();
   } finally {
     await owner.clock.resume();
   }
+}
+
+async function nextSettledFace(page: Page, canvas: Locator, shot: string): Promise<ThinkingFace> {
+  await canvas.page().clock.fastForward(SHAPE_SETTLES_MS);
+  return measureThinkingFace(page, canvas, shot);
 }
 
 async function showsTheListeningLineAcross(page: Page, canvas: Locator, shot: string) {
   await expect(canvas).toHaveAttribute('data-hearing', 'true');
   await expect(canvas).toHaveAttribute('data-look', 'listening');
   await expect(canvas).toHaveAttribute('data-rest', 'figure:listening');
-  expect((await settledFaceOf(page, canvas, shot)).sideLit).toBeGreaterThan(0);
+  await whileTheFaceIsFrozen(canvas, async () => {
+    await expect
+      .poll(async () => (await nextSettledFace(page, canvas, shot)).sideLit)
+      .toBeGreaterThan(0);
+  });
 }
 
 async function showsTheDotsAlone(page: Page, canvas: Locator, shot: string) {
   await expect(canvas).toHaveAttribute('data-hearing', 'false', { timeout: ASIDE_MS });
   await expect(canvas).toHaveAttribute('data-look', 'thinking');
   await expect(canvas).toHaveAttribute('data-rest', 'sign:thinking');
-  const face = await settledFaceOf(page, canvas, shot);
-  expect({ sideLit: face.sideLit, dots: face.ringColumns > 0 }).toEqual({
-    sideLit: 0,
-    dots: true,
+  await whileTheFaceIsFrozen(canvas, async () => {
+    await expect
+      .poll(async () => {
+        const face = await nextSettledFace(page, canvas, shot);
+        return { sideLit: face.sideLit, dots: face.ringColumns > 0 };
+      })
+      .toEqual({ sideLit: 0, dots: true });
   });
 }
 
