@@ -13,7 +13,7 @@ describe('the face shaders', () => {
     expect(faceShaderOf({ drawing: true })).toContain('seamedScanLight(x, t)');
     expect(faceShaderOf({ drawing: true })).toContain('columnsAlongStroke(alongPath + DENSITY, x)');
     expect(faceShaderOf({ drawing: true })).toContain(
-      'lit = max(lit, litAt(second, nearestInward))',
+      'lit = max(lit, litAt(third, nearestInward, nearestOvershoot))',
     );
   });
 });
