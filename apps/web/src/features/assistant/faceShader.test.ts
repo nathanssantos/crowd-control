@@ -15,7 +15,7 @@ describe('the face shaders', () => {
       'columnsAlongStroke(alongPath + DENSITY * pixelStretch, x)',
     );
     expect(faceShaderOf({ drawing: true })).toContain(
-      'lit = max(lit, litAt(third, nearestInward, nearestStretch))',
+      'lit = max(lit, litAt(partB, extraB.x, extraB.y))',
     );
   });
 });
