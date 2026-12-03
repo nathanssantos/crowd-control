@@ -248,6 +248,7 @@ test('thinking: while the person speaks, the dots give way to the listening line
       await showsTheDotsAlone(page, circle, 'thinking-alone-circle');
     })(),
   ]);
+  const asideEndsAt = Date.now() + ASIDE_MS;
   await postToService(page, '/assistant/simulate', {
     kind: 'say',
     text: ASIDE_WHILE_THINKING,
@@ -256,7 +257,9 @@ test('thinking: while the person speaks, the dots give way to the listening line
   await showsTheListeningLineAcross(page, circle, 'thinking-heard-circle');
   await showsTheListeningLineAcross(page, tab, 'thinking-heard-tab');
   await circle.page().close();
-  await expect(tab).toHaveAttribute('data-hearing', 'false', { timeout: ASIDE_MS });
+  await expect(tab).toHaveAttribute('data-hearing', 'false', {
+    timeout: asideEndsAt - Date.now() + STATE_CHANGES_MS,
+  });
   expect(await assistantState(page)).toBe('thinking');
   await showsTheDotsAlone(page, tab, 'thinking-alone-tab');
 });
