@@ -330,6 +330,21 @@ describe('the real voice pipeline in the native mode', () => {
     expect(status().reason).toBe('voice_start_failed');
   });
 
+  it('a window face made after the voice failed to start shows the failure and refuses to listen', async () => {
+    const { host: running, manager } = start(() => Promise.reject(new Error('no socket')));
+    await settle();
+    running.windowAssistant(['/dev/first']);
+    running.placeWindowFace('/dev/behind');
+    running.windowAssistant(['/dev/later']);
+    const windows = assistantViewOf(manager.snapshot()).windows;
+    expect(windows['/dev/later']?.status).toMatchObject({
+      state: 'unavailable',
+      reason: 'voice_start_failed',
+    });
+    expect(windows['/dev/behind']?.status.reason).toBe('voice_start_failed');
+    expect(running.talk('tap')).toBe('unavailable');
+  });
+
   it('the window state says whether the person can see the window, apart from whether it was asked to show', async () => {
     const voice = fakeVoice();
     const { status } = start(() => Promise.resolve({ available: true, voice }));

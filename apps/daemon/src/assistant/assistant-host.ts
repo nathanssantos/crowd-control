@@ -49,6 +49,7 @@ import {
   WINDOW_ACTION_PARAMETER,
   type WindowAction,
   type AssistantVoice,
+  type VoiceProblem,
 } from '@crowd-control/protocol';
 import type { EventStore } from '../event-store.ts';
 import type { WorkspaceManager } from '../workspace-manager.ts';
@@ -212,6 +213,7 @@ interface HostState {
   stopped: boolean;
   startedTimes: number;
   windowStatus: AssistantWindowStatus;
+  voiceProblem: VoiceProblem | null;
   nativeWindow: NativeWindowState | null;
   menuSent: string;
   windowFolders: readonly string[];
@@ -258,6 +260,7 @@ function initialHostState(options: AssistantHostOptions, scripted: boolean): Hos
     stopped: false,
     startedTimes: 0,
     windowStatus: NO_WINDOW,
+    voiceProblem: null,
     nativeWindow: null,
     menuSent: '',
     windowFolders: [],
@@ -435,6 +438,7 @@ function createFaceRuntime(basics: HostBasics, parts: FaceRuntimeOptions): Assis
     },
   });
   if (basics.state.windowStatus !== NO_WINDOW) runtime.setWindow(basics.state.windowStatus);
+  if (basics.state.voiceProblem !== null) runtime.setVoiceProblem(basics.state.voiceProblem);
   return runtime;
 }
 
@@ -698,6 +702,7 @@ function adoptNativeVoice(parts: HostParts, running: NativeVoice): void {
   state.wakeDiagnostics = createWakeDiagnostics(running, parts.clock);
   state.stopFollowingWindow = followWindow(parts, running);
   state.stopFollowingDevices = followAudioDevices(parts.options.manager, running);
+  state.voiceProblem = null;
   parts.everyRuntime((runtime) => {
     runtime.setVoiceProblem(null);
   });
@@ -713,7 +718,8 @@ async function startNativeVoice(
   parts: HostParts,
   start: NonNullable<AssistantHostOptions['startVoice']>,
 ): Promise<void> {
-  const setVoiceProblem = (problem: Parameters<AssistantRuntime['setVoiceProblem']>[0]) => {
+  const setVoiceProblem = (problem: VoiceProblem | null) => {
+    parts.state.voiceProblem = problem;
     parts.everyRuntime((runtime) => {
       runtime.setVoiceProblem(problem);
     });
