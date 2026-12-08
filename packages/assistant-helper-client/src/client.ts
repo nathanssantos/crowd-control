@@ -80,6 +80,7 @@ export function commandTimeout(name: CommandName, defaultMs: number): number {
 const DEFAULT_RECONNECT_ATTEMPTS = 20;
 const DEFAULT_RECONNECT_DELAY_MS = 250;
 const LONGEST_RECONNECT_DELAY_MS = 1000 * 5; // 5 s
+const FIRST_CONNECTION_WINDOW_MS = 1000 * 10; // 10 s
 
 export function reconnectDelay(firstDelayMs: number, attempt: number): number {
   return Math.min(LONGEST_RECONNECT_DELAY_MS, firstDelayMs * 2 ** attempt);
@@ -124,7 +125,7 @@ export class AssistantHelper {
     options: AssistantHelperOptions = {},
   ): Promise<AssistantHelper> {
     const client = new AssistantHelper({ helper: await launchHelper(launch), launch }, options);
-    await client.openControl();
+    await client.openControlOnceListening();
     return client;
   }
 
@@ -230,6 +231,19 @@ export class AssistantHelper {
     this.control?.destroy();
     this.control = undefined;
     this.rejectPending(new HelperConnectionError('the client was closed'));
+  }
+
+  private async openControlOnceListening(): Promise<void> {
+    const deadline = Date.now() + FIRST_CONNECTION_WINDOW_MS;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await this.openControl();
+        return;
+      } catch (error) {
+        if (Date.now() >= deadline) throw error;
+        await delay(reconnectDelay(this.reconnectDelayMs, attempt));
+      }
+    }
   }
 
   private async openControl(): Promise<void> {
