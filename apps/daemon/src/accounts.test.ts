@@ -132,6 +132,17 @@ describe('how much of the plan each account used', () => {
     expect(bench.store.lastEventId()).toBe(eventsBefore + 1);
   });
 
+  it('a window the plan no longer reports leaves the account, even with the others unchanged', async () => {
+    const { bench, manager } = setup();
+    const week = { ...window(0.1), limitType: 'seven_day' };
+    bench.fake.signedIn.set(MACHINE_LOGIN, company);
+    bench.fake.usage.set(MACHINE_LOGIN, [window(0.9), week]);
+    await manager.checkAccount('default');
+    bench.fake.usage.set(MACHINE_LOGIN, [week]);
+    await manager.checkAccount('default');
+    expect(Object.keys(manager.snapshot().limits.default ?? {})).toEqual(['seven_day']);
+  });
+
   it('the usage read moves the account in use off an account near its limit', async () => {
     const { bench, manager, personalId } = setup();
     bench.fake.signedIn.set(MACHINE_LOGIN, company);

@@ -336,6 +336,7 @@ export class WorkspaceManager {
 
   private sameUsage(accountId: string, windows: UsageWindow[]): boolean {
     const known = this.workspace.limits[accountId] ?? {};
+    if (Object.keys(known).length !== windows.length) return false;
     return windows.every((window) => {
       const earlier = known[window.limitType];
       return earlier?.utilization === window.utilization && earlier.resetsAt === window.resetsAt;
