@@ -2,6 +2,7 @@ import type { Account, DomainEvent, Pending, Project } from '@crowd-control/prot
 import { describe, expect, it } from 'vitest';
 import { envelopes, FIXTURE_TIME } from './fixtures.ts';
 import { emptyAssistantView } from './assistant.ts';
+import { accountForProject } from './accounts.ts';
 import {
   accountsInOrder,
   applyToWorkspace,
@@ -34,19 +35,34 @@ function saved(account: Account): DomainEvent {
   return { type: 'account.saved', payload: { account } };
 }
 
+interface WindowRead {
+  limitType: string;
+  utilization: number;
+  label?: string | null;
+}
+
+function readAll(windows: WindowRead[], accountId = 'default'): DomainEvent {
+  return {
+    type: 'account.usage_read',
+    payload: {
+      accountId,
+      windows: windows.map(({ limitType, utilization, label = null }) => ({
+        limitType,
+        label,
+        utilization,
+        resetsAt: '2026-11-25T16:00:00.000Z',
+      })),
+    },
+  };
+}
+
 function read(
   utilization: number,
   limitType = 'five_hour',
   label: string | null = null,
   accountId = 'default',
 ): DomainEvent {
-  return {
-    type: 'account.usage_read',
-    payload: {
-      accountId,
-      windows: [{ limitType, label, utilization, resetsAt: '2026-11-25T16:00:00.000Z' }],
-    },
-  };
+  return readAll([{ limitType, utilization, label }], accountId);
 }
 
 const thread: Pending = {
@@ -175,8 +191,13 @@ describe('the accounts', () => {
 });
 
 describe('the usage of the plan, read for an account', () => {
-  it('each window keeps its last reading, with room or reached by the number itself', () => {
-    const state = workspaceAfter([read(0.42), read(1, 'model:Fable', 'Fable')]);
+  it('each window of the reading is recorded, with room or reached by the number itself', () => {
+    const state = workspaceAfter([
+      readAll([
+        { limitType: 'five_hour', utilization: 0.42 },
+        { limitType: 'model:Fable', utilization: 1, label: 'Fable' },
+      ]),
+    ]);
     expect(state.limits.default?.five_hour).toMatchObject({ status: 'allowed', utilization: 0.42 });
     expect(state.limits.default?.['model:Fable']).toMatchObject({
       status: 'rejected',
@@ -197,8 +218,59 @@ describe('the usage of the plan, read for an account', () => {
     expect(state.limits).toEqual({});
   });
 
+  const company = {
+    organization: 'Shop',
+    plan: 'team',
+    email: 'm•••@shop.test',
+    authentication: null,
+    checkedAt: FIXTURE_TIME,
+  };
+
+  function machineAccount(): Account {
+    const machine = emptyWorkspace().accounts.default;
+    if (!machine) throw new Error('the machine account is missing');
+    return machine;
+  }
+
+  it('a window the new reading no longer has stops counting, and the account has room again', () => {
+    const state = workspaceAfter([
+      saved({ ...machineAccount(), identity: company }),
+      readAll([
+        { limitType: 'five_hour', utilization: 0.9 },
+        { limitType: 'seven_day', utilization: 0.77 },
+      ]),
+      readAll([{ limitType: 'seven_day', utilization: 0 }]),
+    ]);
+    expect(Object.keys(state.limits.default ?? {})).toEqual(['seven_day']);
+    expect(
+      accountForProject(state, { projectId: null, now: new Date('2026-11-25T15:00:00.000Z') })?.id,
+    ).toBe('default');
+  });
+
+  it('another person signed in to the same folder takes the usage of the one before away', () => {
+    const home = { ...company, organization: 'Home', plan: 'max', email: 'p•••@home.test' };
+    const machine = machineAccount();
+    const checkedAgain = workspaceAfter([
+      saved({ ...machine, identity: company }),
+      read(0.9),
+      saved({ ...machine, identity: { ...company, checkedAt: '2026-11-25T15:00:00.000Z' } }),
+    ]);
+    const signedInAgain = workspaceAfter([
+      saved({ ...machine, identity: company }),
+      read(0.9),
+      saved({ ...machine, identity: home }),
+    ]);
+    expect(checkedAgain.limits.default?.five_hour).toMatchObject({ utilization: 0.9 });
+    expect(signedInAgain.limits.default).toBeUndefined();
+  });
+
   it('a window that already reset is no longer in effect', () => {
-    const state = workspaceAfter([read(0.42), read(0.1, 'seven_day')]);
+    const state = workspaceAfter([
+      readAll([
+        { limitType: 'five_hour', utilization: 0.42 },
+        { limitType: 'seven_day', utilization: 0.1 },
+      ]),
+    ]);
     expect(
       limitsInEffect(state, {
         accountId: 'default',

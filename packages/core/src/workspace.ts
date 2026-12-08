@@ -165,7 +165,14 @@ function accountUsageRead(
       },
     ]),
   );
-  return { ...state, limits: { ...state.limits, [accountId]: { ...before, ...read } } };
+  return { ...state, limits: { ...state.limits, [accountId]: read } };
+}
+
+function anotherPersonSignedIn(before: Account | undefined, after: Account): boolean {
+  const earlier = before?.identity ?? null;
+  const now = after.identity;
+  if (earlier === null || now === null) return false;
+  return earlier.email !== now.email || earlier.organization !== now.organization;
 }
 
 function accountSaved(state: WorkspaceState, event: EnvelopeOf<'account.saved'>): WorkspaceState {
@@ -176,6 +183,9 @@ function accountSaved(state: WorkspaceState, event: EnvelopeOf<'account.saved'>)
     accountOrder: state.accountOrder.includes(account.id)
       ? state.accountOrder
       : [...state.accountOrder, account.id],
+    limits: anotherPersonSignedIn(state.accounts[account.id], account)
+      ? withoutKey(state.limits, account.id)
+      : state.limits,
   };
 }
 
