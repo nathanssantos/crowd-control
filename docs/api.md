@@ -212,9 +212,11 @@ The panel and the service apply each event with `applyToWorkspace`, from `packag
 - **`accounts` and `accountOrder`:** the accounts and the order of preference. This machine's account comes first until
   the person changes it. `accountInUse`, from `packages/core`, says which account applies now: the first in the order
   with headroom.
-- **`limits`:** the last reading of each usage window, per account. `five_hour` is the 5-hour session, `seven_day`
+- **`limits`:** the windows of the last reading, per account. `five_hour` is the 5-hour session, `seven_day`
   the week, and `model:<nome>` a model's window. The service reads them at startup, every 5 minutes and on
-  `POST /api/accounts/:accountId/check`.
+  `POST /api/accounts/:accountId/check`. A reading replaces the one before whole: a window it no longer has stops
+  counting. When another person signs in to the same folder (another e-mail or organization), the readings of the
+  one before go away with them.
 - **`pendings`:** per project, what needs the person's action: review requested, open thread, change requested, failed
   pipeline, conflict, review ready to merge, rejected card, card behind the code, loop paused with a question, loop
   that ended and source down. The watcher checks loops every minute and sources every `sourceWatchMinutes`.
