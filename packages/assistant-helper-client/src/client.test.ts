@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -332,6 +332,14 @@ serve('capture.sock', (peer) => peer.end('pcm'));
 serve('playback.sock', () => undefined);
 `;
 
+const HELPER_OPENING_ITS_SOCKETS_LATE = FAKE_HELPER.replace(
+  "serve('control.sock'",
+  "setTimeout(() => {\nserve('control.sock'",
+).replace(
+  "serve('playback.sock', () => undefined);",
+  "serve('playback.sock', () => undefined);\n}, 300);",
+);
+
 describe('the helper client with a launched helper', () => {
   it('starts the helper, reads its capture, and stops it with helper.quit', async () => {
     const work = mkdtempSync(join(tmpdir(), 'helper-client-launch-'));
@@ -352,6 +360,24 @@ describe('the helper client with a launched helper', () => {
       });
     });
     expect(received).toBe('pcm');
+    const pid = client.pid;
+    await client.stop();
+    expect(isRunning(pid)).toBe(false);
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  it('a launch that returns on a socket left by an earlier helper connects once the new helper listens', async () => {
+    const work = mkdtempSync(join(tmpdir(), 'helper-client-leftover-'));
+    const binary = join(work, 'late-helper.cjs');
+    writeFileSync(binary, HELPER_OPENING_ITS_SOCKETS_LATE);
+    chmodSync(binary, 0o755);
+    const dataDirectory = join(work, 'data');
+    mkdirSync(dataDirectory);
+    writeFileSync(socketPaths(dataDirectory).playback, '');
+    const client = await AssistantHelper.start(
+      { mode: 'child', binary, dataDirectory },
+      { reconnectDelayMs: 20 },
+    );
     const pid = client.pid;
     await client.stop();
     expect(isRunning(pid)).toBe(false);
