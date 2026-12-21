@@ -12,6 +12,8 @@ private let desk = AudioDeviceCatalog(
 private let onTheDesk = AudioDeviceChoice(catalog: desk, preference: .followDefaults)
 private let withTheHeadset = AudioDeviceChoice(
     catalog: AudioDeviceCatalog(defaults: AudioRoute(input: headset, output: headset)), preference: .followDefaults)
+private let deskMicrophoneWithTheHeadsetSpeakers = AudioDeviceChoice(
+    catalog: AudioDeviceCatalog(defaults: AudioRoute(input: builtIn, output: headset)), preference: .followDefaults)
 private let pinnedToTheUSBMicrophone = AudioDeviceChoice(
     catalog: desk, preference: AudioDevicePreference(input: "usb-mic", output: nil))
 
@@ -28,6 +30,21 @@ private let pinnedToTheUSBMicrophone = AudioDeviceChoice(
         #expect(!KeptVoiceEngine.keepsAfterCapture(builtOn: onTheDesk, now: withTheHeadset, stillRunning: true))
         #expect(
             !KeptVoiceEngine.keepsAfterCapture(builtOn: onTheDesk, now: pinnedToTheUSBMicrophone, stillRunning: true))
+    }
+
+    @Test func anEngineOnABluetoothDeviceIsNotKeptSoTheHeadsetLeavesItsCallProfile() {
+        #expect(!KeptVoiceEngine.keepsAfterCapture(builtOn: withTheHeadset, now: withTheHeadset, stillRunning: true))
+        #expect(
+            !KeptVoiceEngine.keepsAfterCapture(
+                builtOn: deskMicrophoneWithTheHeadsetSpeakers, now: deskMicrophoneWithTheHeadsetSpeakers,
+                stillRunning: true))
+    }
+
+    @Test func aKeptEngineIsReleasedWhenTheDevicesChange() {
+        #expect(KeptVoiceEngine.staysKept(keptOn: onTheDesk, now: onTheDesk))
+        #expect(!KeptVoiceEngine.staysKept(keptOn: onTheDesk, now: withTheHeadset))
+        #expect(!KeptVoiceEngine.staysKept(keptOn: onTheDesk, now: deskMicrophoneWithTheHeadsetSpeakers))
+        #expect(!KeptVoiceEngine.staysKept(keptOn: onTheDesk, now: pinnedToTheUSBMicrophone))
     }
 
     @Test func theNextCaptureRestartsTheKeptEngineWhenTheDevicesAreTheSame() {

@@ -35,6 +35,10 @@ public struct AudioRoute: Equatable, Sendable {
         self.output = output
     }
 
+    public var usesBluetooth: Bool {
+        [input, output].contains { $0?.transport == .bluetooth }
+    }
+
     public var json: JSONValue {
         ["input": input?.json ?? .null, "output": output?.json ?? .null]
     }

@@ -48,6 +48,7 @@ final class AudioRouteFollower {
     }
 
     private func routeMayHaveChanged() {
+        backend.devicesChanged()
         schedule(routeChanged: choice.route != published.route)
     }
 

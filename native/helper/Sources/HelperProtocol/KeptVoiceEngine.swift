@@ -13,6 +13,10 @@ public enum KeptVoiceEngine {
     public static func keepsAfterCapture(builtOn: AudioDeviceChoice, now: AudioDeviceChoice, stillRunning: Bool)
         -> Bool
     {
-        stillRunning && builtOn == now
+        stillRunning && staysKept(keptOn: builtOn, now: now)
+    }
+
+    public static func staysKept(keptOn kept: AudioDeviceChoice, now: AudioDeviceChoice) -> Bool {
+        kept == now && !now.route.usesBluetooth
     }
 }
