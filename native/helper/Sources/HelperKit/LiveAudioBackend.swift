@@ -75,16 +75,6 @@ final class LiveAudioBackend: AudioBackend {
         reconcile(completion)
     }
 
-    func devicesChanged() {
-        let now = currentChoice()
-        setupQueue.async {
-            guard let kept = self.keptVoiceOnSetupQueue,
-                !KeptVoiceEngine.staysKept(keptOn: kept.choice, now: now)
-            else { return }
-            self.keptVoiceOnSetupQueue = nil
-        }
-    }
-
     var inputLatencyNanoseconds: UInt64 {
         guard let capturing = voice ?? input else { return 0 }
         return UInt64(max(0, capturing.engine.inputNode.presentationLatency) * 1e9)
@@ -373,6 +363,16 @@ extension LiveAudioBackend {
             return restarted
         }
         return try startWithRetries { try self.buildVoice(request) }
+    }
+
+    func devicesChanged() {
+        let now = currentChoice()
+        setupQueue.async {
+            guard let kept = self.keptVoiceOnSetupQueue,
+                !KeptVoiceEngine.staysKept(keptOn: kept.choice, now: now)
+            else { return }
+            self.keptVoiceOnSetupQueue = nil
+        }
     }
 
     private func keptAfterCapture(_ run: ReconcileRun) -> RunningEngine? {
