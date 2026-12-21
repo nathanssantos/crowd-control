@@ -45,6 +45,7 @@ protocol AudioBackend: AnyObject {
     func setVolume(_ volume: Float)
     func scheduleIdleCheck()
     func rebuildEngines(completion: @escaping (ControlFailure?) -> Void)
+    func devicesChanged()
     func shutdown()
 }
 

@@ -321,6 +321,8 @@ extension TestAudioBackend {
         if interrupted { onEngineInterrupted?() }
     }
 
+    func devicesChanged() {}
+
     func rebuildEngines(completion: @escaping (ControlFailure?) -> Void) {
         do {
             if let feeder = captureFeeder, let request = captureRequest {
