@@ -49,8 +49,8 @@ version 0.3.332. It is the base. Only what the assistant uses comes in here.
    turn (the card with the general rules, the memory index and the card index), on the first turn and again only when
    it changes. None of this goes into the system prompt. The turn always starts with a title, never with `/`: an
    utterance transcribed as "/clear" does not become a command.
-   - In the first real conversation (28/11/2026, Sonnet), the assistant repeated the web-port state at every utterance.
-     What kept that state alive was the situation on every turn, not the card: the speech never mentioned web-port, so
+   - In the first real conversation (28/11/2026, Sonnet), the assistant repeated one project's state at every utterance.
+     What kept that state alive was the situation on every turn, not the card: the speech never mentioned that project, so
      the card did not come in, and its sentence ("nada mudou… cinco itens travados nos três loops", "nothing changed…
      five items stuck in the three loops") echoes the summary text and the loops' stuck-item counter. The record does
      not keep the prompt; this was deduced from the code and the utterances.

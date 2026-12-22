@@ -4,7 +4,7 @@ What the gate enforces beyond formatting, types, boundaries and tests, and how a
 free for a private repository, needs no account, key or token, and runs on the developer's machine. Where a tool sends
 anything out, the table says what.
 
-The bar follows web-port's: strict typed lint, an analyser whose accepted findings only shrink, any known-vulnerable
+The bar comes from a larger team project: strict typed lint, an analyser whose accepted findings only shrink, any known-vulnerable
 dependency blocks, an analysis that does not finish blocks, no flaky or skipped tests.
 
 ## Two levels
@@ -22,7 +22,7 @@ dependency blocks, an analysis that does not finish blocks, no flaky or skipped 
 | --- | --- | --- | --- |
 | TypeScript lint | ESLint with typescript-eslint (`strictTypeChecked`, `stylisticTypeChecked`), eslint-plugin-regexp, react-hooks, react-refresh, the Vitest plugin and the repository's no-comments rule | A finding not in `eslint-suppressions.json` | Nothing |
 | Bug patterns | eslint-plugin-sonarjs 4 (LGPL-3.0-only, a development tool used internally) | The same | Nothing |
-| Size limits on code that is not a test | ESLint core: at most 2 parameters (three or more become an options object), nesting at most 3 deep, complexity at most 14, at most 50 lines per function. They mirror web-port's detekt limits | The same | Nothing |
+| Size limits on code that is not a test | ESLint core: at most 2 parameters (three or more become an options object), nesting at most 3 deep, complexity at most 14, at most 50 lines per function. They mirror that project's detekt limits | The same | Nothing |
 | Accessibility of what renders | eslint-plugin-jsx-a11y 6 (MIT), recommended rules, on `apps/web` and `packages/ui` | The same | Nothing |
 | Unused files, exports and dependencies | knip (ISC) | A finding not in the `typescript-unused` baseline | Nothing |
 | Duplicated code | jscpd (MIT): 10 lines and 100 tokens, tests included, data files left out | A clone not in the `typescript-duplication` baseline | Nothing |
@@ -137,9 +137,9 @@ at 53%.
 | eslint-plugin-security 4.2 | 843 findings, almost all non-literal file paths and object keys | Noise for a local tool; its regex and timing rules repeat or misfire |
 | eslint-plugin-promise 7.3 | 1076 findings, mostly against native promises | Style, and the rest overlaps `no-floating-promises` |
 
-## Comparing with web-port, and the method
+## Comparing with the team project, and the method
 
-A configuration is compared by what it resolves to, not by the rules written in the file. web-port's
+A configuration is compared by what it resolves to, not by the rules written in the file. That project's
 dependency-cruiser configuration extends `dependency-cruiser/configs/recommended`, so it carries `no-circular`,
 `no-orphans`, `no-deprecated-core`, `no-duplicate-dep-types`, `no-non-package-json`, `not-to-deprecated` and
 `not-to-unresolvable`, though the file itself writes only architecture rules. Crowd Control now extends the same set

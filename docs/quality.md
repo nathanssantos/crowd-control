@@ -1,6 +1,6 @@
 # Quality
 
-Every rule here has a command that fails. Nothing depends on someone remembering. The bar follows web-port's (strict
+Every rule here has a command that fails. Nothing depends on someone remembering. The bar comes from a larger team project (strict
 typed lint, module boundaries, a static analysis whose accepted findings only shrink, no flaky or skipped tests),
 adapted to the three languages of this repository and to tools that are free, need no account and run on this machine.
 The analysers, what each one finds, how a finding is accepted and the tools left out are in

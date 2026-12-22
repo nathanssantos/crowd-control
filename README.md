@@ -90,6 +90,45 @@ does not stop it.
 Moved the repository? Adjust `crowdControl.repository`, or build the package again. The proofs with the real Claude
 Code are in [`docs/extension.md`](docs/extension.md).
 
+## The assistant's voice (optional)
+
+Without these steps, everything above works, and the assistant shows as unavailable, with the step that is missing.
+
+1. **uv**, the Python tool the voice uses:
+
+   ```
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+2. **The audio helper.** It is a small macOS app built on the machine. It takes about 1 minute:
+
+   ```
+   pnpm helper:build
+   ```
+
+3. **The voice environment and the models.** It downloads about 2.4 GB of models and installs about 1.2 GB of Python
+   packages in `.local`, inside the repository. It also builds `whisper.cpp`, which takes a few minutes:
+
+   ```
+   pnpm voice:setup
+   ```
+
+4. **The microphone.** The first time the assistant listens, macOS asks for the microphone for "Crowd Control". Allow
+   it. Each new build of the helper is a new app for macOS, and it asks again
+   ([ADR-0036](docs/decisions/adr-0036-native-helper.md)).
+
+## On a network that swaps the certificate
+
+Some company networks and VPNs swap the certificate of every connection. Node, uv and Python then refuse the
+connection, and the install stops with "self-signed certificate" or "invalid peer certificate". The machine still
+trusts that network, so point each tool to the system certificates:
+
+| Step | What fails | What to run |
+|---|---|---|
+| `pnpm install` | `better-sqlite3` cannot download the Node headers | `NODE_USE_SYSTEM_CA=1 pnpm install` |
+| `pnpm voice:setup` | uv cannot download Python | `UV_NATIVE_TLS=1 pnpm voice:setup` |
+| `pnpm voice:setup` | the model download stops with "A VPN may be intercepting the connection" | run it again off the VPN. The download never turns the certificate check off |
+
 ## How to run
 
 **The service.** It starts on its own with the extension. To start it by hand:

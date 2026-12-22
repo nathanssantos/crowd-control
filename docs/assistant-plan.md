@@ -224,7 +224,7 @@ is not there. That is the known behavior of the tool, not a measurement made her
 ### 4.2 Where it installs and how much it weighs
 
 - **The machine (measured):** Apple M3 Pro, 18 GB of memory. At the time of the measurement, 4.1 GB of swap out of 5.1
-  were already in use. A web-port gate or smoke running at the same time competes for this memory.
+  were already in use. Another project's gate or smoke running at the same time competes for this memory.
 - **What goes into memory (measured):** the large whisper, Kokoro, the detector and speech detection add up to 3.6 GB
   loaded together; with the small whisper too, 4.4 GB. That is why the large whisper leaves memory when nobody speaks
   and comes back in 0.7 s. The small one stays, for listening.
@@ -299,7 +299,7 @@ rules of section 9 hold in the code, with any personality.
 It does not get everything at once **(proposed)**:
 
 **It is a general assistant (decided, after the first real conversation, on 28/11/2026).** In that conversation the
-projects' situation went into every turn, and it repeated the web-port state in every answer. The rule now:
+projects' situation went into every turn, and it repeated one project's state in every answer. The rule now:
 
 - **The projects' situation is pulled, not pushed.** It no longer goes into the turns. It fetches it through a tool
   when you ask about the projects, the sessions or what waits for you.

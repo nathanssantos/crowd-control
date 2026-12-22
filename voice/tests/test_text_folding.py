@@ -6,7 +6,7 @@ def test_accents_and_case_are_folded():
 
 
 def test_punctuation_and_hyphens_become_word_breaks():
-    assert fold_words("web-port: abre... o loop!") == ["hub", "port", "abre", "o", "loop"]
+    assert fold_words("web-port: abre... o loop!") == ["web", "port", "abre", "o", "loop"]
 
 
 def test_empty_text_has_no_words():

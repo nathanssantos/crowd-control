@@ -124,7 +124,7 @@ the one from [ADR-0034](adr-0034-authorization-gate.md). The session is the one 
     - credential files;
     - data files with `token` or `secret` in the name, or with no extension;
     - service accounts;
-    - Keycloak realm exports (`realm-*.json`, which includes `realm-acme-dev.json`);
+    - Keycloak realm exports (`realm-*.json`, such as `realm-acme-dev.json`);
     - the service's own token and secrets;
     - everything inside the service's data folder;
     - **everything inside the credential folders in the person's home:** `.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.kube`,

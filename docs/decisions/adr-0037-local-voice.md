@@ -74,7 +74,7 @@ files, on an M3 Pro with 18 GB. The numbers are in `docs/assistant/voice-measure
 ## Consequences
 
 - Everything loaded (Kokoro, detector, VAD, whisper large and small) needs a 4.4 GB peak. Without small, 3.6 GB. With
-  a web-port gate running at the same time, memory gets tight: unloading large when nobody speaks becomes a
+  another project's gate running at the same time, memory gets tight: unloading large when nobody speaks becomes a
   requirement, not an option.
 - The first audio of the answer depends on the brain, not on the voice.
 - PyTorch comes in only because of Kokoro: 569 MB of the environment's 1.3 GB.
