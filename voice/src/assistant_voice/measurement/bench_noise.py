@@ -30,7 +30,7 @@ from assistant_voice.vad import (
     frames,
 )
 
-MAIN_CORPUS = Path(".local/assistant-work/corpus")
+MAIN_CORPUS = Path(__file__).resolve().parents[4] / ".local" / "assistant-work" / "corpus"
 SHORT_ANSWERS = ("Sim.", "Não.", "Pode.", "Isso.", "Manda.", "Vai.", "Tá.", "Ok.")
 SHORT_ANSWER_VOICES = (
     "macos:Eddy",

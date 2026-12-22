@@ -354,7 +354,7 @@ when it comes out in the canonical form (`workflow-loop`, `pull request`), ignor
 
 **The fixed terms.** The requested list (merge, deploy, pull request, branch, commit, rebase, review, release, loop,
 staging, hotfix, standup, rollback, build, pipeline, worktree) plus the English words that appear in this repository's
-documents and in the web-port `CLAUDE.md` (skill, token, script, hook, card, board, prompt, gate, lint, cache, main,
+documents and in a project's `CLAUDE.md` (skill, token, script, hook, card, board, prompt, gate, lint, cache, main,
 develop, tag, webhook, issue, fix, timeout, smoke, schema, payload, mock, changelog, reviewer, frontend, backend,
 feature, bug, ticket, pull, push, log). Left out: the ones the owner says in Portuguese ("teste", "agente").
 
